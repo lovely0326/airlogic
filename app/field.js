@@ -599,9 +599,9 @@
   function bindPage(visits) {
     // Job card → job detail
     page.querySelectorAll("[data-job]").forEach((b) => b.onclick = () => { st.job = Number(b.dataset.job); render(); });
-    // Back from job detail
+    // Back from job detail → always return to jobs list
     const backJob = page.querySelector("[data-back-job]");
-    if (backJob) backJob.onclick = () => { st.job = null; st.visit = null; render(); };
+    if (backJob) backJob.onclick = () => { st.job = null; st.visit = null; st.tab = "jobs"; render(); };
     // Start / Resume job → visit detail inside job
     page.querySelectorAll("[data-startjob]").forEach((b) => b.onclick = () => {
       st.visit = Number(b.dataset.startjob);
@@ -633,9 +633,9 @@
     page.querySelectorAll("[data-filter]").forEach((b) => b.onclick = () => { st.jobFilter = b.dataset.filter; render(); });
     // Review queue card → review detail
     page.querySelectorAll("[data-review]").forEach((b) => b.onclick = () => { st.reviewId = Number(b.dataset.review); render(); });
-    // Back from review detail
+    // Back from review detail → always return to review queue
     const backReview = page.querySelector("[data-back-review]");
-    if (backReview) backReview.onclick = () => { st.reviewId = null; render(); };
+    if (backReview) backReview.onclick = () => { st.reviewId = null; st.tab = "review"; render(); };
     // Approve / return
     page.querySelectorAll("[data-approve-job]").forEach((b) => b.onclick = () => approveJob(b.dataset.approveJob, visits));
     page.querySelectorAll("[data-return-job]").forEach((b) => b.onclick = () => {
