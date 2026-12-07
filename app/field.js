@@ -287,7 +287,12 @@
     page.querySelectorAll("[data-unit]").forEach((b) => b.onclick = () => { st.unit = Number(b.dataset.unit); render(); });
     page.querySelectorAll("[data-vunit]").forEach((b) => b.onclick = () => {
       const [vi, ji] = b.dataset.vunit.split(":").map(Number);
-      st = { tab: "visit", visit: vi, unit: ji, equip: null, histSection: null };
+      if (st.tab === "units" && b.dataset.equipId) {
+        st.equip = { id: b.dataset.equipId, name: b.dataset.equipName, serial: b.dataset.equipSerial, sub: b.dataset.equipSub };
+        st.histSection = null;
+      } else {
+        st = { tab: "visit", visit: vi, unit: ji, equip: null, histSection: null };
+      }
       render();
     });
     const back = page.querySelector("[data-back-visits]");
