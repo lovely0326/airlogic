@@ -43,7 +43,7 @@
   // ---------- server -> phone ----------
   async function downloadAll() {
     const { data: visits, error } = await sb.from("service_visits")
-      .select("id,reference,visit_date,state,sublocation,technician_name,clients(name)")
+      .select("id,reference,visit_date,state,sublocation,technician_name,assigned_to,review_notes,clients(name)")
       .order("visit_date", { ascending: false }).limit(60);
     if (error) throw error;
     const out = [];
@@ -81,8 +81,55 @@
   // ---------- helpers ----------
   const jobDone = (j) => (j.checklist_lines || []).length > 0 && (j.checklist_lines || []).every((c) => c.value != null);
   const doneCount = (x) => x.jobs.filter(jobDone).length;
-  let st = { tab: "visit", visit: null, unit: null, equip: null, histSection: null, site: 0, unitsScrollTop: 0 };
 
+  let st = {
+    tab: "jobs",
+    visit: null, unit: null, equip: null,
+    histSection: null, site: 0, unitsScrollTop: 0,
+    user: null,       // { id, email, role, name }
+    jobFilter: "today",
+    job: null,        // visits[] index shown in job detail
+    reviewId: null,   // visits[] index shown in review detail
+  };
+
+  // ---------- auth / profile ----------
+  async function loadProfile() {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) return null;
+    const { data: profile } = await sb.from("profiles").select("*").eq("id", session.user.id).single();
+    return {
+      id: session.user.id,
+      email: session.user.email,
+      role: profile?.role || "tech",
+      name: profile?.full_name || session.user.email.split("@")[0],
+    };
+  }
+
+  // ---------- date / status helpers ----------
+  function isToday(dateStr) {
+    return new Date(dateStr).toDateString() === new Date().toDateString();
+  }
+  function isUpcoming(dateStr) {
+    const eod = new Date(); eod.setHours(23, 59, 59, 999);
+    return new Date(dateStr) > eod;
+  }
+  function fmtDate(dateStr) {
+    if (!dateStr) return "—";
+    return new Date(dateStr).toLocaleString("en", { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+  function statusBadge(state) {
+    const map = {
+      open: { cls: "s-open", label: "Open" },
+      in_progress: { cls: "s-wip", label: "In Progress" },
+      review: { cls: "s-review", label: "In Review" },
+      approved: { cls: "s-done", label: "Approved" },
+      closed: { cls: "s-done", label: "Closed" },
+    };
+    const s = map[state] || { cls: "s-open", label: state || "Open" };
+    return `<span class="job-badge ${esc(s.cls)}">${esc(s.label)}</span>`;
+  }
+
+  // ---------- unit history ----------
   async function fetchUnitHistory(equipmentId) {
     if (!navigator.onLine) return null;
     const { data, error } = await sb.from("service_jobs")
@@ -138,29 +185,22 @@
       if (r.measurement_fields?.id && !fieldMap.has(r.measurement_fields.id)) fieldMap.set(r.measurement_fields.id, r.measurement_fields);
     }));
     const fields = [...fieldMap.values()].sort((a, b) => (a.sequence || 0) - (b.sequence || 0));
-    const fmtDate = (d) => { const dt = new Date(d); return `${dt.toLocaleString("en", { month: "short" })} ${dt.getDate()} '${String(dt.getFullYear()).slice(2)}`; };
-    const fmtDay = (d) => { const dt = new Date(d); return dt.toLocaleString("en", { weekday: "short" }); };
-    const dateHeaders = cols.map((c) => `<th>${esc(fmtDate(c.date))}<br><span class="hist-day">${esc(fmtDay(c.date))}</span><br><span class="hist-tech">${esc(c.tech)}</span></th>`).join("");
+    const fmtHistDate = (d) => { const dt = new Date(d); return `${dt.toLocaleString("en", { month: "short" })} ${dt.getDate()} '${String(dt.getFullYear()).slice(2)}`; };
+    const fmtDay = (d) => new Date(d).toLocaleString("en", { weekday: "short" });
+    const dateHeaders = cols.map((c) => `<th>${esc(fmtHistDate(c.date))}<br><span class="hist-day">${esc(fmtDay(c.date))}</span><br><span class="hist-tech">${esc(c.tech)}</span></th>`).join("");
     const isNumericVal = (v) => /^-?\d+(\.\d+)?$/.test((v || "").trim());
     const isNormalVal = (v, std) => {
       const lv = (v || "").toLowerCase().trim();
-      return lv === "normal" || lv === "pass" || lv === "ok" || lv === "good" ||
-             (std && lv === std.toLowerCase().trim());
+      return lv === "normal" || lv === "pass" || lv === "ok" || lv === "good" || (std && lv === std.toLowerCase().trim());
     };
     const rows = fields.map((f) => {
       const cells = cols.map((col) => {
         const r = col.readings.find((x) => x.measurement_fields?.id === f.id);
         if (!r || r.value == null || r.value === "") return `<td class="hist-val">—</td>`;
         const v = r.value;
-        if (isNormalVal(v, f.standard) && !r.is_out_of_range) {
-          return `<td class="hist-val hist-ok hist-check">✓</td>`;
-        }
-        if (r.is_out_of_range) {
-          return `<td class="hist-val hist-bad"><span class="hist-warn">⚠</span><br><small class="hist-finding">${esc(v)}</small></td>`;
-        }
-        if (isNumericVal(v)) {
-          return `<td class="hist-val hist-ok">${esc(v)}</td>`;
-        }
+        if (isNormalVal(v, f.standard) && !r.is_out_of_range) return `<td class="hist-val hist-ok hist-check">✓</td>`;
+        if (r.is_out_of_range) return `<td class="hist-val hist-bad"><span class="hist-warn">⚠</span><br><small class="hist-finding">${esc(v)}</small></td>`;
+        if (isNumericVal(v)) return `<td class="hist-val hist-ok">${esc(v)}</td>`;
         return `<td class="hist-val hist-ok"><small>${esc(v)}</small></td>`;
       }).join("");
       return `<tr><td class="hist-field"><b>${esc(f.name)}</b>${f.unit ? `<br><small>${esc(f.unit)}</small>` : ""}<br><small class="hist-std">${esc(f.standard) || "—"}</small></td>${cells}</tr>`;
@@ -173,52 +213,133 @@
       </table></div>`;
   }
 
-  function setNav() {
-    nav.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.tab === st.tab));
-  }
-
   // ---------- screens ----------
-  function visitList(visits) {
-    if (!visits.length) return `<div class="notice">No visits downloaded yet. Connect to the internet and tap <b>Download</b>.</div>`;
-    return `<div class="title">Visits</div><div class="card">` + visits.map((x, i) => `
-      <button class="vrow" data-visit="${i}">
-        <div><div class="t">${esc(x.visit.clients?.name)}</div><div class="s">${esc(x.visit.reference)} · ${esc(x.visit.sublocation) || "—"}</div></div>
-        <span class="pill ${doneCount(x) === x.jobs.length && x.jobs.length ? "p-done" : "p-pending"}">${doneCount(x)} / ${x.jobs.length}</span>
-      </button>`).join("") + `</div>`;
+  function jobsView(visits) {
+    if (!visits.length) return `<div class="notice">No jobs downloaded yet. Connect to the internet and tap <b>Download</b>.</div>`;
+    let filtered;
+    if (st.jobFilter === "today") filtered = visits.filter(x => isToday(x.visit.visit_date));
+    else if (st.jobFilter === "upcoming") filtered = visits.filter(x => isUpcoming(x.visit.visit_date));
+    else filtered = [...visits];
+    filtered.sort((a, b) => new Date(a.visit.visit_date) - new Date(b.visit.visit_date));
+    const filters = `<div class="job-filters">
+      <button class="jf-btn ${st.jobFilter === "today" ? "on" : ""}" data-filter="today">Today</button>
+      <button class="jf-btn ${st.jobFilter === "upcoming" ? "on" : ""}" data-filter="upcoming">Upcoming</button>
+      <button class="jf-btn ${st.jobFilter === "all" ? "on" : ""}" data-filter="all">All</button>
+    </div>`;
+    if (!filtered.length) return filters + `<div class="notice" style="margin-top:12px">No jobs for this period.</div>`;
+    const cards = filtered.map((x) => {
+      const vi = visits.indexOf(x);
+      const done = doneCount(x), total = x.jobs.length;
+      const returned = x.visit.state === "open" && x.visit.review_notes;
+      return `<button class="job-card" data-job="${vi}">
+        <div class="job-card-top">
+          <div class="job-card-client">${esc(x.visit.clients?.name)}</div>
+          ${statusBadge(x.visit.state)}
+        </div>
+        <div class="job-card-ref">${esc(x.visit.reference)} · ${esc(x.visit.sublocation || "—")}</div>
+        <div class="job-card-meta">
+          <span>📅 ${esc(fmtDate(x.visit.visit_date))}</span>
+          <span class="job-card-prog">${done}/${total} done</span>
+        </div>
+        ${returned ? `<div class="job-card-returned">↩ Returned: ${esc((x.visit.review_notes || "").slice(0, 60))}${(x.visit.review_notes || "").length > 60 ? "…" : ""}</div>` : ""}
+      </button>`;
+    }).join("");
+    return filters + `<div class="job-list">${cards}</div>`;
   }
 
-  function visitDetail(visits) {
-    const x = visits[st.visit];
-    const done = doneCount(x), total = x.jobs.length, pct = total ? Math.round((done / total) * 100) : 0;
-    const rooms = new Map();
-    x.jobs.forEach((j, i) => { const r = j.equipment?.sublocations?.name || "Unassigned"; if (!rooms.has(r)) rooms.set(r, []); rooms.get(r).push(i); });
-    return `<button class="back" data-back-visits>← All visits</button>
-      <div class="hd">
-        <h1>${esc(x.visit.clients?.name)}</h1>
-        <div class="sub">${total} devices · ${esc(x.visit.reference)}</div>
-        <div class="prog"><span>${done} / ${total}</span><div class="bar"><span style="width:${pct}%"></span></div></div>
+  function jobDetailView(x, vi) {
+    const done = doneCount(x), total = x.jobs.length, pct = total ? Math.round(done / total * 100) : 0;
+    const isReturned = x.visit.state === "open" && x.visit.review_notes;
+    let actionBtn = "";
+    if (x.visit.state === "review") {
+      actionBtn = `<div class="jd-status-msg">⏳ Submitted — awaiting review</div>`;
+    } else if (x.visit.state === "approved" || x.visit.state === "closed") {
+      actionBtn = `<div class="jd-status-msg jd-approved">✅ Approved</div>`;
+    } else {
+      actionBtn = `<button class="btn teal jd-start-btn" data-startjob="${vi}">${done > 0 ? "▶ Resume Entry" : "▶ Start Job"}</button>`;
+    }
+    const equipRows = x.jobs.map((j, ji) => {
+      const eq = j.equipment;
+      return `<button class="jd-unit-row ${jobDone(j) ? "jd-unit-done" : ""}" data-vunit="${vi}:${ji}"
+          data-equip-id="${esc(eq?.id || "")}"
+          data-equip-name="${esc(eq?.name || "")}"
+          data-equip-serial="${esc(eq?.serial_number || "")}"
+          data-equip-sub="${esc(eq?.sublocations?.name || "")}">
+        <div>
+          <div class="jd-unit-name">${esc(eq?.name)}</div>
+          <div class="jd-unit-sub">···${esc(String(eq?.serial_number || "").slice(-4))} · ${esc(eq?.sublocations?.name || "—")}</div>
+        </div>
+        <span>${jobDone(j) ? "✅" : "○"}</span>
+      </button>`;
+    }).join("");
+    const canSubmit = done === total && total > 0 && x.visit.state !== "review" && x.visit.state !== "approved" && x.visit.state !== "closed";
+    return `<button class="back" data-back-job>← Jobs</button>
+      <div class="jd-hd">
+        <div class="jd-client">${esc(x.visit.clients?.name)}</div>
+        <div class="jd-ref">${esc(x.visit.reference)} · ${esc(x.visit.sublocation || "—")}</div>
+        <div class="jd-time">📅 ${esc(fmtDate(x.visit.visit_date))}</div>
+        <div class="jd-status-row">${statusBadge(x.visit.state)} <span class="jd-progress">${done}/${total} units · ${pct}%</span></div>
       </div>
-      <div class="actions">
-        <button class="btn" data-newjob>+ New Service Job</button>
-        <button class="btn good" data-closejob>✓ Close Job</button>
+      ${isReturned ? `<div class="jd-review-notes">↩ <b>Reviewer notes:</b><br>${esc(x.visit.review_notes)}</div>` : ""}
+      <div class="jd-action">${actionBtn}</div>
+      ${total > 0 ? `<div class="jd-units-hd">Equipment (${total})</div><div class="jd-units">${equipRows}</div>` : ""}
+      ${canSubmit ? `<div class="jd-submit-row"><button class="btn teal" data-submitjob="${vi}">Submit for Review →</button></div>` : ""}`;
+  }
+
+  function reviewView(visits) {
+    const inReview = visits.filter(x => x.visit.state === "review");
+    if (!inReview.length) return `<div class="notice">No reports waiting for review. ✅</div>`;
+    const cards = inReview.map(x => {
+      const vi = visits.indexOf(x);
+      return `<button class="job-card" data-review="${vi}">
+        <div class="job-card-top">
+          <div class="job-card-client">${esc(x.visit.clients?.name)}</div>
+          <span class="job-badge s-review">In Review</span>
+        </div>
+        <div class="job-card-ref">${esc(x.visit.reference)} · ${esc(x.visit.sublocation || "—")}</div>
+        <div class="job-card-meta">
+          <span>🧑‍🔧 ${esc(x.visit.technician_name || "—")}</span>
+          <span>${doneCount(x)}/${x.jobs.length} units</span>
+        </div>
+      </button>`;
+    }).join("");
+    return `<div class="job-list">${cards}</div>`;
+  }
+
+  function reviewDetailView(x, vi) {
+    const done = doneCount(x), total = x.jobs.length;
+    const unitRows = x.jobs.map(j => `<div class="rv-unit">
+      <div class="rv-unit-name">${esc(j.equipment?.name)} <span>${jobDone(j) ? "✅" : "⏳"}</span></div>
+      <div class="rv-unit-sub">···${esc(String(j.equipment?.serial_number || "").slice(-4))} · ${esc(j.equipment?.sublocations?.name || "—")}</div>
+    </div>`).join("");
+    return `<button class="back" data-back-review>← Review Queue</button>
+      <div class="jd-hd">
+        <div class="jd-client">${esc(x.visit.clients?.name)}</div>
+        <div class="jd-ref">${esc(x.visit.reference)} · ${esc(x.visit.sublocation || "—")}</div>
+        <div class="jd-time">🧑‍🔧 ${esc(x.visit.technician_name || "—")}</div>
+        <div class="jd-status-row">${statusBadge("review")} <span class="jd-progress">${done}/${total} units completed</span></div>
       </div>
-      <button class="nfc" data-scroll-devices>
-        <span class="ic">📱</span>
-        <div><b>Tap NFC — Start Device Entry</b><small>Or select device from list below</small></div>
-        <span class="chev">›</span>
-      </button>
-      <div id="devices">
-      ${[...rooms.entries()].map(([room, idxs]) => `
-        <div class="room">${esc(room)}</div>
-        <div class="card">${idxs.map((i) => {
-          const j = x.jobs[i];
-          const d = jobDone(j);
-          return `<button class="dev" data-unit="${i}">
-            <div><div class="t">${esc(j.equipment?.name)}</div>
-              <div class="s">…${esc(String(j.equipment?.serial_number || "").replace(/^…/, ""))} · ${esc(j.equipment?.model)}${j.equipment?.install_year ? " · " + esc(j.equipment.install_year) : ""}</div></div>
-            <span class="pill ${d ? "p-done" : "p-pending"}">${d ? "DONE" : "PENDING"}</span></button>`;
-        }).join("")}</div>`).join("")}
+      <div class="rv-units">${unitRows}</div>
+      <div class="rv-notes-wrap">
+        <label class="rv-notes-label">Notes for technician (optional — leave blank to approve)</label>
+        <textarea id="rv-notes" class="rv-notes-input" placeholder="e.g. Missing Outdoor OFF readings…"></textarea>
+      </div>
+      <div class="rv-actions">
+        <button class="btn" data-return-job="${esc(x.visit.id)}">↩ Return</button>
+        <button class="btn teal" data-approve-job="${esc(x.visit.id)}">✅ Approve</button>
       </div>`;
+  }
+
+  function moreView() {
+    const roleLabel = { tech: "Technician", senior_tech: "Senior Technician", manager: "Manager" }[st.user?.role] || "Technician";
+    return `<div class="card more-card">
+      <div class="more-item">
+        <div class="more-name">${esc(st.user?.name || "—")}</div>
+        <div class="more-role">${esc(roleLabel)}</div>
+        <div class="more-email">${esc(st.user?.email || "")}</div>
+      </div>
+      <button class="btn" id="logout-btn" style="margin:0 16px 16px;width:calc(100% - 32px)">Sign out</button>
+    </div>`;
   }
 
   function unitsView(visits) {
@@ -286,15 +407,12 @@
 
   // ---------- loading feedback ----------
   const skeletonHTML = `<div class="skeleton"><div class="skel w40"></div><div class="skel h48"></div><div class="skel"></div><div class="skel w60"></div></div>`;
-  // Hides the startup splash once the first screen is ready.
   function hideSplash() {
     const s = document.getElementById("boot-splash");
     if (!s || s.classList.contains("gone")) return;
     s.classList.add("gone");
     setTimeout(() => s.remove(), 300);
   }
-
-  // Disables a button and shows a spinner until the work finishes.
   function busy(el, label = "Working…") {
     if (!el || el.dataset.busy) return () => {};
     const html = el.innerHTML;
@@ -311,6 +429,102 @@
     try { return await fn(); } finally { done(); }
   }
 
+  // ---------- actions ----------
+  async function submitForReview(visits, vi) {
+    const x = visits[vi];
+    if (!navigator.onLine) { alert("Connect to internet to submit for review."); return; }
+    const { error } = await sb.from("service_visits").update({ state: "review" }).eq("id", x.visit.id);
+    if (error) { alert(error.message); return; }
+    x.visit.state = "review";
+    await kvSet("visits", visits);
+    st.job = null;
+    render();
+  }
+
+  async function approveJob(visitId, visits) {
+    if (!navigator.onLine) { alert("Connect to internet to approve."); return; }
+    const { error } = await sb.from("service_visits")
+      .update({ state: "approved", reviewed_by: st.user?.id, reviewed_at: new Date().toISOString() })
+      .eq("id", visitId);
+    if (error) { alert(error.message); return; }
+    const x = visits.find(v => v.visit.id === visitId);
+    if (x) x.visit.state = "approved";
+    await kvSet("visits", visits);
+    st.reviewId = null;
+    render();
+  }
+
+  async function returnJob(visitId, notes, visits) {
+    if (!navigator.onLine) { alert("Connect to internet to return the report."); return; }
+    const { error } = await sb.from("service_visits")
+      .update({ state: "open", review_notes: notes || null, reviewed_by: st.user?.id, reviewed_at: new Date().toISOString() })
+      .eq("id", visitId);
+    if (error) { alert(error.message); return; }
+    const x = visits.find(v => v.visit.id === visitId);
+    if (x) { x.visit.state = "open"; x.visit.review_notes = notes; }
+    await kvSet("visits", visits);
+    st.reviewId = null;
+    render();
+  }
+
+  async function saveUnit(visits) {
+    const msg = document.getElementById("msg");
+    const x = visits[st.visit];
+    const j = x.jobs[st.unit];
+    let changed = 0;
+    for (const el of document.querySelectorAll("[data-cid]")) {
+      const id = el.dataset.cid;
+      const val = el.value.trim() || null;
+      const row = (j.checklist_lines || []).find((c) => String(c.id) === id);
+      if (!row || (row.value ?? null) === val) continue;
+      row.value = val;
+      await outPut({ id, value: val });
+      changed++;
+    }
+    if (changed > 0 && x.visit.state === "open" && navigator.onLine) {
+      await sb.from("service_visits").update({ state: "in_progress" }).eq("id", x.visit.id);
+      x.visit.state = "in_progress";
+    }
+    await kvSet("visits", visits);
+    await sendQueue();
+    if (!changed) { msg.style.color = "#6b7587"; msg.textContent = "No changes to save."; return; }
+    msg.style.color = "#1a7f4b";
+    msg.textContent = navigator.onLine ? "Inspection saved" : "Saved on this phone. It will sync when you're online.";
+    await showStatus();
+  }
+
+  // ---------- nav ----------
+  function setNav() {
+    nav.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.tab === st.tab));
+  }
+
+  function buildNav() {
+    const role = st.user?.role || "tech";
+    const svgJobs = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 11h6M9 15h6"/></svg>`;
+    const svgUnits = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`;
+    const svgHistory = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`;
+    const svgReview = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>`;
+    const svgMore = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>`;
+    const all = [
+      { id: "jobs", svg: svgJobs, label: "Jobs" },
+      { id: "review", svg: svgReview, label: "Review" },
+      { id: "units", svg: svgUnits, label: "Units" },
+      { id: "history", svg: svgHistory, label: "History" },
+      { id: "more", svg: svgMore, label: "More" },
+    ];
+    // Senior tech: Jobs | Review | Units | More
+    // Others:      Jobs | Units | History | More
+    const tabs = role === "senior_tech"
+      ? [all[0], all[1], all[2], all[4]]
+      : [all[0], all[2], all[3], all[4]];
+    nav.innerHTML = tabs.map(t => `<button data-tab="${t.id}">${t.svg}${esc(t.label)}</button>`).join("");
+    nav.querySelectorAll("button").forEach((b) => b.onclick = () => {
+      st.tab = b.dataset.tab;
+      st.unit = null; st.job = null; st.reviewId = null; st.visit = null;
+      render();
+    });
+  }
+
   // ---------- render ----------
   async function render() {
     const visits = await cachedVisits();
@@ -318,6 +532,19 @@
     setNav();
     saveBar.hidden = true;
     nav.hidden = false;
+
+    // Unit form (highest priority — hides nav)
+    if (st.visit != null && st.unit != null && visits[st.visit] && visits[st.visit].jobs[st.unit]) {
+      nav.hidden = true; saveBar.hidden = false;
+      page.innerHTML = unitForm(visits);
+      saveBar.innerHTML = `<button class="btn" data-cancel>Cancel</button><button class="btn teal" id="save">Save</button>`;
+      saveBar.querySelector("[data-cancel]").onclick = () => { st.unit = null; st.visit = null; render(); };
+      document.getElementById("save").onclick = () => withBusy(document.getElementById("save"), "Saving…", () => saveUnit(visits));
+      page.querySelector("[data-back-unit]").onclick = () => { st.unit = null; st.visit = null; render(); };
+      return;
+    }
+
+    // Unit history (units tab + equip selected)
     if (st.tab === "units" && st.equip?.id) {
       const eq = st.equip;
       page.innerHTML = `<div class="unit-detail-hd">
@@ -344,26 +571,46 @@
       }).catch(() => { const c = document.getElementById("hist-content"); if (c) c.innerHTML = `<div class="notice">Could not load readings.</div>`; });
       return;
     }
-    else if (st.tab === "units") page.innerHTML = unitsView(visits);
-    else if (st.tab === "history") page.innerHTML = historyView(visits);
-    else if (st.tab === "more") page.innerHTML = `<div class="notice">Add/Delete is coming in the next step.</div>`;
-    else if (st.visit != null && st.unit != null && visits[st.visit] && visits[st.visit].jobs[st.unit]) {
-      nav.hidden = true; saveBar.hidden = false;
-      page.innerHTML = unitForm(visits);
-      saveBar.innerHTML = `<button class="btn" data-cancel>Cancel</button><button class="btn teal" id="save">Save inspection</button>`;
-      saveBar.querySelector("[data-cancel]").onclick = () => { st.unit = null; render(); };
-      document.getElementById("save").onclick = () => withBusy(document.getElementById("save"), "Saving…", () => saveUnit(visits));
-      page.querySelector("[data-back-unit]").onclick = () => { st.unit = null; render(); };
+
+    // Review detail (senior tech)
+    if (st.reviewId != null && visits[st.reviewId]) {
+      page.innerHTML = reviewDetailView(visits[st.reviewId], st.reviewId);
+      bindPage(visits);
       return;
     }
-    else if (st.visit != null && visits[st.visit]) page.innerHTML = visitDetail(visits);
-    else page.innerHTML = visitList(visits);
+
+    // Job detail
+    if (st.job != null && visits[st.job]) {
+      page.innerHTML = jobDetailView(visits[st.job], st.job);
+      bindPage(visits);
+      return;
+    }
+
+    // Tab routing
+    if (st.tab === "review") page.innerHTML = reviewView(visits);
+    else if (st.tab === "units") page.innerHTML = unitsView(visits);
+    else if (st.tab === "history") page.innerHTML = historyView(visits);
+    else if (st.tab === "more") page.innerHTML = moreView();
+    else page.innerHTML = jobsView(visits);
+
     bindPage(visits);
   }
 
   function bindPage(visits) {
-    page.querySelectorAll("[data-visit]").forEach((b) => b.onclick = () => { st.visit = Number(b.dataset.visit); st.unit = null; st.tab = "visit"; render(); });
-    page.querySelectorAll("[data-unit]").forEach((b) => b.onclick = () => { st.unit = Number(b.dataset.unit); render(); });
+    // Job card → job detail
+    page.querySelectorAll("[data-job]").forEach((b) => b.onclick = () => { st.job = Number(b.dataset.job); render(); });
+    // Back from job detail
+    const backJob = page.querySelector("[data-back-job]");
+    if (backJob) backJob.onclick = () => { st.job = null; st.visit = null; render(); };
+    // Start / Resume job → visit detail inside job
+    page.querySelectorAll("[data-startjob]").forEach((b) => b.onclick = () => {
+      st.visit = Number(b.dataset.startjob);
+      st.unit = null;
+      render();
+    });
+    // Submit for review
+    page.querySelectorAll("[data-submitjob]").forEach((b) => b.onclick = () => submitForReview(visits, Number(b.dataset.submitjob)));
+    // Equipment row in job detail / history → checklist entry or unit history
     page.querySelectorAll("[data-vunit]").forEach((b) => b.onclick = () => {
       const [vi, ji] = b.dataset.vunit.split(":").map(Number);
       if (st.tab === "units" && b.dataset.equipId) {
@@ -371,71 +618,57 @@
         st.equip = { id: b.dataset.equipId, name: b.dataset.equipName, serial: b.dataset.equipSerial, sub: b.dataset.equipSub };
         st.histSection = null;
       } else {
-        st = { tab: "visit", visit: vi, unit: ji, equip: null, histSection: null, site: st.site, unitsScrollTop: st.unitsScrollTop };
+        st.visit = vi; st.unit = ji;
+        st.job = vi;
       }
       render();
     });
+    // Site switcher (units tab)
     page.querySelectorAll("[data-site]").forEach((b) => b.onclick = () => {
       st.site = Number(b.dataset.site);
       st.unitsScrollTop = 0;
       render();
     });
-    const back = page.querySelector("[data-back-visits]");
-    if (back) back.onclick = () => { st.visit = null; render(); };
-    const scroll = page.querySelector("[data-scroll-devices]");
-    if (scroll) scroll.onclick = () => { const d = document.getElementById("devices"); if (d) d.scrollIntoView({ behavior: "smooth" }); };
-    const nj = page.querySelector("[data-newjob]");
-    if (nj) nj.onclick = () => alert("New service job is coming in the next step.");
-    const cj = page.querySelector("[data-closejob]");
-    if (cj) cj.onclick = () => closeJob(visits);
+    // Job filter buttons
+    page.querySelectorAll("[data-filter]").forEach((b) => b.onclick = () => { st.jobFilter = b.dataset.filter; render(); });
+    // Review queue card → review detail
+    page.querySelectorAll("[data-review]").forEach((b) => b.onclick = () => { st.reviewId = Number(b.dataset.review); render(); });
+    // Back from review detail
+    const backReview = page.querySelector("[data-back-review]");
+    if (backReview) backReview.onclick = () => { st.reviewId = null; render(); };
+    // Approve / return
+    page.querySelectorAll("[data-approve-job]").forEach((b) => b.onclick = () => approveJob(b.dataset.approveJob, visits));
+    page.querySelectorAll("[data-return-job]").forEach((b) => b.onclick = () => {
+      const notes = document.getElementById("rv-notes")?.value?.trim() || "";
+      returnJob(b.dataset.returnJob, notes, visits);
+    });
+    // Logout
+    const logoutBtn = document.getElementById("logout-btn");
+    if (logoutBtn) logoutBtn.onclick = async () => {
+      if (!confirm("Sign out?")) return;
+      await sb.auth.signOut();
+      st.user = null;
+      loginView();
+    };
   }
 
-  async function closeJob(visits) {
-    const x = visits[st.visit];
-    if (doneCount(x) < x.jobs.length) { alert(`${x.jobs.length - doneCount(x)} device(s) still pending.`); return; }
-    if (!navigator.onLine) { alert("Connect to the internet to close the job."); return; }
-    if (!confirm("Close this job and send it for review?")) return;
-    const { error } = await withBusy(document.querySelector("[data-closejob]"), "Closing…", () => sb.from("service_visits").update({ state: "review" }).eq("id", x.visit.id));
-    if (error) { alert(error.message); return; }
-    x.visit.state = "review";
-    await kvSet("visits", visits);
-    alert("Job sent for review.");
-    render();
-  }
-
-  async function saveUnit(visits) {
-    const msg = document.getElementById("msg");
-    const x = visits[st.visit];
-    const j = x.jobs[st.unit];
-    let changed = 0;
-    for (const el of document.querySelectorAll("[data-cid]")) {
-      const id = el.dataset.cid;
-      const val = el.value.trim() || null;
-      const row = (j.checklist_lines || []).find((c) => String(c.id) === id);
-      if (!row || (row.value ?? null) === val) continue;
-      row.value = val;
-      await outPut({ id, value: val });
-      changed++;
-    }
-    await kvSet("visits", visits);
-    await sendQueue();
-    if (!changed) { msg.style.color = "#6b7587"; msg.textContent = "No changes to save."; return; }
-    msg.style.color = "#1a7f4b";
-    msg.textContent = navigator.onLine ? "Inspection saved" : "Saved on this phone. It will sync when you're online.";
-    await showStatus();
-  }
-
-  // ---------- sign in and start ----------
+  // ---------- sign in ----------
   function loginView() {
     hideSplash();
     nav.hidden = true; saveBar.hidden = true;
     page.innerHTML = `<div class="login card"><div class="title">Sign in</div>
-      <label>Email</label><input id="em" type="email" autocomplete="username">
-      <label>Password</label><input id="pw" type="password" autocomplete="current-password">
+      <label>Email</label><input id="em" type="email" autocomplete="username" placeholder="your@email.com">
+      <label>Password</label>
+      <div class="pw-wrap"><input id="pw" type="password" autocomplete="current-password" placeholder="••••••••"><button class="pw-eye" id="pw-eye" type="button">👁</button></div>
       <button class="btn teal" id="go" style="width:100%;margin-top:14px">Sign in</button>
       <div class="msg" id="lm"></div></div>`;
+    document.getElementById("pw-eye").onclick = () => {
+      const p = document.getElementById("pw"); p.type = p.type === "password" ? "text" : "password";
+    };
     document.getElementById("go").onclick = async () => {
-      const { error } = await withBusy(document.getElementById("go"), "Signing in…", () => sb.auth.signInWithPassword({ email: document.getElementById("em").value.trim(), password: document.getElementById("pw").value }));
+      const { error } = await withBusy(document.getElementById("go"), "Signing in…", () =>
+        sb.auth.signInWithPassword({ email: document.getElementById("em").value.trim(), password: document.getElementById("pw").value })
+      );
       if (error) { document.getElementById("lm").textContent = error.message; return; }
       start();
     };
@@ -457,14 +690,18 @@
     const { data: { session } } = await sb.auth.getSession();
     const cached = await cachedVisits();
     if (!session && navigator.onLine) return loginView();
-    if (!session && !cached.length) { page.innerHTML = `<div class="notice">Connect to the internet once and sign in to download the visits. After that the app works offline.</div>`; return; }
+    if (!session && !cached.length) {
+      page.innerHTML = `<div class="notice">Connect to the internet once and sign in to download the visits. After that the app works offline.</div>`;
+      return;
+    }
+    if (session) st.user = await loadProfile();
+    buildNav();
     if (navigator.onLine && session) { try { await downloadAll(); } catch (e) { /* keep the cached copy */ } }
     await sendQueue();
     await showStatus();
     render();
   }
 
-  nav.querySelectorAll("button").forEach((b) => b.onclick = () => { st.tab = b.dataset.tab; st.unit = null; if (st.tab !== "visit") st.visit = null; render(); });
   document.getElementById("dl").onclick = downloadNow;
   window.addEventListener("online", async () => { await sendQueue(); await showStatus(); });
   window.addEventListener("offline", showStatus);

@@ -164,6 +164,73 @@
   .boot-bar i { display: block; height: 100%; width: 40%; background: #f0b429; border-radius: 99px; animation: boot-slide 1.1s ease-in-out infinite; }
   @keyframes boot-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
   @media (prefers-reduced-motion: reduce) { .boot-bar i { animation: none; width: 100%; } }
+
+  /* ---- job list ---- */
+  .job-filters { display: flex; gap: 6px; padding: 12px 14px 8px; background: var(--card); border-bottom: 1px solid var(--sep); }
+  .jf-btn { flex: 1; border: 1px solid var(--sep); border-radius: 999px; padding: 6px 10px; font-size: 12px; font-weight: 600; background: var(--bg); color: var(--sub); cursor: pointer; }
+  .jf-btn.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .job-list { padding-bottom: 12px; }
+  .job-card { display: block; width: 100%; text-align: left; background: var(--card); border: none; border-bottom: 1px solid var(--sep); padding: 13px 14px; cursor: pointer; font: inherit; color: var(--text); }
+  .job-card:active { background: var(--accent-soft); }
+  .job-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 3px; }
+  .job-card-client { font-size: 15px; font-weight: 700; color: var(--text); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .job-card-ref { font-size: 12px; color: var(--sub); margin-bottom: 5px; }
+  .job-card-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--sub); }
+  .job-card-prog { font-weight: 600; color: var(--accent); }
+  .job-card-returned { margin-top: 6px; font-size: 12px; color: var(--warn); background: var(--warn-soft); border-radius: 6px; padding: 4px 8px; }
+  /* status badges */
+  .job-badge { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; white-space: nowrap; flex: none; }
+  .s-open { background: #e5e5ea; color: #6b7280; }
+  .s-wip { background: #dbeafe; color: #1d4ed8; }
+  .s-review { background: var(--warn-soft); color: var(--warn); }
+  .s-done { background: var(--ok-soft); color: var(--ok); }
+
+  /* ---- job detail ---- */
+  .jd-hd { background: var(--card); border-radius: var(--radius); padding: 14px; margin-bottom: 10px; }
+  .jd-client { font-size: 20px; font-weight: 800; letter-spacing: -.01em; color: var(--text); }
+  .jd-ref { font-size: 13px; color: var(--sub); margin-top: 2px; }
+  .jd-time { font-size: 13px; color: var(--sub); margin-top: 4px; }
+  .jd-status-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  .jd-progress { font-size: 13px; color: var(--sub); font-weight: 600; }
+  .jd-review-notes { background: var(--warn-soft); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 10px; font-size: 13px; color: var(--warn); line-height: 1.5; }
+  .jd-action { margin: 10px 0; }
+  .jd-start-btn { width: 100%; }
+  .jd-status-msg { text-align: center; padding: 14px; font-size: 14px; color: var(--sub); background: var(--card); border-radius: var(--radius); }
+  .jd-approved { color: var(--ok); }
+  .jd-units-hd { font-size: 11px; font-weight: 700; letter-spacing: .07em; color: var(--sub); padding: 8px 14px 4px; text-transform: uppercase; }
+  .jd-units { background: var(--card); border-radius: var(--radius); overflow: hidden; margin-bottom: 10px; }
+  .jd-unit-row { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 11px 14px; background: var(--card); border: none; border-bottom: 1px solid var(--sep); text-align: left; cursor: pointer; gap: 8px; font: inherit; color: var(--text); }
+  .jd-unit-row:last-child { border-bottom: 0; }
+  .jd-unit-row:active { background: var(--accent-soft); }
+  .jd-unit-done .jd-unit-name { color: var(--ok); }
+  .jd-unit-name { font-size: 13px; font-weight: 600; }
+  .jd-unit-sub { font-size: 11px; color: var(--sub); margin-top: 2px; }
+  .jd-submit-row { margin-top: 10px; }
+  .jd-submit-row .btn { width: 100%; }
+
+  /* ---- review ---- */
+  .rv-units { background: var(--card); border-radius: var(--radius); overflow: hidden; margin-bottom: 12px; }
+  .rv-unit { padding: 10px 14px; border-bottom: 1px solid var(--sep); }
+  .rv-unit:last-child { border-bottom: 0; }
+  .rv-unit-name { font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; }
+  .rv-unit-sub { font-size: 11px; color: var(--sub); margin-top: 2px; }
+  .rv-notes-wrap { background: var(--card); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 10px; }
+  .rv-notes-label { display: block; font-size: 12px; font-weight: 600; color: var(--sub); margin-bottom: 6px; }
+  .rv-notes-input { width: 100%; min-height: 80px; font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 10px; resize: vertical; }
+  .rv-notes-input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  .rv-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+
+  /* ---- more / profile ---- */
+  .more-card { padding: 0 0 4px; }
+  .more-item { padding: 16px; border-bottom: 1px solid var(--sep); }
+  .more-name { font-size: 16px; font-weight: 700; color: var(--text); }
+  .more-role { font-size: 13px; color: var(--accent); font-weight: 600; margin-top: 2px; }
+  .more-email { font-size: 12px; color: var(--sub); margin-top: 2px; }
+
+  /* ---- login: show/hide password ---- */
+  .pw-wrap { position: relative; }
+  .pw-wrap input { padding-right: 48px; }
+  .pw-eye { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); border: 0; background: none; font-size: 18px; cursor: pointer; padding: 4px; min-height: auto; border-radius: 6px; }
 </style>
 </head>
 <body>
