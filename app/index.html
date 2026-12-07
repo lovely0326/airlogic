@@ -62,6 +62,20 @@
   .fld div { background: #f8fafc; border: 1px solid var(--line, #e3e8ef); border-radius: 8px; padding: 9px 11px; min-height: 38px; }
   .progress { display: flex; gap: 22px; flex-wrap: wrap; padding: 14px 16px; font-size: 13px; }
   .progress .ok { color: #1a7f4b; } .progress .wait { color: #7a5a00; }
+  .prog-hd { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; gap: 10px; }
+  .prog-stats { display: flex; gap: 16px; font-size: 13px; flex-wrap: wrap; margin-top: 4px; }
+  .prog-stats .ok { color: #1a7f4b; } .prog-stats .wait { color: #7a5a00; }
+  .prog-badge { background: var(--amber-soft); border: 1px solid var(--amber-line); border-radius: 20px; padding: 3px 12px; font-size: 12px; font-weight: 700; color: #9a6410; white-space: nowrap; }
+  .prog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; padding: 14px 16px; }
+  .prog-loc { background: #f8fafc; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .prog-loc-hd { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-soft); padding: 6px 10px; border-bottom: 1px solid var(--line); background: #edf0f5; }
+  .prog-unit { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+  .prog-unit:last-child { border-bottom: 0; }
+  .prog-unit-name { font-weight: 600; line-height: 1.3; }
+  .prog-unit-serial { color: var(--ink-soft); font-size: 11.5px; margin-top: 1px; }
+  .prog-pending { background: var(--amber-soft); color: #7a5a00; border: 1px solid var(--amber-line); border-radius: 4px; padding: 2px 7px; font-size: 11px; font-weight: 600; white-space: nowrap; flex-shrink: 0; }
+  .prog-logged { background: #eef9f3; color: #1a7f4b; border: 1px solid #cdeedb; border-radius: 4px; padding: 2px 7px; font-size: 11px; font-weight: 600; white-space: nowrap; flex-shrink: 0; }
+  .prog-refresh { padding: 0 16px 14px; }
   .empty { padding: 16px; color: #6b7587; }
   .scroll { overflow-x: auto; }
   .scroll table { min-width: 900px; }
@@ -438,13 +452,13 @@
       .select("id,reference,visit_date,state,sublocation,technician_name,clients(name)").eq("id", id).single();
     if (error) { $("#page").innerHTML = `<div class="notice"><b>Could not open visit.</b><div class="muted">${esc(error.message)}</div></div>`; return; }
     const { data: jobs } = await db.from("service_jobs")
-      .select("id, equipment(name, model, serial_number), reading_lines(value, is_out_of_range, measurement_fields(name, unit, standard, section, sequence))")
+      .select("id, equipment(name, model, serial_number, sublocations(name)), reading_lines(value, is_out_of_range, measurement_fields(name, unit, standard, section, sequence))")
       .eq("visit_id", id);
     const list = jobs || [];
     const logged = list.filter((j) => (j.reading_lines || []).length).length;
     const label = String(v.state || "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
     const rtab = (key, text) => `<button class="rtab ${tab === key ? "on" : ""}" data-rtab="${key}">${text}</button>`;
-    const body = tab === "equip" ? equipTab(list) : infoTab(v, list.length, logged);
+    const body = tab === "equip" ? equipTab(list) : infoTab(v, list, logged);
     $("#page").innerHTML = `
       <span class="back" data-back-visits>← Back to visits</span>
       <div class="head"><div><h1>Service Report — Draft Review</h1>
@@ -457,18 +471,53 @@
       <div class="actions" style="margin-top:16px;text-align:right"><button class="btn" disabled title="Coming next">Approve &amp; generate PDFs (coming next)</button></div>`;
     document.querySelector("[data-back-visits]").onclick = () => render("visits");
     document.querySelectorAll("[data-rtab]").forEach((b) => b.onclick = () => openReport(id, b.dataset.rtab));
+    const refreshBtn = document.querySelector("[data-refresh-report]");
+    if (refreshBtn) refreshBtn.onclick = () => openReport(id, tab);
   }
 
-  function infoTab(v, total, logged) {
+  function infoTab(v, list, logged) {
+    const total = list.length;
     const f = (l, val) => `<div class="fld"><label>${l}</label><div>${esc(val) || "—"}</div></div>`;
+    const byLoc = new Map();
+    list.forEach((j) => {
+      const loc = j.equipment?.sublocations?.name || "Other";
+      if (!byLoc.has(loc)) byLoc.set(loc, []);
+      byLoc.get(loc).push(j);
+    });
+    const grid = byLoc.size === 0
+      ? `<div class="empty">No units on this visit yet.</div>`
+      : [...byLoc.entries()].map(([loc, jobs]) => `
+          <div class="prog-loc">
+            <div class="prog-loc-hd">${esc(loc)}</div>
+            ${jobs.map((j) => {
+              const hasData = (j.reading_lines || []).length > 0;
+              const sn = j.equipment?.serial_number ? `···${String(j.equipment.serial_number).slice(-4)}` : "";
+              return `<div class="prog-unit">
+                <div><div class="prog-unit-name">${esc(j.equipment?.name || "—")}</div>
+                <div class="prog-unit-serial">${esc(sn)}</div></div>
+                <span class="${hasData ? "prog-logged" : "prog-pending"}">${hasData ? "Logged" : "Pending"}</span>
+              </div>`;
+            }).join("")}
+          </div>`).join("");
     return `<div class="panel"><div class="panel-hd">Job information</div><div class="fields">
         ${f("Job reference", v.reference)}${f("Client name", v.clients?.name)}${f("Sublocation", v.sublocation)}
         ${f("Technician", v.technician_name)}${f("Visit date", fmtDate(v.visit_date))}${f("Job started", "")}${f("Job finished", "")}
       </div></div>
-      <div class="panel"><div class="panel-hd">Section 2 — Field entry progress</div><div class="progress">
-        <span>Client: <b>${esc(v.clients?.name)}</b></span><span>Units: <b>${total}</b></span>
-        <span class="ok">✓ Logged: <b>${logged}</b></span><span class="wait">⏳ Pending: <b>${total - logged}</b></span>
-      </div></div>`;
+      <div class="panel">
+        <div class="prog-hd">
+          <div><b>Section 2 — Field entry progress</b>
+            <div class="prog-stats">
+              <span>Client: <b>${esc(v.clients?.name)}</b></span>
+              <span class="ok">✓ Logged: <b>${logged}</b></span>
+              <span class="wait">⏳ Pending: <b>${total - logged}</b></span>
+              <span>Total: <b>${total}</b></span>
+            </div>
+          </div>
+          <span class="prog-badge">${logged}/${total} logged</span>
+        </div>
+        <div class="prog-grid">${grid}</div>
+        <div class="prog-refresh"><button class="btn" data-refresh-report>↻ Refresh from Field Entry</button></div>
+      </div>`;
   }
 
   function equipTab(list) {
