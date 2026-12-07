@@ -121,7 +121,12 @@
   function renderHistoryTable(histJobs, activeSection) {
     if (!histJobs) return `<div class="notice">Reading history needs internet connection.</div>`;
     if (!histJobs.length) return `<div class="notice">No reading history for this unit yet.</div>`;
-    const allSections = [...new Set(histJobs.flatMap((j) => (j.reading_lines || []).map((r) => r.measurement_fields?.section)).filter(Boolean))];
+    const SECTION_ORDER = ["Outdoor ON", "Outdoor OFF", "Indoor", "Lines"];
+    const rawSections = [...new Set(histJobs.flatMap((j) => (j.reading_lines || []).map((r) => r.measurement_fields?.section)).filter(Boolean))];
+    const allSections = [...rawSections].sort((a, b) => {
+      const ai = SECTION_ORDER.indexOf(a), bi = SECTION_ORDER.indexOf(b);
+      return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+    });
     const section = activeSection || allSections[0] || "";
     const cols = histJobs.map((j) => ({
       date: j.service_visits?.visit_date || "",
