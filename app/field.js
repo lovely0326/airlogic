@@ -81,7 +81,7 @@
   // ---------- helpers ----------
   const jobDone = (j) => (j.checklist_lines || []).length > 0 && (j.checklist_lines || []).every((c) => c.value != null);
   const doneCount = (x) => x.jobs.filter(jobDone).length;
-  let st = { tab: "visit", visit: null, unit: null, equip: null, histSection: null };
+  let st = { tab: "visit", visit: null, unit: null, equip: null, histSection: null, site: 0, unitsScrollTop: 0 };
 
   async function fetchUnitHistory(equipmentId) {
     if (!navigator.onLine) return null;
@@ -92,6 +92,30 @@
       .limit(6);
     if (error) return [];
     return (data || []).filter((j) => (j.reading_lines || []).length > 0);
+  }
+
+  function buildSites(visits) {
+    const siteMap = new Map();
+    visits.forEach((x, vi) => {
+      const clientName = x.visit.clients?.name || "Unknown";
+      if (!siteMap.has(clientName)) siteMap.set(clientName, { name: clientName, location: x.visit.sublocation || "", equips: new Map() });
+      const site = siteMap.get(clientName);
+      x.jobs.forEach((j, ji) => {
+        const eid = j.equipment?.id;
+        if (!eid || site.equips.has(eid)) return;
+        site.equips.set(eid, { j, vi, ji });
+      });
+    });
+    return [...siteMap.values()].map(s => {
+      const abbr = s.name.split(/\s+/).filter(w => /^[A-Za-z]/.test(w)).map(w => w[0].toUpperCase()).join("").slice(0, 3);
+      const subMap = new Map();
+      for (const item of s.equips.values()) {
+        const sub = item.j.equipment?.sublocations?.name || "Unassigned";
+        if (!subMap.has(sub)) subMap.set(sub, []);
+        subMap.get(sub).push(item);
+      }
+      return { name: s.name, location: s.location, abbr, subMap, count: s.equips.size };
+    });
   }
 
   function renderHistoryTable(histJobs, activeSection) {
@@ -194,15 +218,42 @@
 
   function unitsView(visits) {
     if (!visits.length) return `<div class="notice">No visits downloaded yet.</div>`;
-    return visits.map((x, vi) => `<div class="title">${esc(x.visit.clients?.name)}</div>
-      <div class="card">${x.jobs.map((j, ji) => `<button class="dev"
-        data-equip-id="${esc(j.equipment?.id || "")}"
-        data-equip-name="${esc(j.equipment?.name || "")}"
-        data-equip-serial="${esc(j.equipment?.serial_number || "")}"
-        data-equip-sub="${esc(j.equipment?.sublocations?.name || "")}"
-        data-vunit="${vi}:${ji}">
-        <div><div class="t">${esc(j.equipment?.name)}</div><div class="s">…${esc(String(j.equipment?.serial_number || "").replace(/^…/, ""))} · ${esc(j.equipment?.sublocations?.name)}</div></div>
-        <span class="pill ${jobDone(j) ? "p-done" : "p-pending"}">${jobDone(j) ? "DONE" : "PENDING"}</span></button>`).join("")}</div>`).join("");
+    const sites = buildSites(visits);
+    if (!sites.length) return `<div class="notice">No units found.</div>`;
+    const si = Math.min(st.site || 0, sites.length - 1);
+    const site = sites[si];
+    const switchers = sites.length > 1 ? sites.map((s, i) =>
+      `<button class="site-btn${i === si ? " on" : ""}" data-site="${i}">${esc(s.abbr)}</button>`
+    ).join("") : "";
+    let subRows = "";
+    for (const [subName, items] of site.subMap) {
+      subRows += `<div class="unit-sub-hd">${esc(subName.toUpperCase())}</div>`;
+      subRows += items.map(({ j, vi, ji }) => {
+        const eq = j.equipment;
+        const serial = String(eq?.serial_number || "").slice(-4);
+        const year = eq?.install_year ? ` · ${eq.install_year}` : "";
+        return `<button class="unit-row"
+          data-equip-id="${esc(eq?.id || "")}"
+          data-equip-name="${esc(eq?.name || "")}"
+          data-equip-serial="${esc(eq?.serial_number || "")}"
+          data-equip-sub="${esc(eq?.sublocations?.name || "")}"
+          data-vunit="${vi}:${ji}">
+          <div>
+            <div class="unit-row-name">${esc(eq?.name)}</div>
+            <div class="unit-row-meta">···${esc(serial)} · ${esc(eq?.sublocations?.name || "—")}${esc(year)}</div>
+          </div>
+          <span class="unit-chev">›</span>
+        </button>`;
+      }).join("");
+    }
+    return `<div class="site-hd">
+      <div class="site-hd-left">
+        <div class="site-hd-name">${esc(site.name)}</div>
+        <div class="site-hd-loc">${esc(site.location)} · ${site.count} devices</div>
+      </div>
+      ${switchers ? `<div class="site-switcher">${switchers}</div>` : ""}
+    </div>
+    <div class="unit-list">${subRows}</div>`;
   }
 
   function historyView(visits) {
@@ -264,11 +315,16 @@
     nav.hidden = false;
     if (st.tab === "units" && st.equip?.id) {
       const eq = st.equip;
-      page.innerHTML = `<button class="back" data-back-equip>← Units</button>
-        <div class="title">${esc(eq.name)}</div>
-        <div class="sub" style="color:#6b7587;margin:-6px 2px 10px">···${esc(String(eq.serial || "").slice(-4))} · ${esc(eq.sub)}</div>
-        <div id="hist-content"><div class="notice">Loading readings…</div></div>`;
-      page.querySelector("[data-back-equip]").onclick = () => { st.equip = null; st.histSection = null; render(); };
+      page.innerHTML = `<div class="unit-detail-hd">
+        <button class="back" data-back-equip>← Units</button>
+        <span class="unit-detail-id">${esc(eq.name)} ···${esc(String(eq.serial || "").slice(-4))}</span>
+      </div>
+      <div id="hist-content"><div class="notice">Loading readings…</div></div>`;
+      page.querySelector("[data-back-equip]").onclick = async () => {
+        st.equip = null; st.histSection = null;
+        await render();
+        page.scrollTop = st.unitsScrollTop || 0;
+      };
       fetchUnitHistory(eq.id).then((histJobs) => {
         const content = document.getElementById("hist-content");
         if (!content) return;
@@ -304,11 +360,17 @@
     page.querySelectorAll("[data-vunit]").forEach((b) => b.onclick = () => {
       const [vi, ji] = b.dataset.vunit.split(":").map(Number);
       if (st.tab === "units" && b.dataset.equipId) {
+        st.unitsScrollTop = page.scrollTop;
         st.equip = { id: b.dataset.equipId, name: b.dataset.equipName, serial: b.dataset.equipSerial, sub: b.dataset.equipSub };
         st.histSection = null;
       } else {
-        st = { tab: "visit", visit: vi, unit: ji, equip: null, histSection: null };
+        st = { tab: "visit", visit: vi, unit: ji, equip: null, histSection: null, site: st.site, unitsScrollTop: st.unitsScrollTop };
       }
+      render();
+    });
+    page.querySelectorAll("[data-site]").forEach((b) => b.onclick = () => {
+      st.site = Number(b.dataset.site);
+      st.unitsScrollTop = 0;
       render();
     });
     const back = page.querySelector("[data-back-visits]");

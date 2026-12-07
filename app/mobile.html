@@ -68,6 +68,28 @@
   .hist-ok { color: #1a7f4b; background: #edf7f1; }
   .hist-bad { color: #c0392b; background: #fdf0ef; }
   .hist-check { font-size: 17px; font-weight: 700; }
+  /* sticky first column */
+  .hist-tbl th:first-child, .hist-tbl td:first-child { position: sticky; left: 0; z-index: 2; border-right: 2px solid var(--sep); }
+  .hist-tbl th:first-child { background: #f0f4f8; z-index: 3; }
+  .hist-tbl td:first-child { background: var(--card); }
+  /* site header */
+  .site-hd { display: flex; align-items: flex-start; justify-content: space-between; padding: 12px 14px 8px; background: var(--card); border-bottom: 1px solid var(--sep); gap: 8px; }
+  .site-hd-name { font-size: 14px; font-weight: 700; color: var(--text); line-height: 1.2; }
+  .site-hd-loc { font-size: 11px; color: var(--sub); margin-top: 2px; }
+  .site-switcher { display: flex; gap: 4px; flex-shrink: 0; }
+  .site-btn { border: 1px solid var(--sep); border-radius: 6px; padding: 4px 8px; font-size: 11px; font-weight: 700; background: var(--bg); color: var(--sub); cursor: pointer; }
+  .site-btn.on { background: var(--brand); color: #fff; border-color: var(--brand); }
+  /* unit list */
+  .unit-list { padding-bottom: 12px; }
+  .unit-sub-hd { padding: 8px 14px 4px; font-size: 10px; font-weight: 700; letter-spacing: .07em; color: var(--sub); background: var(--bg); border-bottom: 1px solid var(--sep); }
+  .unit-row { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 11px 14px; background: var(--card); border: none; border-bottom: 1px solid var(--sep); text-align: left; cursor: pointer; gap: 8px; }
+  .unit-row:active { background: var(--accent-soft); }
+  .unit-row-name { font-size: 13px; font-weight: 600; color: var(--text); }
+  .unit-row-meta { font-size: 11px; color: var(--sub); margin-top: 2px; }
+  .unit-chev { color: var(--hint); font-size: 18px; flex-shrink: 0; }
+  /* compact unit detail header */
+  .unit-detail-hd { display: flex; align-items: center; gap: 10px; padding: 10px 14px 8px; border-bottom: 1px solid var(--sep); }
+  .unit-detail-id { font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hist-warn { font-size: 14px; }
   .hist-finding { font-size: 10px; line-height: 1.3; display: block; margin-top: 2px; }
   .hist-tech { color: var(--accent); font-size: 10px; font-weight: 600; }
