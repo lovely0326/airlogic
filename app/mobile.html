@@ -189,7 +189,12 @@
 <script src="config.js"></script>
 <script src="field.js"></script>
 <script>
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" });
+    navigator.serviceWorker.addEventListener("message", (e) => {
+      if (e.data?.type === "SW_UPDATED") location.reload();
+    });
+  }
 </script>
 </body>
 </html>

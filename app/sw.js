@@ -1,5 +1,5 @@
-// Service worker: lets the field app open with no internet after the first visit.
-const CACHE = "airlogic-field-v7";
+// Service worker: network-first for shell files so updates reach every device automatically.
+const CACHE = "airlogic-field-v8";
 const SHELL = ["./mobile.html", "./field.html", "./field.js", "./manifest.webmanifest", "./icon.svg", "./config.js"];
 const CDN = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js";
 
@@ -17,6 +17,9 @@ self.addEventListener("activate", (event) => {
     const keys = await caches.keys();
     await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)));
     await self.clients.claim();
+    // Tell all open pages to reload so they get the new version immediately.
+    const clients = await self.clients.matchAll({ type: "window" });
+    clients.forEach((c) => c.postMessage({ type: "SW_UPDATED" }));
   })());
 });
 
@@ -24,11 +27,26 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-  // Live data (Supabase) always goes to the network; the phone keeps its own copy.
+  // Live data (Supabase) always goes to the network.
   if (url.hostname.endsWith("supabase.co")) return;
+
+  const isShell = SHELL.some((s) => url.pathname.endsWith(s.replace("./", "/")));
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
+
+    if (isShell && navigator.onLine) {
+      // Network-first for shell files: always try to get the latest version.
+      try {
+        const res = await fetch(req);
+        if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
+        return res;
+      } catch (e) {
+        return (await cache.match(req, { ignoreSearch: true })) || Response.error();
+      }
+    }
+
+    // Cache-first for everything else (CDN, icons, etc.).
     const hit = await cache.match(req, { ignoreSearch: true });
     if (hit) return hit;
     try {
