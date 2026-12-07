@@ -35,6 +35,22 @@
   .btn.approve { background: var(--teal); border-color: var(--teal); color: #fff; }
   .btn.reject { color: var(--red); border-color: #f0c9c4; }
   .btn-sm { font-size: .78rem; padding: .2rem .6rem; }
+  .eq-table-hd { padding: 12px 18px; font-size: 11px; font-weight: 700; letter-spacing: .07em; color: #6b7587; border-bottom: 1px solid #eef1f6; }
+  .eq-col-hd { display: grid; grid-template-columns: 2fr 1fr 0.7fr 1fr 1fr 1fr 1.4fr; gap: 0; padding: 8px 18px; background: #f8fafc; border-bottom: 1px solid #eef1f6; font-size: 10.5px; font-weight: 700; letter-spacing: .07em; color: #6b7587; }
+  .eq-client-hd { padding: 10px 18px; font-weight: 700; font-size: 12px; letter-spacing: .04em; background: #f1f5f9; border-top: 1px solid #e3e8ef; border-bottom: 1px solid #e3e8ef; color: #0f2a47; }
+  .eq-sub-hd { padding: 7px 24px; font-size: 11px; font-weight: 600; color: #6b7587; border-bottom: 1px solid #f0f4f8; background: #fafbfc; }
+  .eq-row { display: grid; grid-template-columns: 2fr 1fr 0.7fr 1fr 1fr 1fr 1.4fr; gap: 0; padding: 11px 18px; border-bottom: 1px solid #eef1f6; align-items: center; }
+  .eq-row:hover { background: #f7fbfb; }
+  .eq-cell { font-size: 13px; color: #374151; padding-right: 8px; }
+  .eq-brand b { color: #0f2a47; font-size: 13px; }
+  .eq-actions { display: flex; gap: 6px; }
+  .eq-decom-btn { color: #7a5a00; border-color: #e8c97a; }
+  .eq-decom-panel { margin: 0 18px 12px; border: 1px solid #e8c97a; border-radius: 10px; background: #fffbec; padding: 16px; }
+  .eq-decom-label { font-size: 11px; font-weight: 700; letter-spacing: .07em; color: #7a5a00; margin-bottom: 6px; }
+  .eq-decom-unit { font-weight: 600; font-size: 13px; margin-bottom: 10px; color: #0f2a47; }
+  .eq-decom-field { font-size: 10.5px; font-weight: 700; letter-spacing: .07em; color: #6b7587; margin-bottom: 4px; }
+  .eq-decom-reason { width: 100%; border: 1px solid #e3e8ef; border-radius: 7px; padding: 8px 10px; font: inherit; font-size: 13px; resize: vertical; box-sizing: border-box; }
+  .eq-decom-btns { display: flex; gap: 8px; margin-top: 10px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-bottom: 14px; }
   .card-hd { padding: 12px 14px; border-bottom: 1px solid var(--line); font-weight: 700; display: flex; justify-content: space-between; gap: 10px; }
   .pad { padding: 16px; }
@@ -615,32 +631,62 @@
       const all = data || [];
       const count = (st) => all.filter((e) => e.status === st).length;
       const pending = all.filter((e) => e.status === "pending_decommission");
+      const sn4 = (s) => s ? `···${String(s).slice(-4)}` : "—";
       const statusPill = (st) => {
-        const map = { active: ["s-ok", "Active"], pending_decommission: ["s-warn", "Pending decommission"], decommissioned: ["s-off", "Decommissioned"] };
+        const map = { active: ["s-ok", "Active"], pending_decommission: ["s-warn", "Pending Approval"], decommissioned: ["s-off", "Decommissioned"] };
         const [cls, text] = map[st] || ["s-off", esc(st)];
         return `<span class="spill ${cls}">${text}</span>`;
       };
       const pendingCards = pending.length ? `
         <section class="decom">
-          <div class="decom-hd"><span class="dot-warn"></span>Pending decommission · Senior Technician review</div>
+          <div class="decom-hd"><span class="dot-warn"></span>Pending decommission approvals — Senior Technician review required</div>
           ${pending.map((e) => `<div class="decom-row">
             <div class="decom-info">
-              <div class="decom-title">${esc(e.name)} <span class="serial">${esc(e.serial_number)}</span></div>
-              <div class="muted">${esc(e.clients?.name)} · ${esc(e.sublocations?.name)}</div>
+              <div class="decom-title">${esc(e.name)} · S/N ${sn4(e.serial_number)} · ${esc(e.clients?.name)} — ${esc(e.sublocations?.name)}</div>
+              ${e.decommission_reason ? `<div class="muted">Reason: ${esc(e.decommission_reason)}</div>` : ""}
             </div>
             <div class="decom-act">
-              <button class="btn approve" data-decide="${esc(e.id)}" data-act="approve">Approve</button>
-              <button class="btn reject" data-decide="${esc(e.id)}" data-act="reject">Reject</button>
+              <button class="btn approve" data-decide="${esc(e.id)}" data-act="approve">✓ Approve</button>
+              <button class="btn reject" data-decide="${esc(e.id)}" data-act="reject">✕ Reject</button>
             </div></div>`).join("")}
         </section>` : "";
-      const rows = all.map((e) => `<tr data-filter="${esc(e.name)} ${esc(e.model)} ${esc(e.serial_number)} ${esc(e.clients?.name)}">
-        <td><div class="unit">${esc(e.name)}</div><div class="muted">${esc(e.equipment_brands?.name)} ${esc(e.model)}</div></td>
-        <td>${esc(e.clients?.name)}</td>
-        <td>${esc(e.sublocations?.name)}</td>
-        <td><span class="serial">${esc(e.serial_number)}</span></td>
-        <td class="num">${esc(e.install_year)}</td>
-        <td>${statusPill(e.status)}</td>
-        <td>${e.status === "active" ? `<button class="btn btn-sm s-warn" data-req-decom="${esc(e.id)}">Request decommission</button>` : ""}</td></tr>`);
+      const byClient = new Map();
+      all.forEach((e) => {
+        const client = e.clients?.name || "Unknown Client";
+        const sub = e.sublocations?.name || "Unassigned";
+        if (!byClient.has(client)) byClient.set(client, new Map());
+        if (!byClient.get(client).has(sub)) byClient.get(client).set(sub, []);
+        byClient.get(client).get(sub).push(e);
+      });
+      const groupedHtml = [...byClient.entries()].map(([client, subs]) => `
+        <div class="eq-client-hd">${esc(client)}</div>
+        ${[...subs.entries()].map(([sub, units]) => `
+          <div class="eq-sub-hd">↓ ${esc(sub)}</div>
+          ${units.map((e) => `
+            <div class="eq-row" data-filter="${esc(e.name)} ${esc(e.model)} ${esc(e.serial_number)} ${esc(e.clients?.name)}">
+              <div class="eq-cell eq-brand"><b>${esc(e.equipment_brands?.name || "")} ${esc(e.model || "")}</b><br><span class="muted">${esc(e.name)}</span></div>
+              <div class="eq-cell">${sn4(e.serial_number)}</div>
+              <div class="eq-cell">${esc(e.install_year) || "—"}</div>
+              <div class="eq-cell">—</div>
+              <div class="eq-cell">—</div>
+              <div class="eq-cell">${statusPill(e.status)}</div>
+              <div class="eq-cell eq-actions">
+                <button class="btn btn-sm" data-add="equipment" data-eq-id="${esc(e.id)}">Edit</button>
+                ${e.status === "active" ? `<button class="btn btn-sm eq-decom-btn" data-open-decom="${esc(e.id)}">Decommission</button>` : ""}
+              </div>
+            </div>
+            <div class="eq-decom-panel" id="eq-decom-${esc(e.id)}" style="display:none">
+              <div class="eq-decom-label">REQUEST DECOMMISSION — SENIOR TECH APPROVAL REQUIRED</div>
+              <div class="eq-decom-unit">${esc(e.equipment_brands?.name || "")} ${esc(e.model)} · ${sn4(e.serial_number)} · ${esc(e.clients?.name)} — ${esc(e.sublocations?.name)}</div>
+              <div class="eq-decom-field">REASON FOR DECOMMISSION</div>
+              <textarea class="eq-decom-reason" id="reason-${esc(e.id)}" rows="3" placeholder="Enter reason for decommission..."></textarea>
+              <div class="eq-decom-btns">
+                <button class="btn" data-submit-decom="${esc(e.id)}">Submit Request</button>
+                <button class="btn" data-cancel-decom="${esc(e.id)}">Cancel</button>
+              </div>
+            </div>`).join("")}
+        `).join("")}
+      `).join("");
       return `
         <div class="page-hd">
           <div><h1>Equipment Registry</h1><div class="sub">All client equipment, per sublocation. Decommission needs Senior Technician approval.</div></div>
@@ -657,7 +703,19 @@
           <input class="search" id="filter" placeholder="Search unit, model, serial or client">
           <span class="muted">${all.length} units</span>
         </div>
-        <div class="reg-card" id="list">${table(["Unit", "Client", "Sublocation", "Serial", "Year", "Status", ""], rows, "No equipment yet.")}</div>`;
+        <div class="reg-card" id="list">
+          <div class="eq-table-hd">ALL EQUIPMENT BY CLIENT &amp; SUBLOCATION</div>
+          <div class="eq-col-hd">
+            <div class="eq-cell eq-brand">BRAND / MODEL</div>
+            <div class="eq-cell">LAST 4 SERIAL</div>
+            <div class="eq-cell">YEAR</div>
+            <div class="eq-cell">LAST SERVICE</div>
+            <div class="eq-cell">TECHNICIAN</div>
+            <div class="eq-cell">STATUS</div>
+            <div class="eq-cell eq-actions">ACTIONS</div>
+          </div>
+          ${all.length ? groupedHtml : `<div class="pad muted">No equipment yet.</div>`}
+        </div>`;
     },
 
     async visits() {
@@ -835,7 +893,7 @@
     const f = $("#filter");
     if (f) f.addEventListener("input", () => {
       const term = f.value.toLowerCase();
-      document.querySelectorAll("#list tr[data-filter]").forEach((r) => {
+      document.querySelectorAll("#list tr[data-filter], #list .eq-row[data-filter]").forEach((r) => {
         r.style.display = r.dataset.filter.toLowerCase().includes(term) ? "" : "none";
       });
     });
@@ -867,7 +925,18 @@
       render("invoices");
     }));
     document.querySelectorAll("[data-decide]").forEach((b) => b.addEventListener("click", () => decide(b.dataset.decide, b.dataset.act, b)));
-    document.querySelectorAll("[data-req-decom]").forEach((b) => b.addEventListener("click", () => requestDecommission(b.dataset.reqDecom, b)));
+    document.querySelectorAll("[data-open-decom]").forEach((b) => b.addEventListener("click", () => {
+      document.querySelectorAll(".eq-decom-panel").forEach((p) => { p.style.display = "none"; });
+      document.getElementById("eq-decom-" + b.dataset.openDecom).style.display = "block";
+    }));
+    document.querySelectorAll("[data-cancel-decom]").forEach((b) => b.addEventListener("click", () => {
+      document.getElementById("eq-decom-" + b.dataset.cancelDecom).style.display = "none";
+    }));
+    document.querySelectorAll("[data-submit-decom]").forEach((b) => b.addEventListener("click", () => {
+      const id = b.dataset.submitDecom;
+      const reason = (document.getElementById("reason-" + id) || {}).value || "";
+      requestDecommission(id, reason, b);
+    }));
     document.querySelectorAll("[data-visit]").forEach((r) => r.addEventListener("click", () => openReport(r.dataset.visit)));
     const ra = $("#report-area");
     if (ra) openReport(ra.dataset.first, "info", "#report-area");
@@ -1362,9 +1431,10 @@
   }
 
   // Technician requests decommission for a unit
-  async function requestDecommission(id, btn) {
-    if (!confirm("Request decommission for this unit? It will be sent for Senior Technician review.")) return;
-    const { error } = await withBusy(btn, "Requesting…", () => db.from("equipment").update({ status: "pending_decommission" }).eq("id", id));
+  async function requestDecommission(id, reason, btn) {
+    if (!reason.trim()) { alert("Please enter a reason for decommission."); return; }
+    const { error } = await withBusy(btn, "Requesting…", () =>
+      db.from("equipment").update({ status: "pending_decommission", decommission_reason: reason.trim() }).eq("id", id));
     if (error) { alert(error.message); return; }
     render(current);
   }
