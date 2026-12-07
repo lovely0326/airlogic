@@ -112,11 +112,27 @@
     const fmtDate = (d) => { const dt = new Date(d); return `${dt.toLocaleString("en", { month: "short" })} ${dt.getDate()} '${String(dt.getFullYear()).slice(2)}`; };
     const fmtDay = (d) => { const dt = new Date(d); return dt.toLocaleString("en", { weekday: "short" }); };
     const dateHeaders = cols.map((c) => `<th>${esc(fmtDate(c.date))}<br><span class="hist-day">${esc(fmtDay(c.date))}</span><br><span class="hist-tech">${esc(c.tech)}</span></th>`).join("");
+    const isNumericVal = (v) => /^-?\d+(\.\d+)?$/.test((v || "").trim());
+    const isNormalVal = (v, std) => {
+      const lv = (v || "").toLowerCase().trim();
+      return lv === "normal" || lv === "pass" || lv === "ok" || lv === "good" ||
+             (std && lv === std.toLowerCase().trim());
+    };
     const rows = fields.map((f) => {
       const cells = cols.map((col) => {
         const r = col.readings.find((x) => x.measurement_fields?.id === f.id);
         if (!r || r.value == null || r.value === "") return `<td class="hist-val">—</td>`;
-        return `<td class="hist-val ${r.is_out_of_range ? "hist-bad" : "hist-ok"}">${esc(r.value)}</td>`;
+        const v = r.value;
+        if (isNormalVal(v, f.standard) && !r.is_out_of_range) {
+          return `<td class="hist-val hist-ok hist-check">✓</td>`;
+        }
+        if (r.is_out_of_range) {
+          return `<td class="hist-val hist-bad"><span class="hist-warn">⚠</span><br><small class="hist-finding">${esc(v)}</small></td>`;
+        }
+        if (isNumericVal(v)) {
+          return `<td class="hist-val hist-ok">${esc(v)}</td>`;
+        }
+        return `<td class="hist-val hist-ok"><small>${esc(v)}</small></td>`;
       }).join("");
       return `<tr><td class="hist-field"><b>${esc(f.name)}</b>${f.unit ? `<br><small>${esc(f.unit)}</small>` : ""}<br><small class="hist-std">${esc(f.standard) || "—"}</small></td>${cells}</tr>`;
     });
