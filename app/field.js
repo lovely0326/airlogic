@@ -49,7 +49,7 @@
     const out = [];
     for (const v of visits || []) {
       const { data: jobs, error: je } = await sb.from("service_jobs")
-        .select("id, equipment(name, model, serial_number, install_year, sublocations(name)), checklist_lines(id, phase, key, label, value, section, standard)")
+        .select("id, equipment(id, name, model, serial_number, install_year, sublocations(name)), checklist_lines(id, phase, key, label, value, section, standard)")
         .eq("visit_id", v.id);
       if (je) throw je;
       out.push({ visit: v, jobs: jobs || [] });
@@ -81,7 +81,52 @@
   // ---------- helpers ----------
   const jobDone = (j) => (j.checklist_lines || []).length > 0 && (j.checklist_lines || []).every((c) => c.value != null);
   const doneCount = (x) => x.jobs.filter(jobDone).length;
-  let st = { tab: "visit", visit: null, unit: null };
+  let st = { tab: "visit", visit: null, unit: null, equip: null, histSection: null };
+
+  async function fetchUnitHistory(equipmentId) {
+    if (!navigator.onLine) return null;
+    const { data, error } = await sb.from("service_jobs")
+      .select("id, service_visits(reference, visit_date, technician_name), reading_lines(value, is_out_of_range, measurement_fields(id, name, unit, standard, section, sequence))")
+      .eq("equipment_id", equipmentId)
+      .order("visit_date", { foreignTable: "service_visits", ascending: false })
+      .limit(6);
+    if (error) return [];
+    return (data || []).filter((j) => (j.reading_lines || []).length > 0);
+  }
+
+  function renderHistoryTable(histJobs, activeSection) {
+    if (!histJobs) return `<div class="notice">Reading history needs internet connection.</div>`;
+    if (!histJobs.length) return `<div class="notice">No reading history for this unit yet.</div>`;
+    const allSections = [...new Set(histJobs.flatMap((j) => (j.reading_lines || []).map((r) => r.measurement_fields?.section)).filter(Boolean))];
+    const section = activeSection || allSections[0] || "";
+    const cols = histJobs.map((j) => ({
+      date: j.service_visits?.visit_date || "",
+      tech: j.service_visits?.technician_name || "",
+      readings: (j.reading_lines || []).filter((r) => r.measurement_fields?.section === section)
+    })).filter((c) => c.readings.length > 0);
+    const fieldMap = new Map();
+    histJobs.forEach((j) => (j.reading_lines || []).filter((r) => r.measurement_fields?.section === section).forEach((r) => {
+      if (r.measurement_fields?.id && !fieldMap.has(r.measurement_fields.id)) fieldMap.set(r.measurement_fields.id, r.measurement_fields);
+    }));
+    const fields = [...fieldMap.values()].sort((a, b) => (a.sequence || 0) - (b.sequence || 0));
+    const fmtDate = (d) => { const dt = new Date(d); return `${dt.toLocaleString("en", { month: "short" })} ${dt.getDate()} '${String(dt.getFullYear()).slice(2)}`; };
+    const fmtDay = (d) => { const dt = new Date(d); return dt.toLocaleString("en", { weekday: "short" }); };
+    const dateHeaders = cols.map((c) => `<th>${esc(fmtDate(c.date))}<br><span class="hist-day">${esc(fmtDay(c.date))}</span><br><span class="hist-tech">${esc(c.tech)}</span></th>`).join("");
+    const rows = fields.map((f) => {
+      const cells = cols.map((col) => {
+        const r = col.readings.find((x) => x.measurement_fields?.id === f.id);
+        if (!r || r.value == null || r.value === "") return `<td class="hist-val">—</td>`;
+        return `<td class="hist-val ${r.is_out_of_range ? "hist-bad" : "hist-ok"}">${esc(r.value)}</td>`;
+      }).join("");
+      return `<tr><td class="hist-field"><b>${esc(f.name)}</b>${f.unit ? `<br><small>${esc(f.unit)}</small>` : ""}<br><small class="hist-std">${esc(f.standard) || "—"}</small></td>${cells}</tr>`;
+    });
+    const tabs = allSections.map((s) => `<button class="sec-tab ${s === section ? "on" : ""}" data-hist-sec="${esc(s)}">${esc(s)}</button>`).join("");
+    return `<div class="sec-tabs">${tabs}</div>
+      <div class="hist-wrap"><table class="hist-tbl">
+        <thead><tr><th class="hist-field-col">Field &amp; Standard</th>${dateHeaders}</tr></thead>
+        <tbody>${rows.join("")}</tbody>
+      </table></div>`;
+  }
 
   function setNav() {
     nav.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.tab === st.tab));
@@ -134,7 +179,12 @@
   function unitsView(visits) {
     if (!visits.length) return `<div class="notice">No visits downloaded yet.</div>`;
     return visits.map((x, vi) => `<div class="title">${esc(x.visit.clients?.name)}</div>
-      <div class="card">${x.jobs.map((j, ji) => `<button class="dev" data-vunit="${vi}:${ji}">
+      <div class="card">${x.jobs.map((j, ji) => `<button class="dev"
+        data-equip-id="${esc(j.equipment?.id || "")}"
+        data-equip-name="${esc(j.equipment?.name || "")}"
+        data-equip-serial="${esc(j.equipment?.serial_number || "")}"
+        data-equip-sub="${esc(j.equipment?.sublocations?.name || "")}"
+        data-vunit="${vi}:${ji}">
         <div><div class="t">${esc(j.equipment?.name)}</div><div class="s">…${esc(String(j.equipment?.serial_number || "").replace(/^…/, ""))} · ${esc(j.equipment?.sublocations?.name)}</div></div>
         <span class="pill ${jobDone(j) ? "p-done" : "p-pending"}">${jobDone(j) ? "DONE" : "PENDING"}</span></button>`).join("")}</div>`).join("");
   }
@@ -196,7 +246,26 @@
     setNav();
     saveBar.hidden = true;
     nav.hidden = false;
-    if (st.tab === "units") page.innerHTML = unitsView(visits);
+    if (st.tab === "units" && st.equip?.id) {
+      const eq = st.equip;
+      page.innerHTML = `<button class="back" data-back-equip>← Units</button>
+        <div class="title">${esc(eq.name)}</div>
+        <div class="sub" style="color:#6b7587;margin:-6px 2px 10px">···${esc(String(eq.serial || "").slice(-4))} · ${esc(eq.sub)}</div>
+        <div id="hist-content"><div class="notice">Loading readings…</div></div>`;
+      page.querySelector("[data-back-equip]").onclick = () => { st.equip = null; st.histSection = null; render(); };
+      fetchUnitHistory(eq.id).then((histJobs) => {
+        const content = document.getElementById("hist-content");
+        if (!content) return;
+        content.innerHTML = renderHistoryTable(histJobs, st.histSection);
+        content.querySelectorAll("[data-hist-sec]").forEach((b) => b.onclick = () => {
+          st.histSection = b.dataset.histSec;
+          content.innerHTML = renderHistoryTable(histJobs, st.histSection);
+          content.querySelectorAll("[data-hist-sec]").forEach((x) => x.classList.toggle("on", x.dataset.histSec === st.histSection));
+        });
+      }).catch(() => { const c = document.getElementById("hist-content"); if (c) c.innerHTML = `<div class="notice">Could not load readings.</div>`; });
+      return;
+    }
+    else if (st.tab === "units") page.innerHTML = unitsView(visits);
     else if (st.tab === "history") page.innerHTML = historyView(visits);
     else if (st.tab === "more") page.innerHTML = `<div class="notice">Add/Delete is coming in the next step.</div>`;
     else if (st.visit != null && st.unit != null && visits[st.visit] && visits[st.visit].jobs[st.unit]) {
@@ -218,7 +287,12 @@
     page.querySelectorAll("[data-unit]").forEach((b) => b.onclick = () => { st.unit = Number(b.dataset.unit); render(); });
     page.querySelectorAll("[data-vunit]").forEach((b) => b.onclick = () => {
       const [vi, ji] = b.dataset.vunit.split(":").map(Number);
-      st = { tab: "visit", visit: vi, unit: ji };
+      if (st.tab === "units" && b.dataset.equipId) {
+        st.equip = { id: b.dataset.equipId, name: b.dataset.equipName, serial: b.dataset.equipSerial, sub: b.dataset.equipSub };
+        st.histSection = null;
+      } else {
+        st = { tab: "visit", visit: vi, unit: ji, equip: null, histSection: null };
+      }
       render();
     });
     const back = page.querySelector("[data-back-visits]");

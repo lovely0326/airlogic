@@ -53,6 +53,22 @@
   .pill { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; white-space: nowrap; flex: none; margin-right: 6px; }
   .p-pending { background: var(--warn-soft); color: var(--warn); }
   .p-done { background: var(--ok-soft); color: var(--ok); }
+  .sec-tabs { display: flex; gap: 4px; overflow-x: auto; padding: 10px 12px 0; scrollbar-width: none; }
+  .sec-tabs::-webkit-scrollbar { display: none; }
+  .sec-tab { flex: none; border: 1px solid var(--sep); border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 600; background: var(--card); color: var(--muted); cursor: pointer; }
+  .sec-tab.on { background: var(--teal); color: #fff; border-color: var(--teal); }
+  .hist-wrap { overflow-x: auto; margin: 10px 0; }
+  .hist-tbl { border-collapse: collapse; width: max-content; min-width: 100%; font-size: 12px; }
+  .hist-tbl th { background: #f0f4f8; padding: 8px 10px; text-align: center; font-size: 11px; font-weight: 700; border: 1px solid var(--sep); white-space: nowrap; }
+  .hist-tbl td { border: 1px solid var(--sep); padding: 7px 10px; vertical-align: top; }
+  .hist-field-col { text-align: left; min-width: 110px; }
+  .hist-field { font-size: 12px; }
+  .hist-std { color: var(--muted); font-size: 10px; }
+  .hist-val { text-align: center; font-weight: 600; font-size: 13px; }
+  .hist-ok { color: #1a7f4b; background: #edf7f1; }
+  .hist-bad { color: #c0392b; background: #fdf0ef; }
+  .hist-tech { color: var(--teal); font-size: 10px; font-weight: 600; }
+  .hist-day { color: var(--muted); font-size: 10px; }
   .room { font-size: 13px; font-weight: 600; color: var(--sub); text-transform: uppercase; letter-spacing: .02em; margin: 6px 4px 8px; }
 
   /* visit header */
