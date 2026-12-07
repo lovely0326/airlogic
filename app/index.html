@@ -34,6 +34,7 @@
   .btn.ghost { background: transparent; }
   .btn.approve { background: var(--teal); border-color: var(--teal); color: #fff; }
   .btn.reject { color: var(--red); border-color: #f0c9c4; }
+  .btn-sm { font-size: .78rem; padding: .2rem .6rem; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-bottom: 14px; }
   .card-hd { padding: 12px 14px; border-bottom: 1px solid var(--line); font-weight: 700; display: flex; justify-content: space-between; gap: 10px; }
   .pad { padding: 16px; }
@@ -638,7 +639,8 @@
         <td>${esc(e.sublocations?.name)}</td>
         <td><span class="serial">${esc(e.serial_number)}</span></td>
         <td class="num">${esc(e.install_year)}</td>
-        <td>${statusPill(e.status)}</td></tr>`);
+        <td>${statusPill(e.status)}</td>
+        <td>${e.status === "active" ? `<button class="btn btn-sm s-warn" data-req-decom="${esc(e.id)}">Request decommission</button>` : ""}</td></tr>`);
       return `
         <div class="page-hd">
           <div><h1>Equipment Registry</h1><div class="sub">All client equipment, per sublocation. Decommission needs Senior Technician approval.</div></div>
@@ -655,7 +657,7 @@
           <input class="search" id="filter" placeholder="Search unit, model, serial or client">
           <span class="muted">${all.length} units</span>
         </div>
-        <div class="reg-card" id="list">${table(["Unit", "Client", "Sublocation", "Serial", "Year", "Status"], rows, "No equipment yet.")}</div>`;
+        <div class="reg-card" id="list">${table(["Unit", "Client", "Sublocation", "Serial", "Year", "Status", ""], rows, "No equipment yet.")}</div>`;
     },
 
     async visits() {
@@ -865,6 +867,7 @@
       render("invoices");
     }));
     document.querySelectorAll("[data-decide]").forEach((b) => b.addEventListener("click", () => decide(b.dataset.decide, b.dataset.act, b)));
+    document.querySelectorAll("[data-req-decom]").forEach((b) => b.addEventListener("click", () => requestDecommission(b.dataset.reqDecom, b)));
     document.querySelectorAll("[data-visit]").forEach((r) => r.addEventListener("click", () => openReport(r.dataset.visit)));
     const ra = $("#report-area");
     if (ra) openReport(ra.dataset.first, "info", "#report-area");
@@ -1354,6 +1357,14 @@
     const status = act === "approve" ? "decommissioned" : "active";
     if (!confirm(act === "approve" ? "Approve decommission for this unit?" : "Reject and keep this unit active?")) return;
     const { error } = await withBusy(btn, "Saving…", () => db.from("equipment").update({ status }).eq("id", id));
+    if (error) { alert(error.message); return; }
+    render(current);
+  }
+
+  // Technician requests decommission for a unit
+  async function requestDecommission(id, btn) {
+    if (!confirm("Request decommission for this unit? It will be sent for Senior Technician review.")) return;
+    const { error } = await withBusy(btn, "Requesting…", () => db.from("equipment").update({ status: "pending_decommission" }).eq("id", id));
     if (error) { alert(error.message); return; }
     render(current);
   }
