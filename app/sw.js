@@ -1,5 +1,5 @@
 // Service worker: lets the field app open with no internet after the first visit.
-const CACHE = "airlogic-field-v4";
+const CACHE = "airlogic-field-v5";
 const SHELL = ["./mobile.html", "./field.html", "./field.js", "./manifest.webmanifest", "./icon.svg", "./config.js"];
 const CDN = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js";
 
