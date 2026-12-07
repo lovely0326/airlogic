@@ -333,12 +333,14 @@
       fetchUnitHistory(eq.id).then((histJobs) => {
         const content = document.getElementById("hist-content");
         if (!content) return;
-        content.innerHTML = renderHistoryTable(histJobs, st.histSection);
-        content.querySelectorAll("[data-hist-sec]").forEach((b) => b.onclick = () => {
-          st.histSection = b.dataset.histSec;
-          content.innerHTML = renderHistoryTable(histJobs, st.histSection);
-          content.querySelectorAll("[data-hist-sec]").forEach((x) => x.classList.toggle("on", x.dataset.histSec === st.histSection));
-        });
+        function renderAndBind(section) {
+          content.innerHTML = renderHistoryTable(histJobs, section);
+          content.querySelectorAll("[data-hist-sec]").forEach((b) => b.onclick = () => {
+            st.histSection = b.dataset.histSec;
+            renderAndBind(st.histSection);
+          });
+        }
+        renderAndBind(st.histSection);
       }).catch(() => { const c = document.getElementById("hist-content"); if (c) c.innerHTML = `<div class="notice">Could not load readings.</div>`; });
       return;
     }
