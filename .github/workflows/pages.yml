@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build site (same script as Netlify)
+      - name: Build site
         run: bash scripts/build-site.sh
 
       - uses: actions/configure-pages@v5
