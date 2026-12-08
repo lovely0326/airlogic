@@ -563,6 +563,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
 <script src="config.js"></script>
 <script>
 (function () {
@@ -827,7 +828,7 @@
 
   async function invoiceDetail(id) {
     const [{ data: inv, error }, { data: lines }] = await Promise.all([
-      db.from("invoices").select("id,number,issue_date,due_date,period_start,period_end,status,from_name,from_address,vat_reg,clients(name,address,email)").eq("id", id).single(),
+      db.from("invoices").select("id,number,issue_date,due_date,period_start,period_end,status,from_name,from_address,vat_reg,view_token,clients(name,address,email)").eq("id", id).single(),
       db.from("invoice_lines").select("*").eq("invoice_id", id).order("id")
     ]);
     if (error) throw error;
@@ -838,7 +839,7 @@
       <a class="back" data-back-invoice>← Back to all invoices</a>
       <div class="head">
         <div><h1>Invoice #${esc(inv.number)}</h1><div class="sub">${esc(inv.clients?.name)}${period ? " · " + esc(period) : ""}</div></div>
-        <div class="actions"><button class="btn ghost" data-inv-print>↓ Download PDF</button> <button class="btn primary" data-inv-send>✉ Send to client</button> <button class="btn ghost" data-inv-paid="${esc(inv.id)}" ${inv.status === "paid" ? "disabled" : ""}>✔ Mark as paid</button></div>
+        <div class="actions"><button class="btn ghost" data-inv-print>↓ Download PDF</button> <button class="btn primary" data-inv-send data-inv-id="${esc(inv.id)}" data-inv-token="${esc(inv.view_token)}" data-inv-number="${esc(inv.number)}" data-inv-email="${esc(inv.clients?.email)}" data-inv-client="${esc(inv.clients?.name)}" data-inv-due="${esc(fmtDate(inv.due_date))}">✉ Send to client</button> <button class="btn ghost" data-inv-paid="${esc(inv.id)}" ${inv.status === "paid" ? "disabled" : ""}>✔ Mark as paid</button></div>
       </div>
       <div class="inv card">
         <div class="inv-top">
@@ -898,6 +899,37 @@
     }
   }
 
+  async function sendInvoiceEmail(btn) {
+    const ejs = cfg.emailjs || {};
+    if (!ejs.serviceId || !ejs.templateId || !ejs.publicKey) {
+      alert("Email sending is not configured yet.\n\nAdd EmailJS credentials to config.js:\n  emailjs: { serviceId, templateId, publicKey }");
+      return;
+    }
+    const clientEmail = btn.dataset.invEmail;
+    if (!clientEmail) {
+      alert("This client has no email address on file. Add one in the Clients tab first.");
+      return;
+    }
+    const token = btn.dataset.invToken;
+    const invoiceUrl = `https://lovely0326.github.io/airlogic/invoice-view.html?token=${token}`;
+    const done = busy(btn, "Sending…");
+    try {
+      emailjs.init({ publicKey: ejs.publicKey });
+      await emailjs.send(ejs.serviceId, ejs.templateId, {
+        to_email: clientEmail,
+        to_name: btn.dataset.invClient,
+        invoice_number: btn.dataset.invNumber,
+        due_date: btn.dataset.invDue,
+        invoice_url: invoiceUrl,
+      });
+      btn.innerHTML = "✔ Sent!";
+      btn.disabled = true;
+    } catch (err) {
+      alert("Failed to send: " + (err?.text || err?.message || JSON.stringify(err)));
+      done();
+    }
+  }
+
   function wirePage() {
     const f = $("#filter");
     if (f) f.addEventListener("input", () => {
@@ -927,7 +959,7 @@
     document.querySelectorAll("[data-open-invoice]").forEach((b) => b.addEventListener("click", () => { openInvoiceId = b.dataset.openInvoice; render("invoices"); }));
     document.querySelectorAll("[data-back-invoice]").forEach((b) => b.addEventListener("click", () => { openInvoiceId = null; render("invoices"); }));
     document.querySelectorAll("[data-inv-print]").forEach((b) => b.addEventListener("click", () => window.print()));
-    document.querySelectorAll("[data-inv-send]").forEach((b) => b.addEventListener("click", () => alert("Email sending is not set up yet. Download the PDF and send it manually for now.")));
+    document.querySelectorAll("[data-inv-send]").forEach((b) => b.addEventListener("click", () => sendInvoiceEmail(b)));
     document.querySelectorAll("[data-inv-paid]").forEach((b) => b.addEventListener("click", async () => {
       const { error } = await withBusy(b, "Saving…", () => db.from("invoices").update({ status: "paid" }).eq("id", b.dataset.invPaid));
       if (error) { alert(error.message); return; }

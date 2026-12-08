@@ -11,7 +11,7 @@ cp -r app/. dist/
 mkdir -p dist/admin && cp -r web/. dist/admin/
 # Root redirect to mobile app
 printf '<meta http-equiv="refresh" content="0;url=mobile.html">\n' > dist/index.html
-# Inject config (shared by both apps). EmailJS vars are optional — omit if not set.
+# Inject Supabase + EmailJS config (shared by both apps)
 EMAILJS_BLOCK=""
 if [ -n "${EMAILJS_PUBLIC_KEY:-}" ] && [ -n "${EMAILJS_SERVICE_ID:-}" ] && [ -n "${EMAILJS_TEMPLATE_ID:-}" ]; then
   EMAILJS_BLOCK=", emailjs: { publicKey: \"$EMAILJS_PUBLIC_KEY\", serviceId: \"$EMAILJS_SERVICE_ID\", templateId: \"$EMAILJS_TEMPLATE_ID\" }"

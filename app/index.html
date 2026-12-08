@@ -554,7 +554,6 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
 <script src="config.js"></script>
 <script>
 (function () {
@@ -891,32 +890,28 @@
   }
 
   async function sendInvoiceEmail(btn) {
-    const ejs = cfg.emailjs || {};
-    if (!ejs.serviceId || !ejs.templateId || !ejs.publicKey) {
-      alert("Email sending is not configured yet.\n\nAsk your admin to add EmailJS credentials to config.js:\n  emailjs: { serviceId, templateId, publicKey }");
-      return;
-    }
     const clientEmail = btn.dataset.invEmail;
     if (!clientEmail) {
       alert("This client has no email address on file. Add one in the Clients tab first.");
       return;
     }
-    const token = btn.dataset.invToken;
-    const invoiceUrl = `${location.origin}${location.pathname.replace(/[^/]*$/, "")}invoice-view.html?token=${token}`;
     const done = busy(btn, "Sending…");
     try {
-      emailjs.init({ publicKey: ejs.publicKey });
-      await emailjs.send(ejs.serviceId, ejs.templateId, {
-        to_email: clientEmail,
-        to_name: btn.dataset.invClient,
-        invoice_number: btn.dataset.invNumber,
-        due_date: btn.dataset.invDue,
-        invoice_url: invoiceUrl,
+      const { data, error } = await db.functions.invoke("send-invoice", {
+        body: {
+          to_email: clientEmail,
+          to_name: btn.dataset.invClient,
+          invoice_number: btn.dataset.invNumber,
+          due_date: btn.dataset.invDue,
+          view_token: btn.dataset.invToken,
+        },
       });
-      btn.textContent = "✔ Sent!";
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      btn.innerHTML = "✔ Sent!";
       btn.disabled = true;
     } catch (err) {
-      alert("Failed to send: " + (err?.text || err?.message || JSON.stringify(err)));
+      alert("Failed to send: " + (err?.message || JSON.stringify(err)));
       done();
     }
   }
