@@ -9,7 +9,7 @@
 
 ---
 
-Odoo SH deploy target for **Standard Airlogic** (aircon service management):
+Odoo modules for **Standard Airlogic** (aircon service management):
 field service, dispatch, parts/consumables purchasing, and subscription
 billing. Odoo 19.0, Enterprise.
 
@@ -53,7 +53,3 @@ enforces the KCC-1.0 commit-message standard (carried over unchanged from
 - `subject` — imperative, ≤72 chars total on the line
 - `task-id` — required for feat/fix, e.g. `AIR-T70`; optional otherwise
 
-## Odoo.sh
-
-This repo drives its own dedicated odoo.sh project — separate from
-`philjapagency`'s, which continues to serve Kiroku alone.

@@ -350,7 +350,7 @@ class AirlogicServiceJob(models.Model):
             except ImportError:
                 raise UserError(_(
                     "No PDF library is available on this Odoo instance "
-                    "(tried pypdf and PyPDF2). Ask your odoo.sh admin to "
+                    "(tried pypdf and PyPDF2). Ask your system admin to "
                     "add 'pypdf' to the Python requirements."))
         reader = pypdf.PdfReader(io.BytesIO(pdf_bytes))
         text = "\n".join(page.extract_text() or '' for page in reader.pages)
