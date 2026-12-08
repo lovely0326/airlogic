@@ -563,6 +563,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
 <script src="config.js"></script>
 <script>
 (function () {
@@ -898,31 +899,36 @@
     }
   }
 
-  function openComposeModal({ to, toName, subject, body }) {
-    const modal = document.getElementById("compose-modal");
-    modal.querySelector("#cm-to").value = to || "";
-    modal.querySelector("#cm-subject").value = subject || "";
-    modal.querySelector("#cm-body").value = body || "";
-    modal.classList.add("open");
-    modal.querySelector("#cm-to").focus();
-  }
-
   function sendInvoiceEmail(btn) {
     const clientEmail = btn.dataset.invEmail;
     if (!clientEmail) {
       alert("This client has no email address on file. Add one in the Clients tab first.");
       return;
     }
+    const cfg = window.AIRLOGIC_CONFIG?.emailjs;
+    if (!cfg) { alert("Email sending is not configured."); return; }
+    emailjs.init(cfg.publicKey);
     const token = btn.dataset.invToken;
     const invoiceUrl = `https://lovely0326.github.io/airlogic/invoice-view.html?token=${token}`;
     const clientName = btn.dataset.invClient || "Client";
     const invNumber = btn.dataset.invNumber;
     const due = btn.dataset.invDue;
-    openComposeModal({
-      to: clientEmail,
-      toName: clientName,
-      subject: `Invoice ${invNumber} from AirLogic`,
-      body: `Hi ${clientName},\n\nPlease find your invoice ${invNumber} from AirLogic Service Co.\n\nDue date: ${due}\n\nView and download your invoice here:\n${invoiceUrl}\n\nIf you have any questions, feel free to reply to this email.\n\nThank you,\nAirLogic Service Co.`,
+    btn.disabled = true;
+    const orig = btn.textContent;
+    btn.textContent = "Sending…";
+    emailjs.send(cfg.serviceId, cfg.templateId, {
+      to_email: clientEmail,
+      to_name: clientName,
+      invoice_number: invNumber,
+      due_date: due,
+      invoice_url: invoiceUrl,
+    }).then(() => {
+      btn.textContent = "Sent ✓";
+      setTimeout(() => { btn.disabled = false; btn.textContent = orig; }, 3000);
+    }).catch((err) => {
+      alert("Failed to send email: " + (err?.text || err));
+      btn.disabled = false;
+      btn.textContent = orig;
     });
   }
 
@@ -1078,12 +1084,26 @@
         alert("This client has no email address on file. Add one in the Clients tab first.");
         return;
       }
+      const cfg = window.AIRLOGIC_CONFIG?.emailjs;
+      if (!cfg) { alert("Email sending is not configured."); return; }
+      emailjs.init(cfg.publicKey);
       const clientName = v.clients?.name || "Client";
-      openComposeModal({
-        to: clientEmail,
-        toName: clientName,
-        subject: `Service Report ${v.reference} — AirLogic`,
-        body: `Hi ${clientName},\n\nYour service report ${v.reference} for ${v.sublocation || "your location"} has been completed and approved.\n\nVisit date: ${fmtDate(v.visit_date)}\n\nPlease contact us if you have any questions or concerns.\n\nThank you,\nAirLogic Service Co.`,
+      sendBtn.disabled = true;
+      const orig = sendBtn.textContent;
+      sendBtn.textContent = "Sending…";
+      emailjs.send(cfg.serviceId, cfg.templateId, {
+        to_email: clientEmail,
+        to_name: clientName,
+        invoice_number: v.reference,
+        due_date: fmtDate(v.visit_date),
+        invoice_url: `Service report for ${v.sublocation || "your location"} — visit ${v.reference}`,
+      }).then(() => {
+        sendBtn.textContent = "Sent ✓";
+        setTimeout(() => { sendBtn.disabled = false; sendBtn.textContent = orig; }, 3000);
+      }).catch((err) => {
+        alert("Failed to send email: " + (err?.text || err));
+        sendBtn.disabled = false;
+        sendBtn.textContent = orig;
       });
     };
     const printBtn = host.querySelector("[data-print]");
@@ -1523,73 +1543,5 @@
 })();
 </script>
 
-<!-- Gmail-style compose modal -->
-<div id="compose-modal">
-  <div class="cm-header">
-    <span class="cm-title">New Message</span>
-    <div class="cm-actions">
-      <button class="cm-btn" id="cm-close" title="Close">✕</button>
-    </div>
-  </div>
-  <div class="cm-field">
-    <label>To</label>
-    <input id="cm-to" type="email" autocomplete="off">
-  </div>
-  <div class="cm-field cm-subj">
-    <input id="cm-subject" type="text" placeholder="Subject">
-  </div>
-  <textarea id="cm-body" placeholder="Compose email"></textarea>
-  <div class="cm-footer">
-    <button class="cm-send" id="cm-send">Send</button>
-    <span class="cm-hint">Opens in Gmail</span>
-  </div>
-</div>
-<style>
-#compose-modal {
-  display: none; position: fixed; bottom: 0; right: 24px; width: 420px;
-  background: #fff; border-radius: 10px 10px 0 0;
-  box-shadow: 0 8px 40px rgba(0,0,0,.35); z-index: 9999;
-  font: 14px/1.4 "Inter", "Segoe UI", system-ui, sans-serif;
-  flex-direction: column;
-}
-#compose-modal.open { display: flex; }
-.cm-header {
-  background: #404040; color: #fff; padding: 10px 14px;
-  border-radius: 10px 10px 0 0; display: flex; align-items: center;
-  justify-content: space-between; cursor: default;
-}
-.cm-title { font-weight: 600; font-size: 13px; }
-.cm-actions { display: flex; gap: 6px; }
-.cm-btn { background: none; border: none; color: #fff; cursor: pointer; font-size: 15px; padding: 2px 6px; border-radius: 4px; }
-.cm-btn:hover { background: rgba(255,255,255,.15); }
-.cm-field { display: flex; align-items: center; border-bottom: 1px solid #e0e0e0; padding: 6px 12px; gap: 8px; }
-.cm-field label { font-size: 12px; color: #888; min-width: 24px; }
-.cm-field input { flex: 1; border: none; outline: none; font: inherit; color: #222; }
-.cm-subj { border-bottom: 1px solid #e0e0e0; }
-.cm-subj input { font-size: 14px; }
-#cm-body { flex: 1; min-height: 160px; border: none; outline: none; padding: 10px 14px; font: inherit; resize: none; color: #222; }
-.cm-footer { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-top: 1px solid #e8e8e8; }
-.cm-send { background: #1a73e8; color: #fff; border: none; border-radius: 20px; padding: 8px 20px; font: 600 13px/1 inherit; cursor: pointer; }
-.cm-send:hover { background: #1557b0; }
-.cm-hint { font-size: 11px; color: #aaa; }
-</style>
-<script>
-(function () {
-  const modal = document.getElementById("compose-modal");
-  document.getElementById("cm-close").onclick = () => modal.classList.remove("open");
-  document.getElementById("cm-send").onclick = () => {
-    const to = document.getElementById("cm-to").value.trim();
-    const subject = document.getElementById("cm-subject").value.trim();
-    const body = document.getElementById("cm-body").value.trim();
-    if (!to) { document.getElementById("cm-to").focus(); return; }
-    const url = "https://mail.google.com/mail/?view=cm&fs=1" +
-      "&to=" + encodeURIComponent(to) +
-      "&su=" + encodeURIComponent(subject) +
-      "&body=" + encodeURIComponent(body);
-    window.open(url, "_blank");
-    modal.classList.remove("open");
-  };
-})();
-</script>
 </body>
 </html>
