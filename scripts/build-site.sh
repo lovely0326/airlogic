@@ -8,7 +8,7 @@ rm -rf dist && mkdir dist
 # Mobile app → dist root
 cp -r app/. dist/
 # Desktop site → dist/admin
-mkdir -p dist/admin && cp -r airlogic/app/. dist/admin/
+mkdir -p dist/admin && cp -r web/. dist/admin/
 # Root redirect to mobile app
 printf '<meta http-equiv="refresh" content="0;url=mobile.html">\n' > dist/index.html
 # Inject Supabase config (shared by both apps)
