@@ -1,0 +1,410 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  50 generated test clients for load/filter testing.
+  Loaded via __manifest__.py 'data' list; noupdate="1" so it seeds once.
+  Remove with 018_remove_generated_50_clients.sql on the Supabase side.
+-->
+<odoo noupdate="1">
+
+    <record id="gen50_partner_01" model="res.partner">
+        <field name="name">GEN50 Client 01</field>
+        <field name="is_company">True</field>
+        <field name="street">107 GEN50 Street, Brgy. Poblacion</field>
+        <field name="city">Makati City</field>
+        <field name="email">gen50-01@example.test</field>
+        <field name="phone">0917-050-0001</field>
+    </record>
+    <record id="gen50_partner_02" model="res.partner">
+        <field name="name">GEN50 Client 02</field>
+        <field name="is_company">True</field>
+        <field name="street">114 GEN50 Street, Brgy. San Isidro</field>
+        <field name="city">Pasay City</field>
+        <field name="email">gen50-02@example.test</field>
+        <field name="phone">0917-050-0002</field>
+    </record>
+    <record id="gen50_partner_03" model="res.partner">
+        <field name="name">GEN50 Client 03</field>
+        <field name="is_company">True</field>
+        <field name="street">121 GEN50 Street, Brgy. Ermita</field>
+        <field name="city">Manila</field>
+        <field name="email">gen50-03@example.test</field>
+        <field name="phone">0917-050-0003</field>
+    </record>
+    <record id="gen50_partner_04" model="res.partner">
+        <field name="name">GEN50 Client 04</field>
+        <field name="is_company">True</field>
+        <field name="street">128 GEN50 Street, Brgy. Diliman</field>
+        <field name="city">Quezon City</field>
+        <field name="email">gen50-04@example.test</field>
+        <field name="phone">0917-050-0004</field>
+    </record>
+    <record id="gen50_partner_05" model="res.partner">
+        <field name="name">GEN50 Client 05</field>
+        <field name="is_company">True</field>
+        <field name="street">135 GEN50 Street, Brgy. Fort Bonifacio</field>
+        <field name="city">Taguig City</field>
+        <field name="email">gen50-05@example.test</field>
+        <field name="phone">0917-050-0005</field>
+    </record>
+    <record id="gen50_partner_06" model="res.partner">
+        <field name="name">GEN50 Client 06</field>
+        <field name="is_company">True</field>
+        <field name="street">142 GEN50 Street, Brgy. Wack-Wack</field>
+        <field name="city">Mandaluyong City</field>
+        <field name="email">gen50-06@example.test</field>
+        <field name="phone">0917-050-0006</field>
+    </record>
+    <record id="gen50_partner_07" model="res.partner">
+        <field name="name">GEN50 Client 07</field>
+        <field name="is_company">True</field>
+        <field name="street">149 GEN50 Street, Brgy. Kapitolyo</field>
+        <field name="city">Pasig City</field>
+        <field name="email">gen50-07@example.test</field>
+        <field name="phone">0917-050-0007</field>
+    </record>
+    <record id="gen50_partner_08" model="res.partner">
+        <field name="name">GEN50 Client 08</field>
+        <field name="is_company">True</field>
+        <field name="street">156 GEN50 Street, Brgy. Alabang</field>
+        <field name="city">Muntinlupa City</field>
+        <field name="email">gen50-08@example.test</field>
+        <field name="phone">0917-050-0008</field>
+    </record>
+    <record id="gen50_partner_09" model="res.partner">
+        <field name="name">GEN50 Client 09</field>
+        <field name="is_company">True</field>
+        <field name="street">163 GEN50 Street, Brgy. Poblacion</field>
+        <field name="city">Makati City</field>
+        <field name="email">gen50-09@example.test</field>
+        <field name="phone">0917-050-0009</field>
+    </record>
+    <record id="gen50_partner_10" model="res.partner">
+        <field name="name">GEN50 Client 10</field>
+        <field name="is_company">True</field>
+        <field name="street">170 GEN50 Street, Brgy. San Isidro</field>
+        <field name="city">Pasay City</field>
+        <field name="email">gen50-10@example.test</field>
+        <field name="phone">0917-050-0010</field>
+    </record>
+    <record id="gen50_partner_11" model="res.partner">
+        <field name="name">GEN50 Client 11</field>
+        <field name="is_company">True</field>
+        <field name="street">177 GEN50 Street, Brgy. Ermita</field>
+        <field name="city">Manila</field>
+        <field name="email">gen50-11@example.test</field>
+        <field name="phone">0917-050-0011</field>
+    </record>
+    <record id="gen50_partner_12" model="res.partner">
+        <field name="name">GEN50 Client 12</field>
+        <field name="is_company">True</field>
+        <field name="street">184 GEN50 Street, Brgy. Diliman</field>
+        <field name="city">Quezon City</field>
+        <field name="email">gen50-12@example.test</field>
+        <field name="phone">0917-050-0012</field>
+    </record>
+    <record id="gen50_partner_13" model="res.partner">
+        <field name="name">GEN50 Client 13</field>
+        <field name="is_company">True</field>
+        <field name="street">191 GEN50 Street, Brgy. Fort Bonifacio</field>
+        <field name="city">Taguig City</field>
+        <field name="email">gen50-13@example.test</field>
+        <field name="phone">0917-050-0013</field>
+    </record>
+    <record id="gen50_partner_14" model="res.partner">
+        <field name="name">GEN50 Client 14</field>
+        <field name="is_company">True</field>
+        <field name="street">198 GEN50 Street, Brgy. Wack-Wack</field>
+        <field name="city">Mandaluyong City</field>
+        <field name="email">gen50-14@example.test</field>
+        <field name="phone">0917-050-0014</field>
+    </record>
+    <record id="gen50_partner_15" model="res.partner">
+        <field name="name">GEN50 Client 15</field>
+        <field name="is_company">True</field>
+        <field name="street">205 GEN50 Street, Brgy. Kapitolyo</field>
+        <field name="city">Pasig City</field>
+        <field name="email">gen50-15@example.test</field>
+        <field name="phone">0917-050-0015</field>
+    </record>
+    <record id="gen50_partner_16" model="res.partner">
+        <field name="name">GEN50 Client 16</field>
+        <field name="is_company">True</field>
+        <field name="street">212 GEN50 Street, Brgy. Alabang</field>
+        <field name="city">Muntinlupa City</field>
+        <field name="email">gen50-16@example.test</field>
+        <field name="phone">0917-050-0016</field>
+    </record>
+    <record id="gen50_partner_17" model="res.partner">
+        <field name="name">GEN50 Client 17</field>
+        <field name="is_company">True</field>
+        <field name="street">219 GEN50 Street, Brgy. Poblacion</field>
+        <field name="city">Makati City</field>
+        <field name="email">gen50-17@example.test</field>
+        <field name="phone">0917-050-0017</field>
+    </record>
+    <record id="gen50_partner_18" model="res.partner">
+        <field name="name">GEN50 Client 18</field>
+        <field name="is_company">True</field>
+        <field name="street">226 GEN50 Street, Brgy. San Isidro</field>
+        <field name="city">Pasay City</field>
+        <field name="email">gen50-18@example.test</field>
+        <field name="phone">0917-050-0018</field>
+    </record>
+    <record id="gen50_partner_19" model="res.partner">
+        <field name="name">GEN50 Client 19</field>
+        <field name="is_company">True</field>
+        <field name="street">233 GEN50 Street, Brgy. Ermita</field>
+        <field name="city">Manila</field>
+        <field name="email">gen50-19@example.test</field>
+        <field name="phone">0917-050-0019</field>
+    </record>
+    <record id="gen50_partner_20" model="res.partner">
+        <field name="name">GEN50 Client 20</field>
+        <field name="is_company">True</field>
+        <field name="street">240 GEN50 Street, Brgy. Diliman</field>
+        <field name="city">Quezon City</field>
+        <field name="email">gen50-20@example.test</field>
+        <field name="phone">0917-050-0020</field>
+    </record>
+    <record id="gen50_partner_21" model="res.partner">
+        <field name="name">GEN50 Client 21</field>
+        <field name="is_company">True</field>
+        <field name="street">247 GEN50 Street, Brgy. Fort Bonifacio</field>
+        <field name="city">Taguig City</field>
+        <field name="email">gen50-21@example.test</field>
+        <field name="phone">0917-050-0021</field>
+    </record>
+    <record id="gen50_partner_22" model="res.partner">
+        <field name="name">GEN50 Client 22</field>
+        <field name="is_company">True</field>
+        <field name="street">254 GEN50 Street, Brgy. Wack-Wack</field>
+        <field name="city">Mandaluyong City</field>
+        <field name="email">gen50-22@example.test</field>
+        <field name="phone">0917-050-0022</field>
+    </record>
+    <record id="gen50_partner_23" model="res.partner">
+        <field name="name">GEN50 Client 23</field>
+        <field name="is_company">True</field>
+        <field name="street">261 GEN50 Street, Brgy. Kapitolyo</field>
+        <field name="city">Pasig City</field>
+        <field name="email">gen50-23@example.test</field>
+        <field name="phone">0917-050-0023</field>
+    </record>
+    <record id="gen50_partner_24" model="res.partner">
+        <field name="name">GEN50 Client 24</field>
+        <field name="is_company">True</field>
+        <field name="street">268 GEN50 Street, Brgy. Alabang</field>
+        <field name="city">Muntinlupa City</field>
+        <field name="email">gen50-24@example.test</field>
+        <field name="phone">0917-050-0024</field>
+    </record>
+    <record id="gen50_partner_25" model="res.partner">
+        <field name="name">GEN50 Client 25</field>
+        <field name="is_company">True</field>
+        <field name="street">275 GEN50 Street, Brgy. Poblacion</field>
+        <field name="city">Makati City</field>
+        <field name="email">gen50-25@example.test</field>
+        <field name="phone">0917-050-0025</field>
+    </record>
+    <record id="gen50_partner_26" model="res.partner">
+        <field name="name">GEN50 Client 26</field>
+        <field name="is_company">True</field>
+        <field name="street">282 GEN50 Street, Brgy. San Isidro</field>
+        <field name="city">Pasay City</field>
+        <field name="email">gen50-26@example.test</field>
+        <field name="phone">0917-050-0026</field>
+    </record>
+    <record id="gen50_partner_27" model="res.partner">
+        <field name="name">GEN50 Client 27</field>
+        <field name="is_company">True</field>
+        <field name="street">289 GEN50 Street, Brgy. Ermita</field>
+        <field name="city">Manila</field>
+        <field name="email">gen50-27@example.test</field>
+        <field name="phone">0917-050-0027</field>
+    </record>
+    <record id="gen50_partner_28" model="res.partner">
+        <field name="name">GEN50 Client 28</field>
+        <field name="is_company">True</field>
+        <field name="street">296 GEN50 Street, Brgy. Diliman</field>
+        <field name="city">Quezon City</field>
+        <field name="email">gen50-28@example.test</field>
+        <field name="phone">0917-050-0028</field>
+    </record>
+    <record id="gen50_partner_29" model="res.partner">
+        <field name="name">GEN50 Client 29</field>
+        <field name="is_company">True</field>
+        <field name="street">303 GEN50 Street, Brgy. Fort Bonifacio</field>
+        <field name="city">Taguig City</field>
+        <field name="email">gen50-29@example.test</field>
+        <field name="phone">0917-050-0029</field>
+    </record>
+    <record id="gen50_partner_30" model="res.partner">
+        <field name="name">GEN50 Client 30</field>
+        <field name="is_company">True</field>
+        <field name="street">310 GEN50 Street, Brgy. Wack-Wack</field>
+        <field name="city">Mandaluyong City</field>
+        <field name="email">gen50-30@example.test</field>
+        <field name="phone">0917-050-0030</field>
+    </record>
+    <record id="gen50_partner_31" model="res.partner">
+        <field name="name">GEN50 Client 31</field>
+        <field name="is_company">True</field>
+        <field name="street">317 GEN50 Street, Brgy. Kapitolyo</field>
+        <field name="city">Pasig City</field>
+        <field name="email">gen50-31@example.test</field>
+        <field name="phone">0917-050-0031</field>
+    </record>
+    <record id="gen50_partner_32" model="res.partner">
+        <field name="name">GEN50 Client 32</field>
+        <field name="is_company">True</field>
+        <field name="street">324 GEN50 Street, Brgy. Alabang</field>
+        <field name="city">Muntinlupa City</field>
+        <field name="email">gen50-32@example.test</field>
+        <field name="phone">0917-050-0032</field>
+    </record>
+    <record id="gen50_partner_33" model="res.partner">
+        <field name="name">GEN50 Client 33</field>
+        <field name="is_company">True</field>
+        <field name="street">331 GEN50 Street, Brgy. Poblacion</field>
+        <field name="city">Makati City</field>
+        <field name="email">gen50-33@example.test</field>
+        <field name="phone">0917-050-0033</field>
+    </record>
+    <record id="gen50_partner_34" model="res.partner">
+        <field name="name">GEN50 Client 34</field>
+        <field name="is_company">True</field>
+        <field name="street">338 GEN50 Street, Brgy. San Isidro</field>
+        <field name="city">Pasay City</field>
+        <field name="email">gen50-34@example.test</field>
+        <field name="phone">0917-050-0034</field>
+    </record>
+    <record id="gen50_partner_35" model="res.partner">
+        <field name="name">GEN50 Client 35</field>
+        <field name="is_company">True</field>
+        <field name="street">345 GEN50 Street, Brgy. Ermita</field>
+        <field name="city">Manila</field>
+        <field name="email">gen50-35@example.test</field>
+        <field name="phone">0917-050-0035</field>
+    </record>
+    <record id="gen50_partner_36" model="res.partner">
+        <field name="name">GEN50 Client 36</field>
+        <field name="is_company">True</field>
+        <field name="street">352 GEN50 Street, Brgy. Diliman</field>
+        <field name="city">Quezon City</field>
+        <field name="email">gen50-36@example.test</field>
+        <field name="phone">0917-050-0036</field>
+    </record>
+    <record id="gen50_partner_37" model="res.partner">
+        <field name="name">GEN50 Client 37</field>
+        <field name="is_company">True</field>
+        <field name="street">359 GEN50 Street, Brgy. Fort Bonifacio</field>
+        <field name="city">Taguig City</field>
+        <field name="email">gen50-37@example.test</field>
+        <field name="phone">0917-050-0037</field>
+    </record>
+    <record id="gen50_partner_38" model="res.partner">
+        <field name="name">GEN50 Client 38</field>
+        <field name="is_company">True</field>
+        <field name="street">366 GEN50 Street, Brgy. Wack-Wack</field>
+        <field name="city">Mandaluyong City</field>
+        <field name="email">gen50-38@example.test</field>
+        <field name="phone">0917-050-0038</field>
+    </record>
+    <record id="gen50_partner_39" model="res.partner">
+        <field name="name">GEN50 Client 39</field>
+        <field name="is_company">True</field>
+        <field name="street">373 GEN50 Street, Brgy. Kapitolyo</field>
+        <field name="city">Pasig City</field>
+        <field name="email">gen50-39@example.test</field>
+        <field name="phone">0917-050-0039</field>
+    </record>
+    <record id="gen50_partner_40" model="res.partner">
+        <field name="name">GEN50 Client 40</field>
+        <field name="is_company">True</field>
+        <field name="street">380 GEN50 Street, Brgy. Alabang</field>
+        <field name="city">Muntinlupa City</field>
+        <field name="email">gen50-40@example.test</field>
+        <field name="phone">0917-050-0040</field>
+    </record>
+    <record id="gen50_partner_41" model="res.partner">
+        <field name="name">GEN50 Client 41</field>
+        <field name="is_company">True</field>
+        <field name="street">387 GEN50 Street, Brgy. Poblacion</field>
+        <field name="city">Makati City</field>
+        <field name="email">gen50-41@example.test</field>
+        <field name="phone">0917-050-0041</field>
+    </record>
+    <record id="gen50_partner_42" model="res.partner">
+        <field name="name">GEN50 Client 42</field>
+        <field name="is_company">True</field>
+        <field name="street">394 GEN50 Street, Brgy. San Isidro</field>
+        <field name="city">Pasay City</field>
+        <field name="email">gen50-42@example.test</field>
+        <field name="phone">0917-050-0042</field>
+    </record>
+    <record id="gen50_partner_43" model="res.partner">
+        <field name="name">GEN50 Client 43</field>
+        <field name="is_company">True</field>
+        <field name="street">401 GEN50 Street, Brgy. Ermita</field>
+        <field name="city">Manila</field>
+        <field name="email">gen50-43@example.test</field>
+        <field name="phone">0917-050-0043</field>
+    </record>
+    <record id="gen50_partner_44" model="res.partner">
+        <field name="name">GEN50 Client 44</field>
+        <field name="is_company">True</field>
+        <field name="street">408 GEN50 Street, Brgy. Diliman</field>
+        <field name="city">Quezon City</field>
+        <field name="email">gen50-44@example.test</field>
+        <field name="phone">0917-050-0044</field>
+    </record>
+    <record id="gen50_partner_45" model="res.partner">
+        <field name="name">GEN50 Client 45</field>
+        <field name="is_company">True</field>
+        <field name="street">415 GEN50 Street, Brgy. Fort Bonifacio</field>
+        <field name="city">Taguig City</field>
+        <field name="email">gen50-45@example.test</field>
+        <field name="phone">0917-050-0045</field>
+    </record>
+    <record id="gen50_partner_46" model="res.partner">
+        <field name="name">GEN50 Client 46</field>
+        <field name="is_company">True</field>
+        <field name="street">422 GEN50 Street, Brgy. Wack-Wack</field>
+        <field name="city">Mandaluyong City</field>
+        <field name="email">gen50-46@example.test</field>
+        <field name="phone">0917-050-0046</field>
+    </record>
+    <record id="gen50_partner_47" model="res.partner">
+        <field name="name">GEN50 Client 47</field>
+        <field name="is_company">True</field>
+        <field name="street">429 GEN50 Street, Brgy. Kapitolyo</field>
+        <field name="city">Pasig City</field>
+        <field name="email">gen50-47@example.test</field>
+        <field name="phone">0917-050-0047</field>
+    </record>
+    <record id="gen50_partner_48" model="res.partner">
+        <field name="name">GEN50 Client 48</field>
+        <field name="is_company">True</field>
+        <field name="street">436 GEN50 Street, Brgy. Alabang</field>
+        <field name="city">Muntinlupa City</field>
+        <field name="email">gen50-48@example.test</field>
+        <field name="phone">0917-050-0048</field>
+    </record>
+    <record id="gen50_partner_49" model="res.partner">
+        <field name="name">GEN50 Client 49</field>
+        <field name="is_company">True</field>
+        <field name="street">443 GEN50 Street, Brgy. Poblacion</field>
+        <field name="city">Makati City</field>
+        <field name="email">gen50-49@example.test</field>
+        <field name="phone">0917-050-0049</field>
+    </record>
+    <record id="gen50_partner_50" model="res.partner">
+        <field name="name">GEN50 Client 50</field>
+        <field name="is_company">True</field>
+        <field name="street">450 GEN50 Street, Brgy. San Isidro</field>
+        <field name="city">Pasay City</field>
+        <field name="email">gen50-50@example.test</field>
+        <field name="phone">0917-050-0050</field>
+    </record>
+
+</odoo>

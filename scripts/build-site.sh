@@ -11,7 +11,11 @@ cp -r app/. dist/
 mkdir -p dist/admin && cp -r web/. dist/admin/
 # Root redirect to mobile app
 printf '<meta http-equiv="refresh" content="0;url=mobile.html">\n' > dist/index.html
-# Inject Supabase config (shared by both apps)
-printf 'window.AIRLOGIC_CONFIG = { supabaseUrl: "%s", supabaseAnonKey: "%s" };\n' \
-  "$SUPABASE_URL" "$SUPABASE_ANON_KEY" > dist/config.js
+# Inject Supabase + EmailJS config (shared by both apps)
+EMAILJS_BLOCK=""
+if [ -n "${EMAILJS_PUBLIC_KEY:-}" ] && [ -n "${EMAILJS_SERVICE_ID:-}" ] && [ -n "${EMAILJS_TEMPLATE_ID:-}" ]; then
+  EMAILJS_BLOCK=", emailjs: { publicKey: \"$EMAILJS_PUBLIC_KEY\", serviceId: \"$EMAILJS_SERVICE_ID\", templateId: \"$EMAILJS_TEMPLATE_ID\" }"
+fi
+printf 'window.AIRLOGIC_CONFIG = { supabaseUrl: "%s", supabaseAnonKey: "%s"%s };\n' \
+  "$SUPABASE_URL" "$SUPABASE_ANON_KEY" "$EMAILJS_BLOCK" > dist/config.js
 cp dist/config.js dist/admin/config.js
