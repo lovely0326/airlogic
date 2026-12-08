@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="/airlogic/icon.svg" type="image/svg+xml">
 <title>AirLogic</title>
+<script>
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" });
+    navigator.serviceWorker.addEventListener("message", (e) => {
+      if (e.data?.type === "SW_UPDATED") location.reload();
+    });
+  }
+</script>
 <style>
   :root {
     --navy: #0f1d33; --navy-2: #17294a; --bg: #f4f6f9; --panel: #fff;
