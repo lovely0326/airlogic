@@ -18,36 +18,46 @@
   .topbar .sub { color: #8fa3c0; font-size: 13px; }
   main { max-width: 820px; margin: 32px auto; padding: 0 20px 60px; }
   .card { background: var(--panel); border-radius: 10px; border: 1px solid var(--line); overflow: hidden; }
-  .inv-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 24px; border-top: 3px solid var(--amber); }
-  .inv-title { font-family: Georgia, "Times New Roman", serif; font-size: 24px; color: #7a1f2b; font-weight: 700; }
-  .inv-meta { color: var(--ink-soft); font-size: 13px; margin-top: 6px; line-height: 1.8; }
+  .inv-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 24px; border-top: 4px solid var(--amber); }
+  .inv-title { font-family: Georgia, "Times New Roman", serif; font-size: 26px; color: #7a1f2b; font-weight: 700; }
+  .inv-meta { color: var(--ink-soft); font-size: 13px; margin-top: 6px; line-height: 2; }
   .inv-parties { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
   .inv-parties > div { padding: 18px 24px; }
   .inv-parties > div + div { border-left: 1px solid var(--line); }
-  .inv-parties label { display: block; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: 6px; }
-  .inv-parties b { display: block; margin-bottom: 2px; }
-  .inv-parties .muted { color: var(--ink-soft); font-size: 13px; }
+  .inv-parties label { display: block; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: 8px; }
+  .inv-parties b { display: block; margin-bottom: 3px; font-size: 15px; }
+  .inv-parties .muted { color: var(--ink-soft); font-size: 13px; line-height: 1.6; }
   table { width: 100%; border-collapse: collapse; }
-  thead th { text-align: left; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); padding: 10px 24px; background: #f9fafb; border-bottom: 1px solid var(--line); }
-  tbody td { padding: 12px 24px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  thead th { text-align: left; font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-soft); padding: 11px 24px; background: #f9fafb; border-bottom: 1px solid var(--line); }
+  tbody td { padding: 13px 24px; border-bottom: 1px solid var(--line); font-size: 14px; }
   tbody tr:last-child td { border-bottom: none; }
   .r { text-align: right; }
-  .inv-total { display: flex; justify-content: flex-end; align-items: center; gap: 24px; padding: 18px 24px; background: #f9fafb; border-top: 1px solid var(--line); font-size: 15px; }
-  .inv-total b { font-size: 20px; }
-  .pill { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+  .inv-total { display: flex; justify-content: flex-end; align-items: center; gap: 24px; padding: 18px 24px; background: #f9fafb; border-top: 2px solid var(--line); font-size: 15px; font-weight: 600; }
+  .inv-total b { font-size: 22px; color: #7a1f2b; }
+  .inv-footer { padding: 16px 24px; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-soft); text-align: center; }
+  .pill { display: inline-block; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 700; letter-spacing: .03em; }
   .t-paid { background: #d4f0e1; color: #145c38; }
   .t-unpaid { background: #fde8e8; color: #922; }
   .t-draft { background: #eee; color: #666; }
   .notice { text-align: center; padding: 60px 20px; color: var(--ink-soft); }
   .notice h2 { color: var(--ink); margin-bottom: 8px; }
-  .print-btn { display: flex; justify-content: flex-end; margin-bottom: 16px; }
-  .btn { padding: 9px 18px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: 13px/1 "Inter", system-ui, sans-serif; cursor: pointer; }
+  .action-row { display: flex; justify-content: flex-end; gap: 10px; margin-bottom: 16px; }
+  .btn { padding: 9px 18px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: 13px/1 "Inter", system-ui, sans-serif; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
   .btn:hover { background: #f0f2f5; }
+  .btn.primary { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .btn.primary:hover { background: #17294a; }
+  .btn.is-busy { opacity: .7; cursor: not-allowed; }
   @media print {
-    .topbar, .print-btn { display: none; }
+    .topbar, .action-row { display: none !important; }
     body { background: #fff; }
-    main { margin: 0; padding: 0; }
-    .card { border: none; box-shadow: none; }
+    main { margin: 0; padding: 0; max-width: 100%; }
+    .card { border: none; border-radius: 0; }
+    .inv-top { border-top: 4px solid #d9961b; }
+  }
+  @media (max-width: 600px) {
+    .inv-parties { grid-template-columns: 1fr; }
+    .inv-parties > div + div { border-left: none; border-top: 1px solid var(--line); }
+    thead th, tbody td { padding: 10px 14px; }
   }
 </style>
 </head>
@@ -60,6 +70,7 @@
   <div class="notice"><p>Loading invoice…</p></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <script src="config.js"></script>
 <script>
 (async () => {
@@ -94,14 +105,17 @@
   const statusClass = inv.status === "paid" ? "t-paid" : inv.status === "unpaid" ? "t-unpaid" : "t-draft";
 
   main.innerHTML = `
-    <div class="print-btn"><button class="btn" onclick="window.print()">↓ Print / Save PDF</button></div>
-    <div class="card">
+    <div class="action-row">
+      <button class="btn primary" id="dl-pdf">↓ Download PDF</button>
+    </div>
+    <div id="invoice-card" class="card">
       <div class="inv-top">
         <div>
           <div class="inv-title">Invoice #${esc(inv.number)}</div>
           <div class="inv-meta">
-            Issued: <b>${fmtDate(inv.issue_date)}</b><br>
-            Due: <b>${fmtDate(inv.due_date)}</b>${period ? `<br>Service period: <b>${esc(period)}</b>` : ""}
+            Issued: <b>${fmtDate(inv.issue_date)}</b> &nbsp;·&nbsp;
+            Due: <b>${fmtDate(inv.due_date)}</b>
+            ${period ? `<br>Service period: <b>${esc(period)}</b>` : ""}
           </div>
         </div>
         <span class="pill ${statusClass}">${esc(inv.status)}</span>
@@ -109,20 +123,21 @@
       <div class="inv-parties">
         <div>
           <label>From</label>
-          <b>${esc(inv.from_name)}</b>
-          <div class="muted">${esc(inv.from_address)}</div>
+          <b>${esc(inv.from_name) || "Standard Airlogic Service Co."}</b>
+          <div class="muted">${esc(inv.from_address) || ""}</div>
           ${inv.vat_reg ? `<div class="muted">VAT Reg: ${esc(inv.vat_reg)}</div>` : ""}
         </div>
         <div>
           <label>Bill to</label>
           <b>${esc(inv.client_name)}</b>
           <div class="muted">${esc(inv.client_address)}</div>
+          ${inv.client_email ? `<div class="muted">${esc(inv.client_email)}</div>` : ""}
         </div>
       </div>
       <div style="overflow-x:auto"><table>
         <thead><tr>
           <th>Service type</th><th>Equipment</th>
-          <th class="r">Visits</th><th class="r">Unit rate</th><th class="r">Amount (₱)</th>
+          <th class="r">Visits</th><th class="r">Unit rate (₱)</th><th class="r">Amount (₱)</th>
         </tr></thead>
         <tbody>
           ${(inv.lines || []).map((l) => `<tr>
@@ -135,7 +150,23 @@
         </tbody>
       </table></div>
       <div class="inv-total"><span>Total due</span><b>₱ ${money(total)}</b></div>
+      <div class="inv-footer">Payment within 30 days · Standard Airlogic Service Co.</div>
     </div>`;
+
+  document.getElementById("dl-pdf").addEventListener("click", async function() {
+    this.textContent = "Generating…";
+    this.disabled = true;
+    const el = document.getElementById("invoice-card");
+    await html2pdf().set({
+      margin: 12,
+      filename: `${inv.number}.pdf`,
+      image: { type: "jpeg", quality: 0.98 },
+      html2canvas: { scale: 2, useCORS: true },
+      jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+    }).from(el).save();
+    this.textContent = "↓ Download PDF";
+    this.disabled = false;
+  });
 })();
 </script>
 </body>

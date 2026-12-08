@@ -993,7 +993,7 @@
     if (inspectIdx == null) inspState = { unit: null, page: 0 };
     if ($(target)) $(target).innerHTML = `<div class="pad">${skeleton()}</div>`;
     const { data: v, error } = await db.from("service_visits")
-      .select("id,reference,visit_date,state,sublocation,technician_name,clients(name)").eq("id", id).single();
+      .select("id,reference,visit_date,state,sublocation,technician_name,clients(name,email)").eq("id", id).single();
     if (error) { $(target).innerHTML = `<div class="notice"><b>Could not open visit.</b><div class="muted">${esc(error.message)}</div></div>`; return; }
     const { data: jobs } = await db.from("service_jobs")
       .select("id, equipment(name, model, serial_number, sublocations(name), equipment_brands(name)), reading_lines(value, is_out_of_range, measurement_fields(name, unit, standard, section, sequence)), checklist_lines(id, phase, key, label, value, section, standard)")
@@ -1076,7 +1076,34 @@
     }
 
     const sendBtn = host.querySelector("[data-send-client]");
-    if (sendBtn) sendBtn.onclick = () => alert("Email sending is not set up yet. Save the PDF and send it to the client manually for now.");
+    if (sendBtn) sendBtn.onclick = async () => {
+      const ejs = (cfg || window.AIRLOGIC_CONFIG || {}).emailjs || {};
+      if (!ejs.serviceId || !ejs.templateId || !ejs.publicKey) {
+        alert("Email sending is not configured yet.\n\nAdd EmailJS credentials to config.js:\n  emailjs: { serviceId, templateId, publicKey }");
+        return;
+      }
+      const clientEmail = v?.clients?.email;
+      if (!clientEmail) {
+        alert("This client has no email address on file. Add one in the Clients tab first.");
+        return;
+      }
+      const done = busy(sendBtn, "Sending…");
+      try {
+        emailjs.init({ publicKey: ejs.publicKey });
+        await emailjs.send(ejs.serviceId, ejs.templateId, {
+          to_email: clientEmail,
+          to_name: v.clients?.name || "Client",
+          invoice_number: v.reference,
+          due_date: fmtDate(v.visit_date),
+          invoice_url: "",
+        });
+        sendBtn.innerHTML = "✔ Sent!";
+        sendBtn.disabled = true;
+      } catch (err) {
+        alert("Failed to send: " + (err?.text || err?.message || JSON.stringify(err)));
+        done();
+      }
+    };
     const printBtn = host.querySelector("[data-print]");
     if (printBtn) printBtn.onclick = () => window.print();
 
