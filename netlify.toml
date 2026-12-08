@@ -1,3 +1,0 @@
-[build]
-  command = "bash scripts/build-site.sh"
-  publish = "dist"
