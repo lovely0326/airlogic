@@ -1,5 +1,5 @@
 ---
-title: Field Entry App & Odoo Inventory — User Levels, DO/DON'T Rules, Semi-Code XML Spec
+title: Field Entry App & Inventory — User Levels, DO/DON'T Rules, Semi-Code XML Spec
 context: Standard Airlogic — Odoo customization (field app + inventory)
 status: Design spec only. Nothing scaffolded yet. Written for Claude Code to build from.
 builds_on: hvac-unit-data-model-brief.md (4-phase walk, 3-tier data model: hvac.unit / hvac.visit / hvac.reading.line)
@@ -7,7 +7,7 @@ builds_on: hvac-unit-data-model-brief.md (4-phase walk, 3-tier data model: hvac.
 
 # Goal
 
-Lock down who can do what in the field entry app and in Odoo Inventory, so diagnostic
+Lock down who can do what in the field entry app and in Inventory, so diagnostic
 data stays trustworthy (no silent edits, no skipped phases, no unauthorized stock pulls),
 while keeping the technician's screen a fast, linear walkthrough — not a form to fight with.
 
@@ -283,7 +283,7 @@ revision workflow didn't anticipate.
 
 # 15. Open Items to Confirm Before Scaffolding
 
-- Odoo version/hosting — still unconfirmed from the earlier data-model brief.
+- Odoo hosting/version — still unconfirmed from the earlier data-model brief.
 - Peso threshold that triggers Supervisor approval on a part request.
 - Whether "Flagged" visits auto-notify the Supervisor, or require a manual daily scan.
 - Offline sync behavior on the actual Odoo mobile app version in use — offline support

@@ -52,4 +52,3 @@ enforces the KCC-1.0 commit-message standard (carried over unchanged from
 - `type` — feat|fix|refactor|perf|docs|style|test|build|ci|chore|revert
 - `subject` — imperative, ≤72 chars total on the line
 - `task-id` — required for feat/fix, e.g. `AIR-T70`; optional otherwise
-
