@@ -1,4 +1,13 @@
-# airlogic
+# AirLogic
+
+## 🔗 Live Apps
+
+| App | URL |
+|---|---|
+| 📱 Mobile Field Entry | [lovely0326.github.io/airlogic/mobile.html](https://lovely0326.github.io/airlogic/mobile.html) |
+| 🖥️ Desktop Website | [lovely0326.github.io/airlogic/admin/](https://lovely0326.github.io/airlogic/admin/) |
+
+---
 
 Odoo SH deploy target for **Standard Airlogic** (aircon service management):
 field service, dispatch, parts/consumables purchasing, and subscription
