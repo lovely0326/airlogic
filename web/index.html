@@ -169,6 +169,9 @@
   .search { border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; font: inherit; min-width: 240px; background: #fff; }
   .toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
   .notice { background: var(--amber-soft); border: 1px solid var(--amber-line); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); max-width: min(92vw, 420px); padding: 12px 16px; border-radius: 12px; background: #1f2937; color: #fff; font-size: 14px; line-height: 1.4; box-shadow: 0 8px 24px rgba(0,0,0,.2); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 1000; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .toast.error { background: #b42318; }
   .login { max-width: 360px; margin: 80px auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 26px; }
   .login h1 { margin-bottom: 14px; }
   label { display: block; font-size: 12px; color: var(--ink-soft); margin: 10px 0 4px; font-weight: 600; }
@@ -878,6 +881,17 @@
       el.disabled = false; el.classList.remove("is-busy"); el.innerHTML = html;
     };
   }
+  // Non-blocking message that replaces window.toast(). Errors stay a little longer.
+  function toast(msg, kind = "error") {
+    const text = typeof msg === "string" ? msg : (msg?.message || msg?.text || "Something went wrong. Please try again.");
+    const t = document.createElement("div");
+    t.className = `toast ${kind}`;
+    t.setAttribute("role", kind === "error" ? "alert" : "status");
+    t.textContent = text;
+    document.body.appendChild(t);
+    requestAnimationFrame(() => t.classList.add("show"));
+    setTimeout(() => { t.classList.remove("show"); setTimeout(() => t.remove(), 300); }, kind === "error" ? 6000 : 3000);
+  }
   async function withBusy(el, label, fn) {
     const done = busy(el, label);
     try { return await fn(); } finally { done(); }
@@ -902,11 +916,11 @@
   function sendInvoiceEmail(btn) {
     const clientEmail = btn.dataset.invEmail;
     if (!clientEmail) {
-      alert("This client has no email address on file. Add one in the Clients tab first.");
+      toast("This client has no email address on file. Add one in the Clients tab first.");
       return;
     }
     const cfg = window.AIRLOGIC_CONFIG?.emailjs;
-    if (!cfg) { alert("Email sending is not configured."); return; }
+    if (!cfg) { toast("Email sending is not configured."); return; }
     emailjs.init(cfg.publicKey);
     const token = btn.dataset.invToken;
     const invoiceUrl = `https://lovely0326.github.io/airlogic/invoice-view.html?token=${token}`;
@@ -926,7 +940,7 @@
       btn.textContent = "Sent ✓";
       setTimeout(() => { btn.disabled = false; btn.textContent = orig; }, 3000);
     }).catch((err) => {
-      alert("Failed to send email: " + (err?.text || err));
+      toast("Failed to send email: " + (err?.text || err));
       btn.disabled = false;
       btn.textContent = orig;
     });
@@ -964,7 +978,7 @@
     document.querySelectorAll("[data-inv-send]").forEach((b) => b.addEventListener("click", () => sendInvoiceEmail(b)));
     document.querySelectorAll("[data-inv-paid]").forEach((b) => b.addEventListener("click", async () => {
       const { error } = await withBusy(b, "Saving…", () => db.from("invoices").update({ status: "paid" }).eq("id", b.dataset.invPaid));
-      if (error) { alert(error.message); return; }
+      if (error) { toast(error.message); return; }
       render("invoices");
     }));
     document.querySelectorAll("[data-decide]").forEach((b) => b.addEventListener("click", () => decide(b.dataset.decide, b.dataset.act, b)));
@@ -1058,7 +1072,7 @@
     if (approve) approve.onclick = async () => {
       if (!confirm("Approve this visit?")) return;
       const { error: e } = await withBusy(approve, "Approving…", () => db.from("service_visits").update({ state: "approved" }).eq("id", id));
-      if (e) { alert(e.message); return; }
+      if (e) { toast(e.message); return; }
       openReport(id, "info", target);
     };
 
@@ -1081,11 +1095,11 @@
     if (sendBtn) sendBtn.onclick = async () => {
       const clientEmail = v?.clients?.email;
       if (!clientEmail) {
-        alert("This client has no email address on file. Add one in the Clients tab first.");
+        toast("This client has no email address on file. Add one in the Clients tab first.");
         return;
       }
       const cfg = window.AIRLOGIC_CONFIG?.emailjs;
-      if (!cfg) { alert("Email sending is not configured."); return; }
+      if (!cfg) { toast("Email sending is not configured."); return; }
       emailjs.init(cfg.publicKey);
       const clientName = v.clients?.name || "Client";
       sendBtn.disabled = true;
@@ -1101,7 +1115,7 @@
         sendBtn.textContent = "Sent ✓";
         setTimeout(() => { sendBtn.disabled = false; sendBtn.textContent = orig; }, 3000);
       }).catch((err) => {
-        alert("Failed to send email: " + (err?.text || err));
+        toast("Failed to send email: " + (err?.text || err));
         sendBtn.disabled = false;
         sendBtn.textContent = orig;
       });
@@ -1496,16 +1510,16 @@
     const status = act === "approve" ? "decommissioned" : "active";
     if (!confirm(act === "approve" ? "Approve decommission for this unit?" : "Reject and keep this unit active?")) return;
     const { error } = await withBusy(btn, "Saving…", () => db.from("equipment").update({ status }).eq("id", id));
-    if (error) { alert(error.message); return; }
+    if (error) { toast(error.message); return; }
     render(current);
   }
 
   // Technician requests decommission for a unit
   async function requestDecommission(id, reason, btn) {
-    if (!reason.trim()) { alert("Please enter a reason for decommission."); return; }
+    if (!reason.trim()) { toast("Please enter a reason for decommission."); return; }
     const { error } = await withBusy(btn, "Requesting…", () =>
       db.from("equipment").update({ status: "pending_decommission", decommission_reason: reason.trim() }).eq("id", id));
-    if (error) { alert(error.message); return; }
+    if (error) { toast(error.message); return; }
     render(current);
   }
 
@@ -1521,7 +1535,7 @@
     $("#login-err").textContent = "";
     const { error } = await withBusy($("#login-btn"), "Signing in…", () => db.auth.signInWithPassword({ email: $("#login-email").value.trim(), password: $("#login-pass").value }));
     if (error) { $("#login-err").textContent = error.message; return; }
-    enter();
+    enter().catch((err) => { toast(err); show("login-view"); });
   });
   $("#login-pass").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#login-btn").click(); });
   $("#logout-btn").addEventListener("click", async () => { await db.auth.signOut(); show("login-view"); });
@@ -1537,7 +1551,7 @@
   setTimeout(hideSplash, 8000);
 
   db.auth.getSession().then(({ data: { session } }) => {
-    if (session) enter(); else show("login-view");
+    if (session) enter().catch((err) => { toast(err); show("login-view"); }); else show("login-view");
     hideSplash();
   });
 })();
