@@ -141,6 +141,29 @@
     return (data || []).filter((j) => (j.reading_lines || []).length > 0);
   }
 
+  // Every submitted/approved visit that touched this unit (not only ones with readings).
+  async function fetchUnitServiceLog(equipmentId) {
+    if (!navigator.onLine) return null;
+    const { data, error } = await sb.from("service_jobs")
+      .select("id, tech_notes, service_visits(state, reference, visit_date, technician_name)")
+      .eq("equipment_id", equipmentId)
+      .order("visit_date", { foreignTable: "service_visits", ascending: false })
+      .limit(100);
+    if (error) throw error;
+    return (data || []).filter((j) => ["review", "approved", "closed"].includes(j.service_visits?.state));
+  }
+
+  function renderServiceLog(logs) {
+    if (logs === null) return `<div class="notice">Service history needs internet connection.</div>`;
+    if (!logs.length) return `<div class="svc-log"><div class="svc-hd">Service history</div><div class="notice">No previous service records yet.</div></div>`;
+    const rows = logs.map((j) => `<div class="svc-row">
+        <div class="svc-date">${esc(fmtDate(j.service_visits?.visit_date))}</div>
+        <div class="svc-what">${esc(j.tech_notes || "Serviced (no notes recorded)")}</div>
+        <div class="svc-tech">${esc(j.service_visits?.technician_name || "")}</div>
+      </div>`).join("");
+    return `<div class="svc-log"><div class="svc-hd">${logs.length} ${logs.length === 1 ? "visit" : "visits"} for this unit</div>${rows}</div>`;
+  }
+
   function buildSites(visits) {
     const siteMap = new Map();
     visits.forEach((x, vi) => {
@@ -239,7 +262,7 @@
         <div class="job-card-ref">${esc(x.visit.reference)} · ${esc(x.visit.sublocation || "—")}</div>
         <div class="job-card-meta">
           <span>📅 ${esc(fmtDate(x.visit.visit_date))}</span>
-          <span class="job-card-prog">${done}/${total} done</span>
+          <span class="job-card-prog">${done} of ${total} units done</span>
         </div>
         ${returned ? `<div class="job-card-returned">↩ Returned: ${esc((x.visit.review_notes || "").slice(0, 60))}${(x.visit.review_notes || "").length > 60 ? "…" : ""}</div>` : ""}
       </button>`;
@@ -258,19 +281,31 @@
     } else {
       actionBtn = `<button class="btn teal jd-start-btn" data-startjob="${vi}">${done > 0 ? "▶ Resume Entry" : "▶ Start Job"}</button>`;
     }
-    const equipRows = x.jobs.map((j, ji) => {
-      const eq = j.equipment;
-      return `<button class="jd-unit-row ${jobDone(j) ? "jd-unit-done" : ""}" data-vunit="${vi}:${ji}"
+    // Group units by exact location (sublocation) so the tech sees Lobby, Gym, etc. separately.
+    const locGroups = new Map();
+    x.jobs.forEach((j, ji) => {
+      const loc = j.equipment?.sublocations?.name || "Unassigned";
+      if (!locGroups.has(loc)) locGroups.set(loc, []);
+      locGroups.get(loc).push({ j, ji });
+    });
+    const equipRows = [...locGroups].map(([loc, items]) => {
+      const locDone = items.filter(({ j }) => jobDone(j)).length;
+      const rows = items.map(({ j, ji }) => {
+        const eq = j.equipment;
+        const isDone = jobDone(j);
+        return `<button class="jd-unit-row ${isDone ? "jd-unit-done" : ""}" data-vunit="${vi}:${ji}"
           data-equip-id="${esc(eq?.id || "")}"
           data-equip-name="${esc(eq?.name || "")}"
           data-equip-serial="${esc(eq?.serial_number || "")}"
           data-equip-sub="${esc(eq?.sublocations?.name || "")}">
-        <div>
-          <div class="jd-unit-name">${esc(eq?.name)}</div>
-          <div class="jd-unit-sub">···${esc(String(eq?.serial_number || "").slice(-4))} · ${esc(eq?.sublocations?.name || "—")}</div>
-        </div>
-        <span>${jobDone(j) ? "✅" : "○"}</span>
-      </button>`;
+          <div>
+            <div class="jd-unit-name">${esc(eq?.name)}</div>
+            <div class="jd-unit-sub">${esc(eq?.model || "")} · ···${esc(String(eq?.serial_number || "").slice(-4))}</div>
+          </div>
+          <span class="jd-state ${isDone ? "is-done" : "is-pending"}">${isDone ? "✅ Done" : "○ Pending"}</span>
+        </button>`;
+      }).join("");
+      return `<div class="unit-sub-hd">${esc(loc.toUpperCase())} · ${locDone}/${items.length} done</div>${rows}`;
     }).join("");
     const canSubmit = done === total && total > 0 && x.visit.state !== "review" && x.visit.state !== "approved" && x.visit.state !== "closed";
     return `<button class="back" data-back-job>← Jobs</button>
@@ -278,7 +313,7 @@
         <div class="jd-client">${esc(x.visit.clients?.name)}</div>
         <div class="jd-ref">${esc(x.visit.reference)} · ${esc(x.visit.sublocation || "—")}</div>
         <div class="jd-time">📅 ${esc(fmtDate(x.visit.visit_date))}</div>
-        <div class="jd-status-row">${statusBadge(x.visit.state)} <span class="jd-progress">${done}/${total} units · ${pct}%</span></div>
+        <div class="jd-status-row">${statusBadge(x.visit.state)} <span class="jd-progress">${done} of ${total} units done · ${pct}%</span></div>
       </div>
       ${isReturned ? `<div class="jd-review-notes">↩ <b>Reviewer notes:</b><br>${esc(x.visit.review_notes)}</div>` : ""}
       <div class="jd-action">${actionBtn}</div>
@@ -551,12 +586,16 @@
         <button class="back" data-back-equip>← Units</button>
         <span class="unit-detail-id">${esc(eq.name)} ···${esc(String(eq.serial || "").slice(-4))}</span>
       </div>
+      <div id="svc-log"><div class="notice">Loading service history…</div></div>
       <div id="hist-content"><div class="notice">Loading readings…</div></div>`;
       page.querySelector("[data-back-equip]").onclick = async () => {
         st.equip = null; st.histSection = null;
         await render();
         page.scrollTop = st.unitsScrollTop || 0;
       };
+      fetchUnitServiceLog(eq.id)
+        .then((logs) => { const el = document.getElementById("svc-log"); if (el) el.innerHTML = renderServiceLog(logs); })
+        .catch(() => { const el = document.getElementById("svc-log"); if (el) el.innerHTML = `<div class="notice">Could not load service history.</div>`; });
       fetchUnitHistory(eq.id).then((histJobs) => {
         const content = document.getElementById("hist-content");
         if (!content) return;
