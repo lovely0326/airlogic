@@ -913,37 +913,34 @@
     }
   }
 
-  function sendInvoiceEmail(btn) {
-    const clientEmail = btn.dataset.invEmail;
-    if (!clientEmail) {
-      toast("This client has no email address on file. Add one in the Clients tab first.");
-      return;
-    }
-    const cfg = window.AIRLOGIC_CONFIG?.emailjs;
-    if (!cfg) { toast("Email sending is not configured."); return; }
-    emailjs.init(cfg.publicKey);
-    const token = btn.dataset.invToken;
-    const invoiceUrl = `https://lovely0326.github.io/airlogic/invoice-view.html?token=${token}`;
-    const clientName = btn.dataset.invClient || "Client";
-    const invNumber = btn.dataset.invNumber;
-    const due = btn.dataset.invDue;
-    btn.disabled = true;
+  // Sends the invoice through the server-side send-invoice function (Resend).
+  // The function looks up the client's email itself; the browser only sends the invoice id.
+  async function sendInvoiceEmail(btn) {
     const orig = btn.textContent;
+    btn.disabled = true;
     btn.textContent = "Sending…";
-    emailjs.send(cfg.serviceId, cfg.templateId, {
-      to_email: clientEmail,
-      to_name: clientName,
-      invoice_number: invNumber,
-      due_date: due,
-      invoice_url: invoiceUrl,
-    }).then(() => {
+    try {
+      const { data: { session } } = await db.auth.getSession();
+      if (!session) throw new Error("Your session expired. Sign in again.");
+      const res = await fetch(`${cfg.supabaseUrl}/functions/v1/send-invoice`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "apikey": cfg.supabaseAnonKey,
+          "Authorization": `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ invoice_id: btn.dataset.invId }),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || !out.success) throw new Error(out.error || `Send failed (HTTP ${res.status})`);
       btn.textContent = "Sent ✓";
+      toast(`Invoice emailed to ${out.sent_to}`, "ok");
       setTimeout(() => { btn.disabled = false; btn.textContent = orig; }, 3000);
-    }).catch((err) => {
-      toast("Failed to send email: " + (err?.text || err));
+    } catch (err) {
+      toast("Failed to send email: " + (err?.message || err));
       btn.disabled = false;
       btn.textContent = orig;
-    });
+    }
   }
 
   function wirePage() {
