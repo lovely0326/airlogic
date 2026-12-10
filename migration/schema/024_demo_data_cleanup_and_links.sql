@@ -131,39 +131,62 @@ insert into fc (idx, fault, detail, part, part_price, part_qty_base, labor_base)
 -- 5. Per-visit work: sublocation, unit in that sublocation, technician,
 --    fault, parts, labour. Every field depends on the visit number.
 -- ---------------------------------------------------------------------------
+-- 5a. Each demo visit's room. A client with no room gets one demo room.
+create temp table dsub on commit drop as
+select dv.visit_id, dv.client_id, dv.visit_date, dv.n,
+       (select s.id from sublocations s
+         where s.client_id = dv.client_id order by s.name limit 1) as sub_id
+from dv;
+
+insert into sublocations (client_id, name)
+select d.client_id, 'Demo Main Area (DEMO)'
+from dsub d
+where d.sub_id is null
+  and not exists (select 1 from sublocations s
+                   where s.client_id = d.client_id and s.name = 'Demo Main Area (DEMO)');
+
+update dsub d
+set sub_id = (select s.id from sublocations s
+               where s.client_id = d.client_id and s.name = 'Demo Main Area (DEMO)')
+where d.sub_id is null;
+
+-- 5b. A room with no unit gets one demo unit (labelled DEMO, serial DEMO-nnnn).
+insert into equipment (name, client_id, sublocation_id, brand_id, model, serial_number,
+                       install_year, status, is_demo)
+select 'Daikin FTKF25TV (DEMO)', d.client_id, d.sub_id,
+       (select b.id from equipment_brands b where b.name = 'Daikin' limit 1),
+       'FTKF25TV', 'DEMO-' || lpad(d.n::text, 4, '0'), 2021, 'active', true
+from dsub d
+where not exists (select 1 from equipment e where e.sublocation_id = d.sub_id);
+
+-- 5c. Per-visit work: room, unit, technician, fault, parts, labour.
 create temp table dvf on commit drop as
-with base as (
-  select dv.visit_id, dv.client_id, dv.n, dv.visit_date,
-         (select s.id from sublocations s
-           where s.client_id = dv.client_id order by s.name limit 1) as sub_id
-  from dv
-),
-b2 as (
-  select b.*, s.name as sub_name,
-         (select e.id from equipment e
-           where e.sublocation_id = b.sub_id order by e.serial_number limit 1) as unit_id
-  from base b
-  join sublocations s on s.id = b.sub_id
-)
-select b2.visit_id, b2.client_id, b2.n, b2.visit_date,
-       b2.sub_id, b2.sub_name, b2.unit_id,
-       e.name as unit_name, e.serial_number as unit_serial,
+select d.visit_id, d.client_id, d.n, d.visit_date, d.sub_id, s.name as sub_name,
+       e.id as unit_id, e.name as unit_name, e.serial_number as unit_serial,
        (array['Juan Cruz','Maria Reyes','Carlo Santos','Mark Ignacio',
               'Ana Lim','Rico Bautista','Liza Tan','Paolo Garcia'])
-         [1 + ((b2.n * 5) % 8)] as tech,
+         [1 + ((d.n * 5) % 8)] as tech,
        fc.fault, fc.detail, fc.part, fc.part_price,
-       case when fc.part is null then 0 else fc.part_qty_base + (b2.n % 2) end as part_qty,
-       fc.labor_base + 50 * ((b2.n * 3) % 7) as labor,
-       fc.fault || '. ' || fc.detail || ' Room: ' || b2.sub_name
+       case when fc.part is null then 0 else fc.part_qty_base + (d.n % 2) end as part_qty,
+       fc.labor_base + 50 * ((d.n * 3) % 7) as labor,
+       fc.fault || '. ' || fc.detail || ' Room: ' || s.name
          || '. Unit ' || e.serial_number || '.' as note
-from b2
-join equipment e on e.id = b2.unit_id
-join fc on fc.idx = ((b2.n - 1) % 8) + 1;
+from dsub d
+join sublocations s on s.id = d.sub_id
+join lateral (select x.id, x.name, x.serial_number from equipment x
+               where x.sublocation_id = d.sub_id
+               order by x.serial_number limit 1) e on true
+join fc on fc.idx = ((d.n - 1) % 8) + 1;
 
 do $$
+declare
+  n_visits int := (select count(*) from dv);
+  n_rooms  int := (select count(*) from dsub where sub_id is not null);
+  n_work   int := (select count(*) from dvf);
 begin
-  if (select count(*) from dvf) <> 50 or (select count(*) from dvf where unit_id is null) > 0 then
-    raise exception 'Demo work plan incomplete (% rows). Nothing was changed.', (select count(*) from dvf);
+  if n_work <> 50 then
+    raise exception 'Demo work plan incomplete: % of 50 visits (visits found %, rooms found %). Nothing was changed.',
+      n_work, n_visits, n_rooms;
   end if;
 end $$;
 
@@ -270,8 +293,9 @@ where v.reference like 'SV-2026-%'
 
 do $$
 declare
-  -- Keep false until you confirm the extra visit is a test entry you want removed.
-  delete_extra boolean := false;
+  -- Owner confirmed: remove the extra SV-2026-TEST visit (Ayala Center Executive Tower,
+  -- 8 Dec 2026). Still only deleted if it has no invoice, notes, readings, checklist values, or parts.
+  delete_extra boolean := true;
   n_extra   int;
   n_entries int;
 begin
