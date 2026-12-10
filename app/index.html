@@ -678,6 +678,38 @@
             </div>
             <div class="decom-act"><span class="badge ${histCls[h.action] || ""}">${esc(h.action)}</span> <span class="muted">${new Date(h.created_at).toLocaleString()}</span></div></div>`).join("")}
         </section>` : "";
+      let reviewCards = "";
+      if (me?.role === "senior_tech" && me?.id) {
+        const { data: rv } = await db.from("equipment")
+          .select("id,name,model,serial_number,install_year,decommission_reason,decommission_requested_at,clients(name),sublocations(name),equipment_brands(name),requester:profiles!decommission_requested_by(full_name)")
+          .eq("status", "pending_decommission").eq("decommission_reviewer_id", me.id)
+          .order("decommission_requested_at", { ascending: false });
+        const reviews = rv || [];
+        const rwhen = (d) => d ? new Date(d).toLocaleString() : "—";
+        const rsn = (s) => s ? `···${String(s).slice(-4)}` : "—";
+        reviewCards = `
+        <section class="decom decom-review">
+          <div class="decom-hd">Decommission Review · ${reviews.length} assigned to you</div>
+          ${reviews.length ? reviews.map((e) => `<details class="decom-item">
+            <summary class="decom-row" style="list-style:none;cursor:pointer">
+              <span class="decom-info"><span class="decom-title">${esc(e.equipment_brands?.name || "")} ${esc(e.model || "")} · ${esc(e.name)}</span><br>
+              <span class="muted">${esc(e.clients?.name || "—")} · Requested ${rwhen(e.decommission_requested_at)}</span></span>
+              <span class="spill s-warn">Waiting for Approval</span>
+            </summary>
+            <div class="decom-info" style="padding:0 18px 14px">
+              <div class="muted">Client: ${esc(e.clients?.name || "—")}</div>
+              <div class="muted">Sublocation: ${esc(e.sublocations?.name || "—")}</div>
+              <div class="muted">Unit: ${esc(e.equipment_brands?.name || "")} ${esc(e.model || "")} · ${esc(e.name)} · S/N ${rsn(e.serial_number)} · Install year ${esc(e.install_year || "—")}</div>
+              <div class="muted">Requested by ${esc(e.requester?.full_name || "—")} on ${rwhen(e.decommission_requested_at)}</div>
+              <div style="margin-top:8px"><b>Reason:</b> ${esc(e.decommission_reason || "—")}</div>
+              <div class="decom-act" style="justify-content:flex-end;margin-top:12px">
+                <button class="btn reject" data-decom-review="reject" data-review-eq="${esc(e.id)}">✕ Reject</button>
+                <button class="btn approve" data-decom-review="approve" data-review-eq="${esc(e.id)}">✓ Approve</button>
+              </div>
+            </div>
+          </details>`).join("") : `<div class="decom-row muted">No decommission requests are waiting for you.</div>`}
+        </section>`;
+      }
       const byClient = new Map();
       all.forEach((e) => {
         const client = e.clients?.name || "Unknown Client";
@@ -729,6 +761,7 @@
           <div class="kpi-card k-off"><span>Decommissioned</span><b>${count("decommissioned")}</b></div>
         </div>
         ${pendingCards}
+        ${reviewCards}
         <div class="list-tools">
           <input class="search" id="filter" placeholder="Search unit, model, serial or client">
           <span class="muted">${all.length} units</span>
@@ -988,6 +1021,9 @@
       const { error } = await withBusy(b, "Saving…", () => db.from("invoices").update({ status: "paid" }).eq("id", b.dataset.invPaid));
       if (error) { alert(error.message); return; }
       render("invoices");
+    }));
+    document.querySelectorAll("[data-decom-review]").forEach((b) => b.addEventListener("click", () => {
+      decideDecommission(b.dataset.reviewEq, b.dataset.decomReview, b, null);
     }));
     document.querySelectorAll("[data-open-decom]").forEach((b) => b.addEventListener("click", () => {
       document.querySelectorAll(".eq-decom-panel").forEach((p) => { p.style.display = "none"; });
@@ -1511,6 +1547,19 @@
 
   // Senior Technician decision, opened from a bell notification.
   // The DB trigger (migration 020) checks the reviewer, records history and notifies the requester.
+  // Shared Approve/Reject for a Senior Technician. Used by the Decommission Review section and the bell modal.
+  async function decideDecommission(equipmentId, kind, btn, onDone) {
+    if (me?.role !== "senior_tech") { alert("Only the assigned Senior Technician can approve or reject."); return; }
+    const status = kind === "approve" ? "decommissioned" : "active";
+    const { data: rows, error: upErr } = await withBusy(btn, "Saving…", () =>
+      db.from("equipment").update({ status }).eq("id", equipmentId).eq("status", "pending_decommission").eq("decommission_reviewer_id", me.id).select("id"));
+    if (upErr) { alert(upErr.message); return; }
+    if (onDone) onDone();
+      if (!rows?.length) alert("This request was already decided.");
+    refreshBell();
+    render(current);
+  }
+
   async function openDecisionModal(equipmentId) {
     if (me?.role !== "senior_tech") { alert("Only the assigned Senior Technician can approve or reject."); return; }
     const { data: e, error } = await q.decomDetail(equipmentId);
@@ -1540,18 +1589,8 @@
         <button class="btn approve" id="dec-approve">✓ Approve</button>
       </div>`);
     $("#dec-close").onclick = closeDialog;
-    const act = async (kind, btn) => {
-      const status = kind === "approve" ? "decommissioned" : "active";
-      const { data: rows, error: upErr } = await withBusy(btn, "Saving…", () =>
-        db.from("equipment").update({ status }).eq("id", equipmentId).eq("status", "pending_decommission").eq("decommission_reviewer_id", me.id).select("id"));
-      if (upErr) { alert(upErr.message); return; }
-      closeDialog();
-      if (!rows?.length) alert("This request was already decided.");
-      refreshBell();
-      render(current);
-    };
-    $("#dec-approve").onclick = (ev) => act("approve", ev.currentTarget);
-    $("#dec-reject").onclick = (ev) => act("reject", ev.currentTarget);
+    $("#dec-approve").onclick = (ev) => decideDecommission(equipmentId, "approve", ev.currentTarget, closeDialog);
+    $("#dec-reject").onclick = (ev) => decideDecommission(equipmentId, "reject", ev.currentTarget, closeDialog);
   }
 
   // Technician requests decommission for a unit
