@@ -1590,7 +1590,7 @@
   function isSeniorOrManager() { return /senior|supervisor|manager/i.test(userRole); }
 
   async function fetchNotifications() {
-    if (!isSeniorOrManager()) return [];
+    if (!userRole) return [];
     const items = [];
     const now = new Date();
 
@@ -1633,7 +1633,7 @@
 
   async function refreshNotifications() {
     const wrap = document.getElementById("notif-wrap");
-    if (!wrap || !isSeniorOrManager()) { if (wrap) wrap.style.display = "none"; return; }
+    if (!wrap || !userRole) { if (wrap) wrap.style.display = "none"; return; }
     wrap.style.display = "";
     const items = await fetchNotifications();
     const unread = items.filter(it => !notifSeen.has(it.key));
