@@ -556,6 +556,23 @@
   .notif-title { font-size: 12.5px; font-weight: 600; color: var(--ink); line-height: 1.3; }
   .notif-meta { font-size: 11px; color: var(--ink-soft); margin-top: 2px; }
   .notif-empty { padding: 28px 14px; text-align: center; color: var(--ink-soft); font-size: 13px; }
+  .notif-icon.ok { background: #e8f6ee; }
+  .notif-icon.bad { background: #fbe9e9; }
+  /* ---- Decommission approvals ---- */
+  .tab-count { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 4px; border-radius: 999px; background: #e3342f; color: #fff; font-size: 10.5px; font-weight: 800; line-height: 1; }
+  .tab-count.hidden { display: none; }
+  .eq-decom-reviewer { width: 100%; border: 1px solid #e3e8ef; border-radius: 7px; padding: 8px 10px; font: inherit; font-size: 13px; margin-bottom: 10px; background: #fff; box-sizing: border-box; }
+  .eq-wait-for { font-size: 11px; color: var(--ink-soft); margin-top: 3px; }
+  .apv-card { background: #fff; border: 1px solid #f1d6a5; border-radius: 14px; margin-bottom: 14px; box-shadow: 0 1px 2px rgba(15,23,42,.04); overflow: hidden; }
+  .apv-hd { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 18px; background: #fffaf0; border-bottom: 1px solid #f3efe3; }
+  .apv-title { font-weight: 700; font-size: 14.5px; color: #0f2a47; }
+  .apv-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 18px; padding: 14px 18px; }
+  .apv-grid label { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .07em; color: #6b7587; text-transform: uppercase; margin-bottom: 3px; }
+  .apv-reason { margin: 0 18px 14px; padding: 10px 12px; background: #fffbec; border: 1px solid #f3e2b0; border-radius: 9px; font-size: 13px; white-space: pre-wrap; }
+  .apv-act { display: flex; gap: 8px; justify-content: flex-end; padding: 0 18px 14px; }
+  .apv-act .btn { border-radius: 999px; padding: 7px 18px; }
+  .apv-done td .spill { font-size: 11px; }
+  @media (max-width: 820px) { .apv-grid { grid-template-columns: 1fr 1fr; } }
 </style>
 </head>
 <body>
@@ -597,6 +614,7 @@
     <button class="tab" data-route="equipment">Equipment</button>
     <button class="tab" data-route="report">Service Report</button>
     <button class="tab" data-route="invoices">Invoice</button>
+    <button class="tab" data-route="approvals" id="tab-approvals" hidden>Approvals <span class="tab-count hidden" id="approvals-count"></span></button>
     <div class="spacer"></div>
     <div class="notif-wrap" id="notif-wrap" style="display:none">
       <button class="notif-btn" id="notif-btn" title="Notifications">
@@ -638,11 +656,24 @@
   if (!window.supabase) { show("setup-view"); $("#setup-view main").innerHTML = "<h1>Could not load Supabase</h1><div class='notice'>Check your internet connection and reload.</div>"; return; }
 
   const db = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+  let me = null; // signed-in profile: { id, full_name, role }
 
   // ---------- data access (Supabase tables) ----------
   const q = {
     clients: () => db.from("clients").select("id,name,address,email,phone").order("name"),
-    equipment: () => db.from("equipment").select("id,name,model,serial_number,install_year,status,client_id,sublocation_id,clients(name),sublocations(name),equipment_brands(name)").order("name"),
+    equipment: () => db.from("equipment").select("id,name,model,serial_number,install_year,status,client_id,sublocation_id,clients(name),sublocations(name),equipment_brands(name),decommission_reason,decommission_requested_by,decommission_reviewer_id,reviewer:profiles!decommission_reviewer_id(full_name)").order("name"),
+    // Decommission workflow (migration 020)
+    seniors: () => db.from("profiles").select("id,full_name").eq("role", "senior_tech").order("full_name"),
+    myApprovals: () => db.from("equipment")
+      .select("id,name,model,serial_number,install_year,status,decommission_reason,decommission_requested_at,clients(name),sublocations(name),equipment_brands(name),requester:profiles!decommission_requested_by(full_name)")
+      .eq("status", "pending_decommission").eq("decommission_reviewer_id", me.id).order("decommission_requested_at", { ascending: true }),
+    myDecided: () => db.from("equipment_decommission_history")
+      .select("id,action,reason,created_at,equipment(name,model,serial_number,clients(name),equipment_brands(name))")
+      .eq("reviewer_id", me.id).in("action", ["approved", "rejected"]).order("created_at", { ascending: false }).limit(20),
+    myRequests: () => db.from("equipment")
+      .select("id,name,model,serial_number,status,decommission_reason,decommission_requested_at,decommission_decided_at,clients(name),sublocations(name),equipment_brands(name),reviewer:profiles!decommission_reviewer_id(full_name)")
+      .eq("decommission_requested_by", me.id).order("decommission_requested_at", { ascending: false }).limit(20),
+    notifications: () => db.from("notifications").select("id,kind,title,body,equipment_id,read_at,created_at").order("created_at", { ascending: false }).limit(30),
     visits: () => db.from("service_visits").select("id,reference,visit_date,state,sublocation,technician_name,clients(name)").order("visit_date", { ascending: false }).limit(200),
     dispatch: () => db.from("dispatch_requests").select("id,reference,urgency,state,requested_date,clients(name),dispatch_zones(name)").order("requested_date", { ascending: false }).limit(200),
     contracts: () => db.from("service_contracts").select("id,name,billing_period,price,currency,state,start_date,next_billing_date,clients(name)").order("start_date", { ascending: false }),
@@ -651,8 +682,8 @@
     profile: async () => {
       const { data: { user } } = await db.auth.getUser();
       if (!user) return null;
-      const { data } = await db.from("profiles").select("full_name,role").eq("id", user.id).maybeSingle();
-      return data || { full_name: user.email, role: "" };
+      const { data } = await db.from("profiles").select("id,full_name,role").eq("id", user.id).maybeSingle();
+      return data || { id: user.id, full_name: user.email, role: "" };
     }
   };
 
@@ -691,31 +722,96 @@
           "No clients yet. Add your first client.")}</div>`;
     },
 
+    // Senior Technician: decommission requests assigned to me (migration 020)
+    async approvals() {
+      if (!isSeniorTech()) return `<div class="head"><div><h1>Decommission approvals</h1></div></div><div class="notice">Only Senior Technicians can review decommission requests.</div>`;
+      const [{ data, error }, { data: done }] = await Promise.all([q.myApprovals(), q.myDecided()]);
+      if (error) throw error;
+      const rows = data || [];
+      const sn4 = (x) => x ? `···${String(x).slice(-4)}` : "—";
+      const when = (d) => d ? new Date(d).toLocaleString() : "—";
+      const cards = rows.length ? rows.map((e) => `
+        <section class="apv-card">
+          <div class="apv-hd">
+            <div class="apv-title">${esc(e.equipment_brands?.name || "")} ${esc(e.model || "")} · ${esc(e.name)}</div>
+            <span class="spill s-warn">Waiting for Approval</span>
+          </div>
+          <div class="apv-grid">
+            <div><label>Client</label>${esc(e.clients?.name) || "—"}</div>
+            <div><label>Sublocation</label>${esc(e.sublocations?.name) || "—"}</div>
+            <div><label>Serial (last 4)</label>${sn4(e.serial_number)}</div>
+            <div><label>Install year</label>${esc(e.install_year) || "—"}</div>
+            <div><label>Requested by</label>${esc(e.requester?.full_name || "—")}</div>
+            <div><label>Requested on</label>${when(e.decommission_requested_at)}</div>
+          </div>
+          <div class="apv-reason"><b>Reason:</b> ${esc(e.decommission_reason || "—")}</div>
+          <div class="apv-act">
+            <button class="btn reject" data-decide="${esc(e.id)}" data-act="reject">✕ Reject</button>
+            <button class="btn approve" data-decide="${esc(e.id)}" data-act="approve">✓ Approve</button>
+          </div>
+        </section>`).join("") : `<div class="card"><div class="pad muted">No decommission requests are waiting for you.</div></div>`;
+      const history = (done || []).length ? `
+        <h3 style="margin:22px 0 10px;font-size:14px">Recently decided by you</h3>
+        <div class="card apv-done">${table(["Unit", "Client", "Decision", "Reason", "When"], done.map((h) => `<tr>
+          <td><b>${esc(h.equipment?.equipment_brands?.name || "")} ${esc(h.equipment?.model || "")}</b> <span class="muted">${esc(h.equipment?.name || "")}</span></td>
+          <td>${esc(h.equipment?.clients?.name || "—")}</td>
+          <td><span class="spill ${h.action === "approved" ? "s-off" : "s-ok"}">${h.action === "approved" ? "Approved · decommissioned" : "Rejected · stays active"}</span></td>
+          <td class="muted">${esc(h.reason || "")}</td>
+          <td class="muted">${when(h.created_at)}</td></tr>`))}</div>` : "";
+      return `<div class="head"><div><h1>Decommission approvals</h1><div class="sub">Requests assigned to you. Only you can approve or reject these.</div></div></div>
+        ${cards}${history}`;
+    },
+
     async equipment() {
       const { data, error } = await q.equipment();
       if (error) throw error;
       const all = data || [];
       const count = (st) => all.filter((e) => e.status === st).length;
-      const pending = all.filter((e) => e.status === "pending_decommission");
       const sn4 = (s) => s ? `···${String(s).slice(-4)}` : "—";
       const statusPill = (st) => {
-        const map = { active: ["s-ok", "Active"], pending_decommission: ["s-warn", "Pending Approval"], decommissioned: ["s-off", "Decommissioned"] };
+        const map = { active: ["s-ok", "Active"], pending_decommission: ["s-warn", "Waiting for Approval"], decommissioned: ["s-off", "Decommissioned"] };
         const [cls, text] = map[st] || ["s-off", esc(st)];
         return `<span class="spill ${cls}">${text}</span>`;
       };
-      const pendingCards = pending.length ? `
+      const unitLabel = (e) => `${esc(e.equipment_brands?.name || "")} ${esc(e.model || "")} · ${esc(e.name)} · S/N ${sn4(e.serial_number)}`;
+      const when = (d) => d ? new Date(d).toLocaleString() : "—";
+      let pendingCards = "";
+      let seniors = [];
+      if (isSeniorTech()) {
+        // Senior Technician: only requests assigned to them, reviewed in the Approvals tab
+        const mine = all.filter((e) => e.status === "pending_decommission" && e.decommission_reviewer_id === me?.id);
+        pendingCards = mine.length ? `
         <section class="decom">
-          <div class="decom-hd"><span class="dot-warn"></span>Pending decommission approvals — Senior Technician review required</div>
-          ${pending.map((e) => `<div class="decom-row">
+          <div class="decom-row" style="border-top:0">
+            <div class="decom-info"><div class="decom-title"><span class="dot-warn"></span> ${mine.length} decommission request${mine.length > 1 ? "s" : ""} waiting for your approval</div>
+              <div class="muted">${mine.slice(0, 3).map((e) => esc(e.name)).join(", ")}${mine.length > 3 ? "…" : ""}</div></div>
+            <div class="decom-act"><button class="btn approve" data-goto-approvals>Review requests</button></div>
+          </div>
+        </section>` : "";
+      } else {
+        // Regular Technician (and others who can request): reviewer list + status of my requests
+        const [{ data: sData }, { data: rData }] = await Promise.all([q.seniors(), me?.id ? q.myRequests() : Promise.resolve({ data: [] })]);
+        seniors = sData || [];
+        const reqs = (rData || []).filter((e) => e.decommission_requested_at);
+        const result = (e) => e.status === "pending_decommission"
+          ? `<span class="spill s-warn">Waiting for Approval</span><div class="eq-wait-for">Reviewer: ${esc(e.reviewer?.full_name || "—")}</div>`
+          : e.status === "decommissioned"
+            ? `<span class="spill s-off">Approved</span><div class="eq-wait-for">by ${esc(e.reviewer?.full_name || "—")} · ${when(e.decommission_decided_at)}</div>`
+            : e.decommission_decided_at
+              ? `<span class="spill s-ok">Rejected · stays active</span><div class="eq-wait-for">by ${esc(e.reviewer?.full_name || "—")} · ${when(e.decommission_decided_at)}</div>`
+              : `<span class="spill s-ok">${esc(e.status)}</span>`;
+        pendingCards = reqs.length ? `
+        <section class="decom">
+          <div class="decom-hd"><span class="dot-warn"></span>My decommission requests</div>
+          ${reqs.slice(0, 6).map((e) => `<div class="decom-row">
             <div class="decom-info">
-              <div class="decom-title">${esc(e.name)} · S/N ${sn4(e.serial_number)} · ${esc(e.clients?.name)} — ${esc(e.sublocations?.name)}</div>
+              <div class="decom-title">${unitLabel(e)}</div>
+              <div class="muted">${esc(e.clients?.name)} — ${esc(e.sublocations?.name)} · Requested ${when(e.decommission_requested_at)}</div>
               ${e.decommission_reason ? `<div class="muted">Reason: ${esc(e.decommission_reason)}</div>` : ""}
             </div>
-            <div class="decom-act">
-              ${isSeniorOrAbove() ? `<button class="btn approve" data-decide="${esc(e.id)}" data-act="approve">✓ Approve</button>
-              <button class="btn reject" data-decide="${esc(e.id)}" data-act="reject">✕ Reject</button>` : `<span class="muted" style="font-size:12px">Senior Tech access required</span>`}
-            </div></div>`).join("")}
+            <div class="decom-act" style="flex-direction:column;align-items:flex-end;gap:2px">${result(e)}</div></div>`).join("")}
         </section>` : "";
+      }
       const byClient = new Map();
       all.forEach((e) => {
         const client = e.clients?.name || "Unknown Client";
@@ -735,22 +831,24 @@
               <div class="eq-cell">${esc(e.install_year) || "—"}</div>
               <div class="eq-cell">—</div>
               <div class="eq-cell">—</div>
-              <div class="eq-cell">${statusPill(e.status)}</div>
+              <div class="eq-cell">${statusPill(e.status)}${e.status === "pending_decommission" ? `<div class="eq-wait-for">Reviewer: ${esc(e.reviewer?.full_name || "—")}</div>` : ""}</div>
               <div class="eq-cell eq-actions">
                 <button class="btn btn-sm" data-add="equipment" data-eq-id="${esc(e.id)}">Edit</button>
-                ${e.status === "active" ? `<button class="btn btn-sm eq-decom-btn" data-open-decom="${esc(e.id)}">Decommission</button>` : ""}
+                ${e.status === "active" && canRequestDecom() ? `<button class="btn btn-sm eq-decom-btn" data-open-decom="${esc(e.id)}">Decommission</button>` : ""}
               </div>
             </div>
-            <div class="eq-decom-panel" id="eq-decom-${esc(e.id)}" style="display:none">
+            ${e.status === "active" && canRequestDecom() ? `<div class="eq-decom-panel" id="eq-decom-${esc(e.id)}" style="display:none">
               <div class="eq-decom-label">REQUEST DECOMMISSION — SENIOR TECH APPROVAL REQUIRED</div>
               <div class="eq-decom-unit">${esc(e.equipment_brands?.name || "")} ${esc(e.model)} · ${sn4(e.serial_number)} · ${esc(e.clients?.name)} — ${esc(e.sublocations?.name)}</div>
+              <div class="eq-decom-field">SENIOR TECHNICIAN WHO WILL REVIEW</div>
+              <select class="eq-decom-reviewer" id="reviewer-${esc(e.id)}"><option value="">Select Senior Technician…</option>${seniors.map((s) => `<option value="${esc(s.id)}">${esc(s.full_name)}</option>`).join("")}</select>
               <div class="eq-decom-field">REASON FOR DECOMMISSION</div>
               <textarea class="eq-decom-reason" id="reason-${esc(e.id)}" rows="3" placeholder="Enter reason for decommission..."></textarea>
               <div class="eq-decom-btns">
                 <button class="btn" data-submit-decom="${esc(e.id)}">Submit Request</button>
                 <button class="btn" data-cancel-decom="${esc(e.id)}">Cancel</button>
               </div>
-            </div>`).join("")}
+            </div>` : ""}`).join("")}
         `).join("")}
       `).join("");
       return `
@@ -884,13 +982,17 @@
   let userRole = "";
   function isSeniorOrAbove() { return /senior|supervisor|manager/i.test(userRole); }
   function isManager() { return /manager/i.test(userRole); }
+  // Senior Technician only (not manager): reviews decommission requests assigned to them
+  function isSeniorTech() { return userRole === "senior_tech"; }
+  // Anyone signed in except a Senior Technician can request decommission
+  function canRequestDecom() { return !!userRole && !isSeniorTech(); }
   function applyRoleUI() {
-    const roleMap = { technician: ["Regular Tech", "r-tech"], senior_technician: ["Senior Tech", "r-senior"], supervisor: ["Senior Tech", "r-senior"], manager: ["Manager", "r-manager"] };
+    const roleMap = { tech: ["Regular Tech", "r-tech"], technician: ["Regular Tech", "r-tech"], senior_tech: ["Senior Tech", "r-senior"], senior_technician: ["Senior Tech", "r-senior"], supervisor: ["Senior Tech", "r-senior"], manager: ["Manager", "r-manager"] };
     const [label, cls] = roleMap[userRole] || (userRole ? [userRole.replace(/_/g, " "), "r-tech"] : ["", ""]);
     const pill = document.getElementById("who-role-pill");
     if (pill) pill.innerHTML = label ? `<span class="role-pill ${cls}">${esc(label)}</span>` : "";
     document.querySelectorAll(".tab[data-route]").forEach((t) => {
-      t.hidden = t.dataset.route === "invoices" && !isManager();
+      t.hidden = (t.dataset.route === "invoices" && !isManager()) || (t.dataset.route === "approvals" && !isSeniorTech());
     });
   }
 
@@ -1017,6 +1119,7 @@
         r.style.display = r.dataset.filter.toLowerCase().includes(term) ? "" : "none";
       });
     });
+    document.querySelectorAll("[data-goto-approvals]").forEach((b) => b.addEventListener("click", () => render("approvals")));
     document.querySelectorAll("[data-goto-invoices]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); render("invoices"); }));
     const vs = $("#visit-search");
     if (vs) {
@@ -1055,7 +1158,8 @@
     document.querySelectorAll("[data-submit-decom]").forEach((b) => b.addEventListener("click", () => {
       const id = b.dataset.submitDecom;
       const reason = (document.getElementById("reason-" + id) || {}).value || "";
-      requestDecommission(id, reason, b);
+      const reviewerId = (document.getElementById("reviewer-" + id) || {}).value || "";
+      requestDecommission(id, reason, reviewerId, b);
     }));
     document.querySelectorAll("[data-visit]").forEach((r) => r.addEventListener("click", () => openReport(r.dataset.visit)));
     const ra = $("#report-area");
@@ -1568,55 +1672,69 @@
     }
   }
 
-  // Senior Technician decision on a pending decommission (status change only)
+  // Senior Technician decision on a request assigned to them.
+  // The DB trigger (migration 020) checks the reviewer, records history and notifies the requester.
   async function decide(id, act, btn) {
-    if (!isSeniorOrAbove()) { toast("Senior Technician access required.", "error"); return; }
+    if (!isSeniorTech()) { toast("Only the assigned Senior Technician can approve or reject.", "error"); return; }
     const status = act === "approve" ? "decommissioned" : "active";
     if (!confirm(act === "approve" ? "Approve decommission for this unit?" : "Reject and keep this unit active?")) return;
-    const { error } = await withBusy(btn, "Saving…", () => db.from("equipment").update({ status }).eq("id", id));
+    const { error } = await withBusy(btn, "Saving…", () =>
+      db.from("equipment").update({ status }).eq("id", id).eq("status", "pending_decommission").eq("decommission_reviewer_id", me.id));
     if (error) { toast(error.message); return; }
+    toast(act === "approve" ? "Approved. The unit is now decommissioned." : "Rejected. The unit stays active.", "ok");
+    refreshNotifications();
     render(current);
   }
 
-  // Technician requests decommission for a unit
-  async function requestDecommission(id, reason, btn) {
+  // Technician requests decommission and picks the Senior Technician who will review it
+  async function requestDecommission(id, reason, reviewerId, btn) {
+    if (!canRequestDecom()) { toast("Senior Technicians review decommission requests; they cannot request one."); return; }
+    if (!reviewerId) { toast("Choose the Senior Technician who will review this request."); return; }
     if (!reason.trim()) { toast("Please enter a reason for decommission."); return; }
     const { error } = await withBusy(btn, "Requesting…", () =>
-      db.from("equipment").update({ status: "pending_decommission", decommission_reason: reason.trim() }).eq("id", id));
+      db.from("equipment").update({
+        status: "pending_decommission",
+        decommission_reason: reason.trim(),
+        decommission_reviewer_id: reviewerId,
+        decommission_requested_by: me.id
+      }).eq("id", id));
     if (error) { toast(error.message); return; }
+    toast("Request sent. It is waiting for the Senior Technician's approval.", "ok");
     refreshNotifications();
     render(current);
   }
 
   // ---------- notifications ----------
+  // Decommission notifications come from the notifications table (one row per recipient,
+  // written by the migration 020 trigger; RLS returns only my rows). Read state is read_at.
+  // Invoice items are derived and keep their read state in localStorage (notif_seen).
   let notifSeen = new Set(JSON.parse(localStorage.getItem("notif_seen") || "[]"));
   let notifTimer = null;
 
   function notifKey(type, id) { return `${type}:${id}`; }
-
-  function isSeniorOrManager() { return /senior|supervisor|manager/i.test(userRole); }
 
   async function fetchNotifications() {
     if (!userRole) return [];
     const items = [];
     const now = new Date();
 
-    // 1. Pending decommission requests → all senior+ roles
-    const { data: decomItems } = await db.from("equipment")
-      .select("id,model,serial_number,decommission_reason,clients(name),equipment_brands(name)")
-      .eq("status", "pending_decommission");
-    (decomItems || []).forEach(e => {
+    // 1. Decommission requests / results addressed to me
+    const { data: notes } = await q.notifications();
+    (notes || []).forEach((n) => {
+      const icon = n.kind === "decommission_approved" ? ["✓", "ok"] : n.kind === "decommission_rejected" ? ["✕", "bad"] : ["🔧", "decom"];
       items.push({
-        key: notifKey("decom", e.id),
-        type: "decom",
-        icon: "🔧",
-        title: `Decommission request: ${e.equipment_brands?.name || ""} ${e.model}`,
-        meta: `Client: ${e.clients?.name || "—"}${e.decommission_reason ? " · " + e.decommission_reason.slice(0, 60) : ""}`,
-        route: "equipment",
+        key: notifKey("n", n.id),
+        dbId: n.id,
+        read: !!n.read_at,
+        type: icon[1],
+        icon: icon[0],
+        title: n.title,
+        meta: `${n.body || ""} · ${new Date(n.created_at).toLocaleString()}`,
+        route: n.kind === "decommission_requested" && isSeniorTech() ? "approvals" : "equipment",
       });
     });
 
-    // 2. Recent invoices (last 30 days) → senior+ and manager
+    // 2. Recent invoices (last 30 days)
     const since = new Date(now - 30 * 86400000).toISOString().slice(0, 10);
     const { data: invItems } = await db.from("invoices")
       .select("id,number,issue_date,status,clients(name)")
@@ -1624,8 +1742,10 @@
       .order("issue_date", { ascending: false })
       .limit(20);
     (invItems || []).forEach(inv => {
+      const key = notifKey("inv", inv.id);
       items.push({
-        key: notifKey("inv", inv.id),
+        key,
+        read: notifSeen.has(key),
         type: "inv",
         icon: "🧾",
         title: `Invoice #${inv.number} — ${inv.clients?.name || "—"}`,
@@ -1638,12 +1758,26 @@
     return items;
   }
 
+  // Red count on the Approvals tab: requests waiting for me
+  async function refreshApprovalsCount() {
+    const el = document.getElementById("approvals-count");
+    if (!el) return;
+    if (!isSeniorTech() || !me?.id) { el.classList.add("hidden"); return; }
+    const { count } = await db.from("equipment").select("id", { count: "exact", head: true })
+      .eq("status", "pending_decommission").eq("decommission_reviewer_id", me.id);
+    el.textContent = count > 9 ? "9+" : String(count || 0);
+    el.classList.toggle("hidden", !count);
+  }
+
+  let notifItems = [];
   async function refreshNotifications() {
     const wrap = document.getElementById("notif-wrap");
     if (!wrap || !userRole) { if (wrap) wrap.style.display = "none"; return; }
     wrap.style.display = "";
+    refreshApprovalsCount();
     const items = await fetchNotifications();
-    const unread = items.filter(it => !notifSeen.has(it.key));
+    notifItems = items;
+    const unread = items.filter(it => !it.read);
     const badge = document.getElementById("notif-badge");
     if (badge) {
       badge.textContent = unread.length > 0 ? (unread.length > 9 ? "9+" : unread.length) : "";
@@ -1655,7 +1789,7 @@
       list.innerHTML = `<div class="notif-empty">No notifications</div>`;
     } else {
       list.innerHTML = items.map(it => `
-        <div class="notif-item ${notifSeen.has(it.key) ? "" : "unread"}" data-notif-key="${it.key}" data-route="${it.route}"${it.invoiceId ? ` data-open-invoice="${it.invoiceId}"` : ""}>
+        <div class="notif-item ${it.read ? "" : "unread"}" data-notif-key="${esc(it.key)}" data-route="${esc(it.route)}"${it.dbId ? ` data-notif-id="${esc(it.dbId)}"` : ""}${it.invoiceId ? ` data-open-invoice="${esc(it.invoiceId)}"` : ""}>
           <div class="notif-icon ${it.type}">${it.icon}</div>
           <div>
             <div class="notif-title">${esc(it.title)}</div>
@@ -1665,31 +1799,43 @@
     }
   }
 
+  async function markNotifsRead(ids) {
+    if (!ids.length) return;
+    await db.from("notifications").update({ read_at: new Date().toISOString() }).in("id", ids);
+  }
+
   function setupNotifPanel() {
     const btn = document.getElementById("notif-btn");
     const panel = document.getElementById("notif-panel");
     const clearBtn = document.getElementById("notif-clear-btn");
     if (!btn || !panel) return;
+    if (panel.dataset.wired) { refreshNotifications(); return; }
+    panel.dataset.wired = "1";
 
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
       panel.classList.toggle("hidden");
     });
 
-    clearBtn?.addEventListener("click", (e) => {
+    clearBtn?.addEventListener("click", async (e) => {
       e.stopPropagation();
-      const list = document.getElementById("notif-list");
-      list?.querySelectorAll("[data-notif-key]").forEach(el => notifSeen.add(el.dataset.notifKey));
+      notifItems.filter((it) => !it.dbId).forEach((it) => notifSeen.add(it.key));
       localStorage.setItem("notif_seen", JSON.stringify([...notifSeen]));
+      await markNotifsRead(notifItems.filter((it) => it.dbId && !it.read).map((it) => it.dbId));
       refreshNotifications();
     });
 
-    document.getElementById("notif-list")?.addEventListener("click", (e) => {
+    document.getElementById("notif-list")?.addEventListener("click", async (e) => {
       const item = e.target.closest("[data-notif-key]");
       if (!item) return;
-      notifSeen.add(item.dataset.notifKey);
-      localStorage.setItem("notif_seen", JSON.stringify([...notifSeen]));
       panel.classList.add("hidden");
+      if (item.dataset.notifId) {
+        await markNotifsRead([item.dataset.notifId]);
+      } else {
+        notifSeen.add(item.dataset.notifKey);
+        localStorage.setItem("notif_seen", JSON.stringify([...notifSeen]));
+      }
+      refreshNotifications();
       if (item.dataset.openInvoice) { openInvoiceId = item.dataset.openInvoice; render("invoices"); }
       else render(item.dataset.route);
     });
@@ -1707,6 +1853,7 @@
   // ---------- sign-in ----------
   async function enter() {
     const profile = await q.profile();
+    me = profile;
     userRole = profile?.role || "";
     $("#who-name").textContent = profile ? (profile.full_name || profile.email || "") : "";
     applyRoleUI();
