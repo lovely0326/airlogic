@@ -544,7 +544,6 @@
     <button class="tab" data-route="equipment">Equipment</button>
     <button class="tab" data-route="report">Service Report</button>
     <button class="tab" data-route="invoices">Invoice</button>
-    <button class="tab hidden" data-route="approvals" id="tab-approvals">Approvals</button>
     <div class="spacer"></div>
     <div class="who"><button class="bell-btn" id="bell-btn" title="Notifications">🔔<span class="bell-count hidden" id="bell-count"></span></button><span id="who-name"></span> <button class="btn ghost" id="logout-btn" style="color:#fff;border-color:#2c4470">Sign out</button></div>
   </nav>
@@ -588,9 +587,9 @@
     parts: () => db.from("part_requests").select("id,part_name,quantity,state,created_at,service_jobs(reference)").order("created_at", { ascending: false }).limit(200),
     zones: () => db.from("dispatch_zones").select("id,name").order("sequence"),
     seniors: () => db.from("profiles").select("id,full_name").eq("role", "senior_tech").order("full_name"),
-    notifications: () => db.from("notifications").select("id,title,body,read_at,created_at").order("created_at", { ascending: false }).limit(30),
+    notifications: () => db.from("notifications").select("id,kind,title,body,equipment_id,read_at,created_at").order("created_at", { ascending: false }).limit(30),
     decomHistory: () => db.from("equipment_decommission_history").select("id,action,created_at,reason,equipment(name),actor:profiles!actor_id(full_name),reviewer:profiles!reviewer_id(full_name)").order("created_at", { ascending: false }).limit(50),
-    myApprovals: () => db.from("equipment").select("id,name,model,serial_number,status,decommission_reason,decommission_requested_at,clients(name),sublocations(name),equipment_brands(name),requester:profiles!decommission_requested_by(full_name)").eq("status", "pending_decommission").eq("decommission_reviewer_id", me.id).order("decommission_requested_at", { ascending: true }),
+    decomDetail: (id) => db.from("equipment").select("id,name,model,serial_number,install_year,status,decommission_reason,decommission_requested_at,decommission_reviewer_id,clients(name),sublocations(name),equipment_brands(name),requester:profiles!decommission_requested_by(full_name)").eq("id", id).maybeSingle(),
     profile: async () => {
       const { data: { user } } = await db.auth.getUser();
       if (!user) return null;
@@ -634,29 +633,6 @@
           "No clients yet. Add your first client.")}</div>`;
     },
 
-    async approvals() {
-      if (me?.role !== "senior_tech") return `<div class="pad"><div class="notice">Only Senior Technicians can review decommission requests.</div></div>`;
-      const { data, error } = await q.myApprovals();
-      if (error) throw error;
-      const rows = data || [];
-      const sn4 = (x) => x ? `···${String(x).slice(-4)}` : "—";
-      const when = (d) => d ? new Date(d).toLocaleString() : "—";
-      return `<div class="pad">
-        <div class="head"><div><h1>Decommission approvals</h1><div class="sub">Requests assigned to you. Only you can approve or reject these.</div></div></div>
-        ${rows.length ? rows.map((e) => `
-          <section class="decom"><div class="decom-row">
-            <div class="decom-info">
-              <div class="decom-title">${esc(e.equipment_brands?.name || "")} ${esc(e.model || "")} · ${esc(e.name)} · S/N ${sn4(e.serial_number)}</div>
-              <div class="muted">${esc(e.clients?.name)} — ${esc(e.sublocations?.name)}</div>
-              <div class="muted">Requested by ${esc(e.requester?.full_name || "—")} on ${when(e.decommission_requested_at)}</div>
-              <div><b>Reason:</b> ${esc(e.decommission_reason || "—")}</div>
-            </div>
-            <div class="decom-act">
-              <button class="btn approve" data-decide="${esc(e.id)}" data-act="approve">✓ Approve</button>
-              <button class="btn reject" data-decide="${esc(e.id)}" data-act="reject">✕ Reject</button>
-            </div></div></section>`).join("") : `<div class="notice">No decommission requests waiting for you.</div>`}
-      </div>`;
-    },
     async equipment() {
       const { data, error } = await q.equipment();
       if (error) throw error;
@@ -995,7 +971,6 @@
       if (error) { alert(error.message); return; }
       render("invoices");
     }));
-    document.querySelectorAll("[data-decide]").forEach((b) => b.addEventListener("click", () => decide(b.dataset.decide, b.dataset.act, b)));
     document.querySelectorAll("[data-open-decom]").forEach((b) => b.addEventListener("click", () => {
       document.querySelectorAll(".eq-decom-panel").forEach((p) => { p.style.display = "none"; });
       document.getElementById("eq-decom-" + b.dataset.openDecom).style.display = "block";
@@ -1516,14 +1491,49 @@
     }
   }
 
-  // Senior Technician decision on a pending decommission (status change only)
-  async function decide(id, act, btn) {
-    const status = act === "approve" ? "decommissioned" : "active";
-    if (!confirm(act === "approve" ? "Approve decommission for this unit?" : "Reject and keep this unit active?")) return;
-    const { error } = await withBusy(btn, "Saving…", () => db.from("equipment").update({ status }).eq("id", id));
+  // Senior Technician decision, opened from a bell notification.
+  // The DB trigger (migration 020) checks the reviewer, records history and notifies the requester.
+  async function openDecisionModal(equipmentId) {
+    if (me?.role !== "senior_tech") { alert("Only the assigned Senior Technician can approve or reject."); return; }
+    const { data: e, error } = await q.decomDetail(equipmentId);
     if (error) { alert(error.message); return; }
-    refreshBell();
-    render(current);
+    const sn4 = (s) => s ? `···${String(s).slice(-4)}` : "—";
+    const when = (d) => d ? new Date(d).toLocaleString() : "—";
+    if (!e || e.status !== "pending_decommission" || e.decommission_reviewer_id !== me.id) {
+      openDialog(`<h1>Decommission request</h1>
+        <div class="notice" style="margin-top:12px">This request is no longer waiting for your decision.</div>
+        <div class="row"><button class="btn primary" id="dec-close">Close</button></div>`);
+      $("#dec-close").onclick = closeDialog;
+      return;
+    }
+    openDialog(`<h1>Decommission request</h1>
+      <div class="muted">Waiting for your approval</div>
+      <section class="decom" style="margin-top:14px"><div class="decom-row" style="border-top:0">
+        <div class="decom-info">
+          <div class="decom-title">${esc(e.equipment_brands?.name || "")} ${esc(e.model || "")} · ${esc(e.name)} · S/N ${sn4(e.serial_number)}</div>
+          <div class="muted">${esc(e.clients?.name || "—")} — ${esc(e.sublocations?.name || "—")}</div>
+          <div class="muted">Install year ${esc(e.install_year || "—")}</div>
+          <div class="muted">Requested by ${esc(e.requester?.full_name || "—")} on ${when(e.decommission_requested_at)}</div>
+          <div style="margin-top:10px"><b>Reason:</b> ${esc(e.decommission_reason || "—")}</div>
+        </div></div></section>
+      <div class="row">
+        <button class="btn ghost" id="dec-close">Close</button>
+        <button class="btn reject" id="dec-reject">✕ Reject</button>
+        <button class="btn approve" id="dec-approve">✓ Approve</button>
+      </div>`);
+    $("#dec-close").onclick = closeDialog;
+    const act = async (kind, btn) => {
+      const status = kind === "approve" ? "decommissioned" : "active";
+      const { data: rows, error: upErr } = await withBusy(btn, "Saving…", () =>
+        db.from("equipment").update({ status }).eq("id", equipmentId).eq("status", "pending_decommission").eq("decommission_reviewer_id", me.id).select("id"));
+      if (upErr) { alert(upErr.message); return; }
+      closeDialog();
+      if (!rows?.length) alert("This request was already decided.");
+      refreshBell();
+      render(current);
+    };
+    $("#dec-approve").onclick = (ev) => act("approve", ev.currentTarget);
+    $("#dec-reject").onclick = (ev) => act("reject", ev.currentTarget);
   }
 
   // Technician requests decommission for a unit
@@ -1548,13 +1558,17 @@
     el.classList.toggle("hidden", !unread);
   }
   async function openNotifications() {
-    const items = notes.map((n) => `<div class="decom-row" style="border:0;border-bottom:1px solid #eee">
+    const items = notes.map((n) => {
+      const decom = n.kind === "decommission_requested" && me?.role === "senior_tech" && n.equipment_id;
+      return `<div class="decom-row" ${decom ? `data-decom-eq="${esc(n.equipment_id)}" style="border:0;border-bottom:1px solid #eee;cursor:pointer"` : `style="border:0;border-bottom:1px solid #eee"`}>
         <div class="decom-info"><div class="decom-title">${n.read_at ? "" : "● "}${esc(n.title)}</div>
         <div class="muted">${esc(n.body || "")}</div>
-        <div class="muted" style="font-size:11px">${new Date(n.created_at).toLocaleString()}</div></div></div>`).join("");
+        <div class="muted" style="font-size:11px">${new Date(n.created_at).toLocaleString()}${decom ? " · Tap to review" : ""}</div></div></div>`;
+    }).join("");
     openDialog(`<h3 style="margin:0 0 10px">Notifications</h3>${items || '<div class="muted">No notifications yet.</div>'}
       <div style="margin-top:14px;text-align:right"><button class="btn" id="notes-close">Close</button></div>`);
     $("#notes-close").addEventListener("click", closeDialog);
+    document.querySelectorAll("[data-decom-eq]").forEach((el) => el.addEventListener("click", () => openDecisionModal(el.dataset.decomEq)));
     const unreadIds = notes.filter((n) => !n.read_at).map((n) => n.id);
     if (unreadIds.length) {
       await db.from("notifications").update({ read_at: new Date().toISOString() }).in("id", unreadIds);
@@ -1567,7 +1581,6 @@
   async function enter() {
     const profile = await q.profile();
     me = profile;
-    $("#tab-approvals").classList.toggle("hidden", me?.role !== "senior_tech");
     refreshBell();
     if (!window._bellTimer) window._bellTimer = setInterval(refreshBell, 60000);
     $("#who-name").textContent = profile ? `${profile.full_name || ""}${profile.role ? " · " + profile.role.replace(/_/g, " ") : ""}` : "";
