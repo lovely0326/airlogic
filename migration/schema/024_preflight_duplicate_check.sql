@@ -1,5 +1,6 @@
 -- =============================================================================
 -- 024_preflight_duplicate_check.sql
+-- Self-contained: no temp tables, so it can be run on its own.
 -- READ ONLY. Run this before 024_demo_data_cleanup_and_links.sql.
 -- Changes nothing. Shows how many duplicate values exist in the current data,
 -- and which visit does not belong to the 50 demo visits.

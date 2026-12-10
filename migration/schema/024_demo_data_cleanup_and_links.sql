@@ -1,5 +1,7 @@
 -- =============================================================================
 -- 024_demo_data_cleanup_and_links.sql
+-- Run the WHOLE file in one go (select all, then Run). Do not run part of it:
+-- the later steps use temp tables created at the top.
 --
 -- Cleans up the 50 demo clients from 019_real_clients_seed.sql.
 --   * Marks them as demo data (is_demo = true). Nothing is deleted.
