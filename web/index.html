@@ -527,6 +527,28 @@
   .role-pill.r-tech { background: rgba(255,255,255,.1); color: #93b4d8; }
   .role-pill.r-senior { background: rgba(15,138,134,.3); color: #4dd9d4; }
   .role-pill.r-manager { background: rgba(240,180,41,.25); color: #f0b429; }
+  /* ---- Notification bell ---- */
+  .notif-wrap { position: relative; display: flex; align-items: center; }
+  .notif-btn { background: none; border: none; cursor: pointer; padding: 6px 8px; display: flex; align-items: center; color: #c9d3e6; border-radius: 8px; transition: background .15s; }
+  .notif-btn:hover { background: rgba(255,255,255,.08); }
+  .notif-btn svg { width: 20px; height: 20px; }
+  .notif-badge { position: absolute; top: 4px; right: 4px; background: #e3342f; color: #fff; font-size: 9px; font-weight: 800; min-width: 15px; height: 15px; border-radius: 999px; display: flex; align-items: center; justify-content: center; padding: 0 3px; pointer-events: none; line-height: 1; }
+  .notif-badge.hidden { display: none; }
+  .notif-panel { position: absolute; top: calc(100% + 8px); right: 0; width: 340px; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 32px rgba(0,0,0,.14); z-index: 100; overflow: hidden; }
+  .notif-panel.hidden { display: none; }
+  .notif-panel-hd { padding: 11px 14px; font-weight: 700; font-size: 13px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; }
+  .notif-panel-hd button { background: none; border: none; font-size: 11px; color: var(--teal); cursor: pointer; font-weight: 600; padding: 0; }
+  .notif-list { max-height: 360px; overflow-y: auto; }
+  .notif-item { padding: 11px 14px; border-bottom: 1px solid #f0f4f8; cursor: pointer; display: flex; gap: 10px; align-items: flex-start; transition: background .12s; }
+  .notif-item:hover { background: #f7fbfb; }
+  .notif-item.unread { background: #f0f9f8; }
+  .notif-item.unread:hover { background: #e5f4f3; }
+  .notif-icon { width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex: none; font-size: 15px; }
+  .notif-icon.decom { background: #fff3cd; }
+  .notif-icon.inv { background: #e3f4f3; }
+  .notif-title { font-size: 12.5px; font-weight: 600; color: var(--ink); line-height: 1.3; }
+  .notif-meta { font-size: 11px; color: var(--ink-soft); margin-top: 2px; }
+  .notif-empty { padding: 28px 14px; text-align: center; color: var(--ink-soft); font-size: 13px; }
 </style>
 </head>
 <body>
@@ -569,6 +591,16 @@
     <button class="tab" data-route="report">Service Report</button>
     <button class="tab" data-route="invoices">Invoice</button>
     <div class="spacer"></div>
+    <div class="notif-wrap" id="notif-wrap" style="display:none">
+      <button class="notif-btn" id="notif-btn" title="Notifications">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        <span class="notif-badge hidden" id="notif-badge"></span>
+      </button>
+      <div class="notif-panel hidden" id="notif-panel">
+        <div class="notif-panel-hd"><span>Notifications</span><button id="notif-clear-btn">Mark all read</button></div>
+        <div class="notif-list" id="notif-list"></div>
+      </div>
+    </div>
     <div class="who"><span id="who-name"></span> <span id="who-role-pill"></span> <button class="btn ghost" id="logout-btn" style="color:#fff;border-color:#2c4470">Sign out</button></div>
   </nav>
   <main id="page"></main>
@@ -961,6 +993,7 @@
       if (!res.ok || !out.success) throw new Error(out.error || `Send failed (HTTP ${res.status})`);
       btn.textContent = "Sent ✓";
       toast(`Invoice emailed to ${out.sent_to}`, "ok");
+      refreshNotifications();
       setTimeout(() => { btn.disabled = false; btn.textContent = orig; }, 3000);
     } catch (err) {
       toast("Failed to send email: " + (err?.message || err));
@@ -1544,7 +1577,124 @@
     const { error } = await withBusy(btn, "Requesting…", () =>
       db.from("equipment").update({ status: "pending_decommission", decommission_reason: reason.trim() }).eq("id", id));
     if (error) { toast(error.message); return; }
+    refreshNotifications();
     render(current);
+  }
+
+  // ---------- notifications ----------
+  let notifSeen = new Set(JSON.parse(localStorage.getItem("notif_seen") || "[]"));
+  let notifTimer = null;
+
+  function notifKey(type, id) { return `${type}:${id}`; }
+
+  function isSeniorOrManager() { return /senior|supervisor|manager/i.test(userRole); }
+
+  async function fetchNotifications() {
+    if (!isSeniorOrManager()) return [];
+    const items = [];
+    const now = new Date();
+
+    // 1. Pending decommission requests → all senior+ roles
+    const { data: decomItems } = await db.from("equipment")
+      .select("id,model,serial_number,decommission_reason,clients(name),equipment_brands(name)")
+      .eq("status", "pending_decommission");
+    (decomItems || []).forEach(e => {
+      items.push({
+        key: notifKey("decom", e.id),
+        type: "decom",
+        icon: "🔧",
+        title: `Decommission request: ${e.equipment_brands?.name || ""} ${e.model}`,
+        meta: `Client: ${e.clients?.name || "—"}${e.decommission_reason ? " · " + e.decommission_reason.slice(0, 60) : ""}`,
+        route: "equipment",
+      });
+    });
+
+    // 2. Recent invoices (last 30 days) → senior+ and manager
+    const since = new Date(now - 30 * 86400000).toISOString().slice(0, 10);
+    const { data: invItems } = await db.from("invoices")
+      .select("id,number,issue_date,status,clients(name)")
+      .gte("issue_date", since)
+      .order("issue_date", { ascending: false })
+      .limit(20);
+    (invItems || []).forEach(inv => {
+      items.push({
+        key: notifKey("inv", inv.id),
+        type: "inv",
+        icon: "🧾",
+        title: `Invoice #${inv.number} — ${inv.clients?.name || "—"}`,
+        meta: `${inv.issue_date} · ${inv.status}`,
+        route: "invoices",
+        invoiceId: inv.id,
+      });
+    });
+
+    return items;
+  }
+
+  async function refreshNotifications() {
+    const wrap = document.getElementById("notif-wrap");
+    if (!wrap || !isSeniorOrManager()) { if (wrap) wrap.style.display = "none"; return; }
+    wrap.style.display = "";
+    const items = await fetchNotifications();
+    const unread = items.filter(it => !notifSeen.has(it.key));
+    const badge = document.getElementById("notif-badge");
+    if (badge) {
+      badge.textContent = unread.length > 0 ? (unread.length > 9 ? "9+" : unread.length) : "";
+      badge.classList.toggle("hidden", unread.length === 0);
+    }
+    const list = document.getElementById("notif-list");
+    if (!list) return;
+    if (items.length === 0) {
+      list.innerHTML = `<div class="notif-empty">No notifications</div>`;
+    } else {
+      list.innerHTML = items.map(it => `
+        <div class="notif-item ${notifSeen.has(it.key) ? "" : "unread"}" data-notif-key="${it.key}" data-route="${it.route}"${it.invoiceId ? ` data-open-invoice="${it.invoiceId}"` : ""}>
+          <div class="notif-icon ${it.type}">${it.icon}</div>
+          <div>
+            <div class="notif-title">${esc(it.title)}</div>
+            <div class="notif-meta">${esc(it.meta)}</div>
+          </div>
+        </div>`).join("");
+    }
+  }
+
+  function setupNotifPanel() {
+    const btn = document.getElementById("notif-btn");
+    const panel = document.getElementById("notif-panel");
+    const clearBtn = document.getElementById("notif-clear-btn");
+    if (!btn || !panel) return;
+
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      panel.classList.toggle("hidden");
+    });
+
+    clearBtn?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const list = document.getElementById("notif-list");
+      list?.querySelectorAll("[data-notif-key]").forEach(el => notifSeen.add(el.dataset.notifKey));
+      localStorage.setItem("notif_seen", JSON.stringify([...notifSeen]));
+      refreshNotifications();
+    });
+
+    document.getElementById("notif-list")?.addEventListener("click", (e) => {
+      const item = e.target.closest("[data-notif-key]");
+      if (!item) return;
+      notifSeen.add(item.dataset.notifKey);
+      localStorage.setItem("notif_seen", JSON.stringify([...notifSeen]));
+      panel.classList.add("hidden");
+      if (item.dataset.openInvoice) { openInvoiceId = item.dataset.openInvoice; render("invoices"); }
+      else render(item.dataset.route);
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!document.getElementById("notif-wrap")?.contains(e.target)) panel.classList.add("hidden");
+    });
+
+    // Poll every 60 seconds
+    clearInterval(notifTimer);
+    notifTimer = setInterval(refreshNotifications, 60000);
+    refreshNotifications();
   }
 
   // ---------- sign-in ----------
@@ -1553,6 +1703,7 @@
     userRole = profile?.role || "";
     $("#who-name").textContent = profile ? (profile.full_name || profile.email || "") : "";
     applyRoleUI();
+    setupNotifPanel();
     show("app-view");
     render(current);
   }
