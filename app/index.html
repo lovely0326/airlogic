@@ -580,6 +580,8 @@
   // ---------- data access (Supabase tables) ----------
   const q = {
     clients: () => db.from("clients").select("id,name,address,email,phone").order("name"),
+    myJobs: () => db.from("service_visits").select("id,reference,scheduled_at,dispatch_status,service_details,sublocation,clients(name,address,phone)")
+      .eq("technician_id", me.id).in("dispatch_status", ["scheduled", "in_progress"]).order("scheduled_at", { ascending: true }).limit(50),
     equipment: () => db.from("equipment").select("id,name,model,serial_number,install_year,status,client_id,sublocation_id,clients(name),sublocations(name),equipment_brands(name),decommission_reason,decommission_requested_at,decommission_reviewer_id,reviewer:profiles!decommission_reviewer_id(full_name),requester:profiles!decommission_requested_by(full_name)").order("name"),
     visits: () => db.from("service_visits").select("id,reference,visit_date,state,sublocation,technician_name,clients(name)").order("visit_date", { ascending: false }).limit(200),
     dispatch: () => db.from("dispatch_requests").select("id,reference,urgency,state,requested_date,clients(name),dispatch_zones(name)").order("requested_date", { ascending: false }).limit(200),
@@ -612,6 +614,20 @@
   }
 
   // ---------- pages ----------
+  // Upcoming jobs assigned to this technician. Rows come from Dispatch (web/index.html, migration 023).
+  function upcomingCard(jobs) {
+    const when = (s) => s ? new Date(s).toLocaleString("en-PH", { timeZone: "Asia/Manila", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "Time to be confirmed";
+    return `<div class="card upcoming">
+      <div class="card-hd">Your upcoming jobs <span class="muted">${jobs.length}</span></div>
+      ${jobs.length ? jobs.map((j) => `<div class="upc-row" style="padding:12px 14px;border-bottom:1px solid var(--line)">
+        <div style="font-weight:700">${esc(when(j.scheduled_at))} · ${esc(j.clients?.name || "Customer")}</div>
+        <div class="muted" style="font-size:13px">${esc(j.clients?.address || j.sublocation || "")}</div>
+        <div style="font-size:13.5px;margin-top:4px">${esc(j.service_details || "Service request")}</div>
+        <div class="muted" style="font-size:12px;margin-top:4px">${esc(j.reference)} · ${esc(String(j.dispatch_status || "").replace(/_/g, " "))}</div>
+      </div>`).join("") : `<div class="pad muted">No upcoming jobs assigned to you.</div>`}
+    </div>`;
+  }
+
   const pages = {
     async report() {
       const { data, error } = await q.visits();
@@ -733,9 +749,10 @@
     },
 
     async visits() {
-      const { data, error } = await q.visits();
+      const [{ data, error }, { data: mine }] = await Promise.all([q.visits(), q.myJobs()]);
       if (error) throw error;
       const rows = data || [];
+      const upcoming = upcomingCard(mine || []);
       const count = (st) => rows.filter((v) => v.state === st).length;
       const action = { draft: "Continue", review: "Review", approved: "Invoice", invoiced: "View", rejected: "Revise", cancelled: "View" };
       const tone = { draft: "s-off", review: "s-warn", approved: "s-ok", invoiced: "s-info", rejected: "s-off", cancelled: "s-off" };
@@ -746,6 +763,7 @@
           <div><h1>Service visits</h1><div class="sub">Track every technician visit from draft to invoice</div></div>
           <button class="btn primary" data-add="visit">+ New visit</button>
         </div>
+        ${upcoming}
         <div class="kpi-row">
           <div class="kpi-card"><span>Total visits</span><b>${rows.length}</b></div>
           <div class="kpi-card k-warn"><span>Awaiting review</span><b>${count("review")}</b></div>
@@ -1578,6 +1596,10 @@
   $("#bell-btn").addEventListener("click", openNotifications);
 
   // ---------- sign-in ----------
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && me && current === "visits") render("visits");
+  });
+
   async function enter() {
     const profile = await q.profile();
     me = profile;
