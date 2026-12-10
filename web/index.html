@@ -521,6 +521,12 @@
   .boot-bar i { display: block; height: 100%; width: 40%; background: #f0b429; border-radius: 99px; animation: boot-slide 1.1s ease-in-out infinite; }
   @keyframes boot-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
   @media (prefers-reduced-motion: reduce) { .boot-bar i { animation: none; width: 100%; } }
+  /* ---- Role pills ---- */
+  .role-pill { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 700; padding: 2px 9px; border-radius: 999px; text-transform: uppercase; letter-spacing: .06em; }
+  .role-pill::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex: none; }
+  .role-pill.r-tech { background: rgba(255,255,255,.1); color: #93b4d8; }
+  .role-pill.r-senior { background: rgba(15,138,134,.3); color: #4dd9d4; }
+  .role-pill.r-manager { background: rgba(240,180,41,.25); color: #f0b429; }
 </style>
 </head>
 <body>
@@ -535,6 +541,14 @@
     <label>Password</label><input id="login-pass" type="password" autocomplete="current-password">
     <div style="margin-top:14px"><button class="btn primary" id="login-btn" style="width:100%">Sign in</button></div>
     <div class="err" id="login-err"></div>
+    <div style="margin-top:16px;border-top:1px solid var(--line);padding-top:14px;">
+      <div style="font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--ink-soft);margin-bottom:8px;">ROLE ACCESS</div>
+      <div style="display:flex;flex-direction:column;gap:7px;">
+        <div style="display:flex;align-items:center;gap:8px;font-size:12.5px;"><span style="background:#e6f1fc;color:#1d5fa8;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap;">Regular Tech</span><span style="color:var(--ink-soft)">View visits &amp; log inspections</span></div>
+        <div style="display:flex;align-items:center;gap:8px;font-size:12.5px;"><span style="background:#e3f4f3;color:#0a5c59;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap;">Senior Tech</span><span style="color:var(--ink-soft)">+ Create visits &amp; approve decommissions</span></div>
+        <div style="display:flex;align-items:center;gap:8px;font-size:12.5px;"><span style="background:#fdf3e1;color:#9a6410;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap;">Manager</span><span style="color:var(--ink-soft)">Full access including invoices</span></div>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -555,7 +569,7 @@
     <button class="tab" data-route="report">Service Report</button>
     <button class="tab" data-route="invoices">Invoice</button>
     <div class="spacer"></div>
-    <div class="who"><span id="who-name"></span> <button class="btn ghost" id="logout-btn" style="color:#fff;border-color:#2c4470">Sign out</button></div>
+    <div class="who"><span id="who-name"></span> <span id="who-role-pill"></span> <button class="btn ghost" id="logout-btn" style="color:#fff;border-color:#2c4470">Sign out</button></div>
   </nav>
   <main id="page"></main>
 </div>
@@ -659,8 +673,8 @@
               ${e.decommission_reason ? `<div class="muted">Reason: ${esc(e.decommission_reason)}</div>` : ""}
             </div>
             <div class="decom-act">
-              <button class="btn approve" data-decide="${esc(e.id)}" data-act="approve">✓ Approve</button>
-              <button class="btn reject" data-decide="${esc(e.id)}" data-act="reject">✕ Reject</button>
+              ${isSeniorOrAbove() ? `<button class="btn approve" data-decide="${esc(e.id)}" data-act="approve">✓ Approve</button>
+              <button class="btn reject" data-decide="${esc(e.id)}" data-act="reject">✕ Reject</button>` : `<span class="muted" style="font-size:12px">Senior Tech access required</span>`}
             </div></div>`).join("")}
         </section>` : "";
       const byClient = new Map();
@@ -703,7 +717,7 @@
       return `
         <div class="page-hd">
           <div><h1>Equipment Registry</h1><div class="sub">All client equipment, per sublocation. Decommission needs Senior Technician approval.</div></div>
-          <button class="btn primary" data-add="equipment">+ Register equipment</button>
+          ${isSeniorOrAbove() ? `<button class="btn primary" data-add="equipment">+ Register equipment</button>` : ""}
         </div>
         <div class="kpi-row">
           <div class="kpi-card"><span>Total equipment</span><b>${all.length}</b></div>
@@ -743,7 +757,7 @@
       return `
         <div class="page-hd">
           <div><h1>Service visits</h1><div class="sub">Track every technician visit from draft to invoice</div></div>
-          <button class="btn primary" data-add="visit">+ New visit</button>
+          ${isSeniorOrAbove() ? `<button class="btn primary" data-add="visit">+ New visit</button>` : ""}
         </div>
         <div class="kpi-row">
           <div class="kpi-card"><span>Total visits</span><b>${rows.length}</b></div>
@@ -828,6 +842,18 @@
   // ---------- routing ----------
   let current = "visits";
   let openInvoiceId = null;
+  let userRole = "";
+  function isSeniorOrAbove() { return /senior|supervisor|manager/i.test(userRole); }
+  function isManager() { return /manager/i.test(userRole); }
+  function applyRoleUI() {
+    const roleMap = { technician: ["Regular Tech", "r-tech"], senior_technician: ["Senior Tech", "r-senior"], supervisor: ["Senior Tech", "r-senior"], manager: ["Manager", "r-manager"] };
+    const [label, cls] = roleMap[userRole] || (userRole ? [userRole.replace(/_/g, " "), "r-tech"] : ["", ""]);
+    const pill = document.getElementById("who-role-pill");
+    if (pill) pill.innerHTML = label ? `<span class="role-pill ${cls}">${esc(label)}</span>` : "";
+    document.querySelectorAll(".tab[data-route]").forEach((t) => {
+      t.hidden = t.dataset.route === "invoices" && !isManager();
+    });
+  }
 
   async function invoiceDetail(id) {
     const [{ data: inv, error }, { data: lines }] = await Promise.all([
@@ -1504,6 +1530,7 @@
 
   // Senior Technician decision on a pending decommission (status change only)
   async function decide(id, act, btn) {
+    if (!isSeniorOrAbove()) { toast("Senior Technician access required.", "error"); return; }
     const status = act === "approve" ? "decommissioned" : "active";
     if (!confirm(act === "approve" ? "Approve decommission for this unit?" : "Reject and keep this unit active?")) return;
     const { error } = await withBusy(btn, "Saving…", () => db.from("equipment").update({ status }).eq("id", id));
@@ -1523,7 +1550,9 @@
   // ---------- sign-in ----------
   async function enter() {
     const profile = await q.profile();
-    $("#who-name").textContent = profile ? `${profile.full_name || ""}${profile.role ? " · " + profile.role.replace(/_/g, " ") : ""}` : "";
+    userRole = profile?.role || "";
+    $("#who-name").textContent = profile ? (profile.full_name || profile.email || "") : "";
+    applyRoleUI();
     show("app-view");
     render(current);
   }
