@@ -1566,17 +1566,34 @@
 
   // ---------- bell notifications ----------
   let notes = [];
+  let extraPending = [];
+  // Pending requests assigned to me, with no notification row (older requests, or a missed trigger)
+  async function loadExtraPending() {
+    extraPending = [];
+    if (me?.role !== "senior_tech") return;
+    const { data } = await db.from("equipment")
+      .select("id,name,model,decommission_requested_at,clients(name)")
+      .eq("status", "pending_decommission").eq("decommission_reviewer_id", me.id)
+      .order("decommission_requested_at", { ascending: false });
+    const listed = new Set(notes.filter((n) => n.kind === "decommission_requested" && n.equipment_id).map((n) => n.equipment_id));
+    extraPending = (data || []).filter((e) => !listed.has(e.id));
+  }
   async function refreshBell() {
     if (!me) return;
     const { data } = await q.notifications();
     notes = data || [];
-    const unread = notes.filter((n) => !n.read_at).length;
+    await loadExtraPending();
+    const unread = notes.filter((n) => !n.read_at).length + extraPending.length;
     const el = $("#bell-count");
     el.textContent = unread > 9 ? "9+" : String(unread);
     el.classList.toggle("hidden", !unread);
   }
   async function openNotifications() {
-    const items = notes.map((n) => {
+    const extraItems = extraPending.map((e) => `<div class="decom-row" data-decom-eq="${esc(e.id)}" style="border:0;border-bottom:1px solid #eee;cursor:pointer">
+        <div class="decom-info"><div class="decom-title">● Decommission request: ${esc(e.name)}</div>
+        <div class="muted">${esc(e.clients?.name || "—")} · ${e.decommission_requested_at ? new Date(e.decommission_requested_at).toLocaleString() : ""}</div>
+        <div class="muted" style="font-size:11px">Tap to review</div></div></div>`).join("");
+    const items = extraItems + notes.map((n) => {
       const decom = n.kind === "decommission_requested" && me?.role === "senior_tech" && n.equipment_id;
       return `<div class="decom-row" ${decom ? `data-decom-eq="${esc(n.equipment_id)}" style="border:0;border-bottom:1px solid #eee;cursor:pointer"` : `style="border:0;border-bottom:1px solid #eee"`}>
         <div class="decom-info"><div class="decom-title">${n.read_at ? "" : "● "}${esc(n.title)}</div>

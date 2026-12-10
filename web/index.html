@@ -1814,6 +1814,24 @@
       });
     });
 
+    // 1b. Pending requests assigned to me with no notification row (older requests, or a missed trigger)
+    if (isSeniorTech() && me?.id) {
+      const { data: pending } = await db.from("equipment")
+        .select("id,name,model,decommission_requested_at,clients(name)")
+        .eq("status", "pending_decommission").eq("decommission_reviewer_id", me.id)
+        .order("decommission_requested_at", { ascending: false });
+      const listed = new Set(items.filter((it) => it.decomEq).map((it) => it.decomEq));
+      (pending || []).filter((e) => !listed.has(e.id)).forEach((e) => {
+        const key = notifKey("eq", e.id);
+        items.push({
+          key, read: notifSeen.has(key), type: "decom", icon: "🔧",
+          title: `Decommission request: ${e.name}`,
+          meta: `${e.clients?.name || "—"} · ${e.decommission_requested_at ? new Date(e.decommission_requested_at).toLocaleString() : ""}`,
+          route: "equipment", decomEq: e.id,
+        });
+      });
+    }
+
     // 2. Recent invoices (last 30 days)
     const since = new Date(now - 30 * 86400000).toISOString().slice(0, 10);
     const { data: invItems } = await db.from("invoices")
