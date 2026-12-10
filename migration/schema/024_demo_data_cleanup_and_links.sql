@@ -270,6 +270,8 @@ where v.reference like 'SV-2026-%'
 
 do $$
 declare
+  -- Keep false until you confirm the extra visit is a test entry you want removed.
+  delete_extra boolean := false;
   n_extra   int;
   n_entries int;
 begin
@@ -281,7 +283,11 @@ begin
     raise exception 'More than one extra SV-2026 visit (%). Nothing was deleted.', n_extra;
   end if;
 
-  if n_extra = 1 and n_entries = 0 then
+  if n_extra = 1 and (not delete_extra or n_entries > 0) then
+    raise notice 'Extra SV-2026 visit left in place (delete_extra=%, has entries=%).', delete_extra, n_entries > 0;
+  end if;
+
+  if delete_extra and n_extra = 1 and n_entries = 0 then
     delete from service_visits where id in (select id from extra_visit);
 
     -- Replacement demo visit (labelled DEMO, reference SV-2026-DEMO-0051)
