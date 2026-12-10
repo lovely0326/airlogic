@@ -170,7 +170,9 @@ select d.visit_id, d.client_id, d.n, d.visit_date, d.sub_id, s.name as sub_name,
          [1 + ((d.n * 5) % 8)] as tech,
        fc.fault, fc.detail, fc.part, fc.part_price,
        case when fc.part is null then 0 else fc.part_qty_base + (d.n % 2) end as part_qty,
-       fc.labor_base + 50 * ((d.n * 3) % 7) as labor,
+       -- The visit number in cents makes every invoice total unique. Two visits
+       -- with the same fault and parts would otherwise share a total.
+       fc.labor_base + 50 * ((d.n * 3) % 7) + d.n * 0.01 as labor,
        fc.fault || '. ' || fc.detail || ' Room: ' || s.name
          || '. Unit ' || e.serial_number || '.' as note
 from dsub d
