@@ -213,6 +213,7 @@
 
   .dialog-back { position: fixed; inset: 0; background: rgba(10,16,30,.45); display: grid; place-items: center; z-index: 10; }
   .dialog { background: var(--panel); border-radius: 14px; padding: 20px; width: min(460px, 92vw); }
+  .dialog.wide { width: min(940px, 94vw); max-height: 90vh; overflow: auto; }
   .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
   .pa { background: var(--amber-soft); border: 1px solid var(--amber-line); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
   .pa-row { background: #fff; border: 1px solid var(--amber-line); border-radius: 10px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 8px; }
@@ -669,7 +670,7 @@
       .select("id,name,model,serial_number,status,decommission_reason,decommission_requested_at,decommission_decided_at,clients(name),sublocations(name),equipment_brands(name),reviewer:profiles!decommission_reviewer_id(full_name)")
       .eq("decommission_requested_by", me.id).order("decommission_requested_at", { ascending: false }).limit(20),
     notifications: () => db.from("notifications").select("id,kind,title,body,equipment_id,read_at,created_at").order("created_at", { ascending: false }).limit(30),
-    visits: () => db.from("service_visits").select("id,reference,visit_date,state,sublocation,technician_name,clients(name)").order("visit_date", { ascending: false }).limit(200),
+    visits: () => db.from("service_visits").select("id,reference,visit_date,state,sublocation,technician_name,client_id,clients(name)").order("visit_date", { ascending: false }).limit(200),
     dispatch: () => db.from("service_visits").select("id,reference,service_details,sublocation,technician_name,technician_id,scheduled_at,dispatch_status,clients(name,address),tech:profiles!technician_id(full_name)").order("scheduled_at", { ascending: true, nullsFirst: false }).limit(200),
     techs: () => db.from("profiles").select("id,full_name,role").in("role", ["tech", "senior_tech"]).order("full_name"),
     contracts: () => db.from("service_contracts").select("id,name,billing_period,price,currency,state,start_date,next_billing_date,clients(name)").order("start_date", { ascending: false }),
@@ -893,7 +894,7 @@
               <td><div class="unit">${esc(v.clients?.name)}</div><div class="muted">${esc(v.sublocation)}</div></td>
               <td>${esc(v.technician_name)}</td>
               <td><span class="spill ${tone[v.state] || "s-off"}">${esc(label(v.state))}</span></td>
-              <td class="r"><button class="btn ghost small" ${["approved", "invoiced"].includes(v.state) ? "data-goto-invoices" : ""}>${esc(action[v.state] || "View")} →</button></td>
+              <td class="r"><button class="btn ghost small" ${["approved", "invoiced"].includes(v.state) ? `data-visit-invoice="${esc(v.id)}" data-state="${esc(v.state)}"` : ""}>${esc(action[v.state] || "View")} →</button></td>
             </tr>`).join("")}
           </tbody></table>` : `<div class="empty">No visits yet. Click + New visit to add one.</div>`}
         </div>`;
@@ -1002,7 +1003,7 @@
     });
   }
 
-  async function invoiceDetail(id) {
+  async function invoiceDetail(id, inModal = false) {
     const [{ data: inv, error }, { data: lines }] = await Promise.all([
       db.from("invoices").select("id,number,issue_date,due_date,period_start,period_end,status,from_name,from_address,vat_reg,view_token,clients(name,address,email),service_visits(reference,visit_date,sublocation)").eq("id", id).single(),
       db.from("invoice_lines").select("*").eq("invoice_id", id).order("id")
@@ -1012,7 +1013,7 @@
     const money = (n) => Number(n || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const period = inv.period_start ? `${fmtDate(inv.period_start)} – ${fmtDate(inv.period_end)}` : "";
     return `
-      <a class="back" data-back-invoice>← Back to all invoices</a>
+      ${inModal ? `<a class="back" data-close-invoice>← Back to service reports</a>` : `<a class="back" data-back-invoice>← Back to all invoices</a>`}
       <div class="head">
         <div><h1>Invoice #${esc(inv.number)}</h1><div class="sub">${esc(inv.clients?.name)}${period ? " · " + esc(period) : ""}${inv.service_visits ? " · Visit " + esc(inv.service_visits.reference) + (inv.service_visits.sublocation ? " (" + esc(inv.service_visits.sublocation) + ")" : "") : ""}</div></div>
         <div class="actions"><button class="btn ghost" data-inv-print>↓ Download PDF</button> <button class="btn primary" data-inv-send data-inv-id="${esc(inv.id)}" data-inv-token="${esc(inv.view_token)}" data-inv-number="${esc(inv.number)}" data-inv-email="${esc(inv.clients?.email)}" data-inv-client="${esc(inv.clients?.name)}" data-inv-due="${esc(fmtDate(inv.due_date))}">✉ Send to client</button> <button class="btn ghost" data-inv-paid="${esc(inv.id)}" ${inv.status === "paid" ? "disabled" : ""}>✔ Mark as paid</button></div>
@@ -1034,6 +1035,109 @@
         <div class="inv-total"><span>Total due</span><b>₱ ${money(total)}</b></div>
       </div>`;
   }
+  // ---------- invoice for a service visit (opens in an in-app modal) ----------
+  // An invoice belongs to a visit through invoices.visit_id. Approved visits get one
+  // invoice created the first time; invoiced visits only open the existing one.
+  async function openVisitInvoice(btn) {
+    const done = busy(btn, "Opening…");
+    try {
+      const visitId = btn.dataset.visitInvoice;
+      const { data: existing, error } = await db.from("invoices")
+        .select("id").eq("visit_id", visitId).order("created_at", { ascending: true }).limit(1).maybeSingle();
+      if (error) throw error;
+      let invoiceId = existing?.id;
+      if (!invoiceId) {
+        if (btn.dataset.state !== "approved") throw new Error("No invoice exists for this visit yet.");
+        invoiceId = await createInvoiceForVisit(visitId);
+      }
+      showInvoiceModal(invoiceId);
+    } catch (err) {
+      toast(err?.message || err);
+    } finally {
+      done();
+    }
+  }
+
+  // Creates the invoice for an approved visit: one line per unit serviced.
+  // There is no price source in the schema yet, so unit rates start at 0 and must be set.
+  async function createInvoiceForVisit(visitId) {
+    const { data: v, error: vErr } = await db.from("service_visits")
+      .select("id,reference,visit_date,client_id").eq("id", visitId).single();
+    if (vErr) throw vErr;
+    const { data: jobs, error: jErr } = await db.from("service_jobs")
+      .select("id,equipment_id,equipment(name,serial_number)").eq("visit_id", visitId);
+    if (jErr) throw jErr;
+
+    const today = new Date();
+    const iso = (d) => d.toISOString().slice(0, 10);
+    const { data: created, error: insErr } = await db.from("invoices").insert({
+      number: `INV-${v.reference}`,
+      client_id: v.client_id,
+      visit_id: v.id,
+      issue_date: iso(today),
+      due_date: iso(new Date(today.getTime() + 14 * 864e5)),
+      period_start: v.visit_date,
+      period_end: v.visit_date,
+      status: "draft"
+    }).select("id").single();
+    if (insErr) {
+      // Another click or tab created it first: open that one instead of making a duplicate.
+      if (insErr.code === "23505") {
+        const { data: again } = await db.from("invoices").select("id").eq("visit_id", visitId).limit(1).maybeSingle();
+        if (again) return again.id;
+      }
+      throw insErr;
+    }
+
+    const lines = (jobs || []).map((j) => ({
+      invoice_id: created.id,
+      visit_id: v.id,
+      job_id: j.id,
+      equipment_id: j.equipment_id,
+      service_type: "Service call",
+      equipment_label: `${j.equipment?.name || "Unit"}${j.equipment?.serial_number ? " (" + j.equipment.serial_number + ")" : ""}`,
+      visits: 1,
+      quantity: 1,
+      unit_rate: 0,
+      amount: 0
+    }));
+    if (lines.length) {
+      const { error: lineErr } = await db.from("invoice_lines").insert(lines);
+      if (lineErr) {
+        await db.from("invoices").delete().eq("id", created.id); // no half-built invoice left behind
+        throw lineErr;
+      }
+    }
+    return created.id;
+  }
+
+  // Shows the invoice over the current list. The list is not re-rendered, so its
+  // filters, search text and scroll position stay exactly as they were.
+  async function showInvoiceModal(invoiceId) {
+    openDialog(`<div class="pad">${skeleton()}</div>`, true);
+    try {
+      const html = await invoiceDetail(invoiceId, true);
+      openDialog(html, true);
+      wireInvoiceModal(invoiceId);
+    } catch (err) {
+      openDialog(`<div class="notice"><b>Could not open invoice.</b><div class="muted">${esc(err.message || err)}</div>
+        <div class="row" style="margin-top:12px"><button class="btn ghost" data-close-invoice>Close</button></div></div>`, true);
+      wireInvoiceModal(invoiceId);
+    }
+  }
+
+  function wireInvoiceModal(invoiceId) {
+    const dlg = $("#dialog");
+    dlg.querySelectorAll("[data-close-invoice]").forEach((b) => b.addEventListener("click", closeDialog));
+    dlg.querySelectorAll("[data-inv-print]").forEach((b) => b.addEventListener("click", () => window.print()));
+    dlg.querySelectorAll("[data-inv-send]").forEach((b) => b.addEventListener("click", () => sendInvoiceEmail(b)));
+    dlg.querySelectorAll("[data-inv-paid]").forEach((b) => b.addEventListener("click", async () => {
+      const { error } = await withBusy(b, "Saving…", () => db.from("invoices").update({ status: "paid" }).eq("id", invoiceId));
+      if (error) { toast(error.message); return; }
+      showInvoiceModal(invoiceId); // reload the modal so the status shows as paid
+    }));
+  }
+
   // ---------- loading feedback ----------
   const skeleton = () => `<div class="skeleton"><div class="skel w40"></div><div class="skel h48"></div><div class="skel"></div><div class="skel w60"></div><div class="skel h48"></div></div>`;
   function routeBar(on) {
@@ -1126,7 +1230,7 @@
       });
     });
     document.querySelectorAll("[data-dispatch-edit]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); openDispatchForm(b.dataset.dispatchEdit); }));
-    document.querySelectorAll("[data-goto-invoices]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); render("invoices"); }));
+    document.querySelectorAll("[data-visit-invoice]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); openVisitInvoice(b); }));
     const vs = $("#visit-search");
     if (vs) {
       let chip = "all";
@@ -1175,7 +1279,12 @@
   }
 
   // ---------- forms ----------
-  function openDialog(html) { $("#dialog").innerHTML = html; $("#dialog-back").classList.remove("hidden"); }
+  function openDialog(html, wide = false) {
+    const d = $("#dialog");
+    d.innerHTML = html;
+    d.classList.toggle("wide", wide);
+    $("#dialog-back").classList.remove("hidden");
+  }
   // ---------- service report (opened from a visit) ----------
   let reportFlash = "";
   const jobDone = (j) => (j.checklist_lines || []).length > 0 && (j.checklist_lines || []).every((c) => c.value != null);
