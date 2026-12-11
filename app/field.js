@@ -417,13 +417,67 @@
     <div class="unit-list">${subRows}</div>`;
   }
 
-  function historyView(visits) {
-    const done = [];
-    visits.forEach((x, vi) => x.jobs.forEach((j, ji) => { if (jobDone(j)) done.push({ j, vi, ji, x }); }));
-    if (!done.length) return `<div class="notice">No completed units yet.</div>`;
-    return `<div class="title">Completed units</div><div class="card">${done.map((d) => `<button class="dev" data-vunit="${d.vi}:${d.ji}">
-      <div><div class="t">${esc(d.j.equipment?.name)}</div><div class="s">${esc(d.x.visit.clients?.name)} · ${esc(d.x.visit.reference)}</div></div>
-      <span class="pill p-done">DONE</span></button>`).join("")}</div>`;
+  // History tab: every unit on the phone, grouped by room, with how many visits it has had. Tap one for its history.
+  const PAST = ["review", "approved", "invoiced", "closed"];
+  async function fetchUnitVisitCounts(ids) {
+    if (!navigator.onLine || !ids.length) return null;
+    const { data, error } = await sb.from("service_jobs").select("equipment_id, service_visits(state)").in("equipment_id", ids);
+    if (error) return null;
+    const counts = {};
+    (data || []).forEach((j) => { if (PAST.includes(j.service_visits?.state)) counts[j.equipment_id] = (counts[j.equipment_id] || 0) + 1; });
+    ids.forEach((id) => { counts[id] = counts[id] || 0; });
+    await kvSet("unitCounts", { ...((await kvGet("unitCounts")) || {}), ...counts });
+    return counts;
+  }
+  const visitsLabel = (n) => (n == null ? "…" : `${n} ${n === 1 ? "visit" : "visits"}`);
+
+  function historyView(visits, counts) {
+    if (!visits.length) return `<div class="notice">No units on this phone yet. Tap <b>Download</b> to get your visits.</div>`;
+    const sites = buildSites(visits);
+    if (!sites.length) return `<div class="notice">No units found.</div>`;
+    const si = Math.min(st.site || 0, sites.length - 1), site = sites[si];
+    const switchers = sites.length > 1 ? sites.map((x, i) => `<button class="site-btn${i === si ? " on" : ""}" data-site="${i}">${esc(x.abbr)}</button>`).join("") : "";
+    let rows = "";
+    for (const [subName, items] of site.subMap) {
+      rows += `<div class="unit-sub-hd">${esc(subName.toUpperCase())}</div>`;
+      rows += items.map(({ j }) => {
+        const eq = j.equipment;
+        return `<button class="unit-row" data-hist-unit="${esc(eq?.id || "")}">
+          <div><div class="unit-row-name">${esc(eq?.name)}</div><div class="unit-row-meta">···${esc(String(eq?.serial_number || "").slice(-4))}</div></div>
+          <span class="hist-count" data-cnt="${esc(eq?.id || "")}">${esc(visitsLabel(counts?.[eq?.id]))} ↗</span></button>`;
+      }).join("");
+    }
+    return `<div class="site-hd"><div class="site-hd-left"><div class="site-hd-name">${esc(site.name)}</div><div class="site-hd-loc">${esc(site.location)} · ${site.count} devices</div></div>${switchers ? `<div class="site-switcher">${switchers}</div>` : ""}</div>
+      <div class="unit-list">${rows}</div>`;
+  }
+
+  function closeSheet() { document.getElementById("hist-sheet")?.remove(); }
+  async function openUnitSheet(visits, equipId) {
+    closeSheet();
+    let eq = null, sub = "";
+    for (const x of visits) for (const j of x.jobs) if (j.equipment?.id === equipId) { eq = j.equipment; sub = j.equipment?.sublocations?.name || ""; break; }
+    if (!eq) return;
+    const wrap = document.createElement("div");
+    wrap.id = "hist-sheet"; wrap.className = "sheet-wrap";
+    const nh = nav.hidden ? 0 : nav.offsetHeight;
+    wrap.style.bottom = nh + "px";
+    const meta = [eq.model, eq.install_year ? `Installed ${eq.install_year}` : "", sub].filter(Boolean).join(" · ");
+    wrap.innerHTML = `<div class="sheet-back" data-close-sheet></div><div class="sheet" role="dialog" aria-label="Unit history"><div class="sheet-grip"></div>
+      <div class="sheet-hd"><b>${esc(eq.name)} ···${esc(String(eq.serial_number || "").slice(-4))}</b><button class="sheet-x" data-close-sheet aria-label="Close">✕</button></div>
+      <div class="sheet-meta">${esc(meta)}</div><div class="sheet-body" id="sheet-body"><div class="notice">Loading history…</div></div></div>`;
+    document.querySelector(".app").appendChild(wrap);
+    wrap.querySelectorAll("[data-close-sheet]").forEach((b) => b.onclick = closeSheet);
+    const body = document.getElementById("sheet-body");
+    try {
+      const logs = await fetchUnitServiceLog(equipId);
+      if (!document.getElementById("hist-sheet")) return;
+      if (logs === null) body.innerHTML = `<div class="notice">Service history needs an internet connection.</div>`;
+      else if (!logs.length) body.innerHTML = `<div class="notice">No previous service records yet.</div>`;
+      else body.innerHTML = logs.map((j) => {
+        const d = j.service_visits?.visit_date ? new Date(j.service_visits.visit_date).toLocaleString("en", { month: "short", year: "numeric" }) : "—";
+        return `<div class="sheet-row"><span class="sheet-date">${esc(d)}</span><span>${esc(j.tech_notes || "Serviced (no notes recorded)")}</span></div>`;
+      }).join("");
+    } catch (e) { if (document.getElementById("sheet-body")) document.getElementById("sheet-body").innerHTML = `<div class="notice">Could not load history.</div>`; }
   }
 
   function unitForm(visits) {
@@ -556,7 +610,7 @@
     nav.querySelectorAll("button").forEach((b) => b.onclick = () => {
       st.tab = b.dataset.tab;
       st.unit = null; st.job = null; st.reviewId = null; st.visit = null;
-      render();
+      closeSheet(); render();
     });
   }
 
@@ -628,7 +682,15 @@
     // Tab routing
     if (st.tab === "review") page.innerHTML = reviewView(visits);
     else if (st.tab === "units") page.innerHTML = unitsView(visits);
-    else if (st.tab === "history") page.innerHTML = historyView(visits);
+    else if (st.tab === "history") {
+      const cached = (await kvGet("unitCounts")) || {};
+      page.innerHTML = historyView(visits, cached);
+      const ids = [...new Set(visits.flatMap((x) => x.jobs.map((j) => j.equipment?.id)).filter(Boolean))];
+      fetchUnitVisitCounts(ids).then((c) => {
+        if (!c || st.tab !== "history") return;
+        page.querySelectorAll("[data-cnt]").forEach((el) => { el.textContent = visitsLabel(c[el.dataset.cnt]) + " ↗"; });
+      });
+    }
     else if (st.tab === "more") page.innerHTML = moreView();
     else page.innerHTML = jobsView(visits);
 
@@ -668,6 +730,8 @@
       st.unitsScrollTop = 0;
       render();
     });
+    // History tab: unit row -> bottom sheet with its visits
+    page.querySelectorAll("[data-hist-unit]").forEach((b) => b.onclick = () => openUnitSheet(visits, b.dataset.histUnit));
     // Job filter buttons
     page.querySelectorAll("[data-filter]").forEach((b) => b.onclick = () => { st.jobFilter = b.dataset.filter; render(); });
     // Review queue card → review detail
