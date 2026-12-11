@@ -685,19 +685,50 @@
   .dsp-group th { text-align: left; font-size: 12px; color: #64748b; font-weight: 600; padding: 8px 14px; background: #f8fafc; }
   .dsp-group td { padding: 10px 14px; border-top: 1px solid #eef2f7; vertical-align: middle; }
   .dsp-cli { display: flex; align-items: center; gap: 8px; }
-  .dsp-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
-  @media (max-width: 900px) { .dsp-cols { grid-template-columns: 1fr; } }
-  .dsp-col { background: #fff; border: 1px solid #e3e8ef; border-radius: 14px; padding: 16px; }
-  .dsp-colhd { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 8px; }
-  .dsp-colhd h2 { margin: 0; font-size: 18px; }
-  .dsp-card { border: 1px solid #e3e8ef; border-radius: 12px; padding: 14px; margin-top: 10px; }
-  .dsp-line { font-size: 13px; color: #475569; margin: 4px 0 0 26px; }
-  .dsp-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px; font-size: 13px; }
-  .dsp-sub { font-size: 11.5px; text-transform: uppercase; color: #64748b; letter-spacing: .04em; margin-bottom: 4px; }
-  .dsp-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; font-size: 12.5px; }
-  .dsp-row { display: flex; align-items: center; gap: 14px; padding: 12px; border: 1px solid #e3e8ef; border-radius: 12px; margin-top: 10px; }
-  .dsp-main { flex: 1; min-width: 0; }
-  .dsp-assign { min-width: 150px; font-size: 13px; }
+  /* Job Management: two panels that scroll on their own, same pattern as Equipment */
+  #app-view > main#page.fixed-page > .page-hd, #app-view > main#page.fixed-page > .dsp-notes, #app-view > main#page.fixed-page > .dsp-tabs { flex: none; }
+  .dsp-new { align-self: flex-start; }
+  .dsp-mgmt { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 14px; }
+  .dsp-panel { min-height: 0; display: flex; flex-direction: column; background: #fff; border: 1px solid #e3e8ef; border-radius: 14px; box-shadow: 0 1px 2px rgba(15,23,42,.04); overflow: hidden; }
+  .dsp-panel-hd { flex: none; padding: 14px 16px 8px; }
+  .dsp-panel-hd h2 { margin: 0 0 2px; font-size: 18px; display: flex; align-items: center; gap: 8px; }
+  .dsp-panel-hd .muted { font-size: 13px; }
+  .dsp-count { font-size: 12px; font-weight: 600; background: #eef2f7; color: #374151; border-radius: 999px; padding: 1px 9px; }
+  .dsp-tools { flex: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 16px 12px; border-bottom: 1px solid #eef1f6; }
+  .dsp-tools .dsp-msearch { flex: 1 1 170px; min-width: 150px; height: 38px; }
+  .dsp-tools select.dsp-sel { width: 128px; height: 38px; padding: 0 26px 0 10px; font-size: 13px; border: 1px solid #d5dce6; border-radius: 10px; appearance: none; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 9px center; }
+  .dsp-scroll { flex: 1 1 auto; min-height: 0; overflow-y: scroll; overscroll-behavior: contain; padding: 10px 12px 12px; scrollbar-width: auto; scrollbar-color: #9aa6b8 #eef2f7; }
+  .dsp-scroll::-webkit-scrollbar { display: block; width: 12px; }
+  .dsp-scroll::-webkit-scrollbar-track { background: #eef2f7; border-radius: 6px; }
+  .dsp-scroll::-webkit-scrollbar-thumb { background: #9aa6b8; border-radius: 6px; }
+  .dsp-item { display: flex; align-items: center; gap: 8px; border: 1px solid #e3e8ef; border-radius: 12px; padding: 9px 12px; margin-bottom: 8px; background: #fff; outline: none; }
+  .dsp-item:hover, .dsp-item:focus-visible, .dsp-aj:hover, .dsp-aj:focus-visible { border-color: #8fd0c6; background: #f7fcfb; }
+  .dsp-ico { flex: none; display: flex; }
+  .dsp-who { flex: 1 1 170px; min-width: 120px; }
+  .dsp-item .dsp-badge { flex: none; white-space: nowrap; font-size: 12px; padding: 3px 9px; }
+  .dsp-who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+  .dsp-aj-main b { display: block; font-size: 14px; overflow-wrap: anywhere; }
+  .dsp-site { display: flex; align-items: center; gap: 4px; font-size: 12.5px; color: #475569; min-width: 0; }
+  .dsp-site span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dsp-pri, .dsp-wait, .dsp-js { flex: none; border-radius: 999px; padding: 3px 9px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+  .dsp-pri.high { background: #fde8e8; color: #b42318; } .dsp-pri.medium { background: #fef3c7; color: #92400e; } .dsp-pri.low { background: #e6f4f1; color: #0f766e; }
+  .dsp-wait.wait { background: #fff1df; color: #b45309; } .dsp-wait.needs { background: #e0ecff; color: #1d4ed8; }
+  .dsp-acts { flex: none; display: flex; gap: 6px; }
+  .dsp-acts .btn { padding: 6px 11px; }
+  .dsp-aj { display: grid; grid-template-columns: 98px minmax(0, 1fr) auto; gap: 10px; align-items: start; border: 1px solid #e3e8ef; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; background: #fff; outline: none; }
+  .dsp-aj-when { font-size: 12.5px; } .dsp-aj-when > div { display: flex; align-items: center; gap: 4px; margin-bottom: 3px; } .dsp-aj-when .muted { font-size: 12px; }
+  .dsp-aj-main { min-width: 0; } .dsp-aj-main .dsp-badge { margin: 3px 0; font-size: 12px; padding: 1px 8px; }
+  .dsp-aj-who { display: flex; align-items: center; gap: 4px; font-size: 12.5px; color: #475569; }
+  .dsp-js.in_progress { background: #dcfce7; color: #15803d; } .dsp-js.scheduled { background: #e0ecff; color: #1d4ed8; } .dsp-js.assigned { background: #eef2f7; color: #475569; }
+  .dsp-tip { position: fixed; z-index: 1000; top: 0; left: 0; width: max-content; max-width: min(380px, calc(100vw - 16px)); background: #fff; border: 1px solid #d5dce6; border-radius: 12px; padding: 12px 14px; box-shadow: 0 12px 32px rgba(15,23,42,.22); font-size: 13px; line-height: 1.4; pointer-events: none; opacity: 0; transition: opacity .12s; }
+  .dsp-tip.on { opacity: 1; }
+  .dsp-tip-hd { font-weight: 700; margin-bottom: 6px; }
+  .dsp-tip-row { margin-top: 5px; } .dsp-tip-row b { color: #0f2a47; }
+  @media (max-width: 900px) {
+    .dsp-mgmt { display: flex; flex-direction: column; flex: none; }
+    .dsp-panel { flex: none; height: 70vh; }
+    .dsp-item { flex-wrap: wrap; }
+  }
   .dsp-badge { background: #fde8e8; color: #b42318; border-radius: 999px; padding: 3px 10px; font-size: 12.5px; font-weight: 600; text-align: center; display: inline-block; }
   .dsp-badge.b-red { background: #fde8e8; color: #b42318; }
   .dsp-badge.b-blue { background: #dbeafe; color: #1d4ed8; }
@@ -1061,7 +1092,7 @@
       if (dspUi.tab === "management") {
         const loadClients = () => db.from("clients").select(DSP_CLIENT_COLS).order("name");
         const loadVisits = (cols) => db.from("service_visits").select(cols).order("scheduled_at", { ascending: true, nullsFirst: false }).limit(2000);
-        let [cr, vr] = await Promise.all([loadClients(), dspTry([DSP_VISIT_COLS + ",scheduled_end_at", DSP_VISIT_COLS, DSP_VISIT_BASE], loadVisits)]);
+        let [cr, vr] = await Promise.all([loadClients(), dspTry([DSP_VISIT_COLS + ",scheduled_end_at" + DSP_VISIT_EXTRA, DSP_VISIT_COLS + ",scheduled_end_at", DSP_VISIT_COLS, DSP_VISIT_BASE], loadVisits)]);
         if (dspMissingCol(cr.error)) cr = await db.from("clients").select(DSP_CLIENT_BASE).order("name");
         if (cr.error || vr.error) throw (cr.error || vr.error);
         body = dispatchManagementHtml(cr.data || [], dspVisits(vr.data));
@@ -1069,6 +1100,7 @@
       return `
         <div class="page-hd">
           <div><h1>Dispatch</h1><div class="sub">Manage technician assignments and review current and historical jobs.</div></div>
+          <button class="btn primary dsp-new" data-dsp-new>+ New Client</button>
         </div>
         <div class="dsp-notes">
           <span class="spill s-ok">Assignments sync to the technician's mobile app</span>
@@ -1346,7 +1378,7 @@
     $("#page").innerHTML = `<div class="pad">${skeleton()}</div>`;
     routeBar(true);
     try {
-      $("#page").classList.toggle("fixed-page", ["equipment", "visits"].includes(route));
+      $("#page").classList.toggle("fixed-page", ["equipment", "visits"].includes(route) || (route === "dispatch" && dspUi.tab === "management"));
       $("#page").innerHTML = await pages[route]();
       wirePage();
     } catch (err) {
@@ -2078,6 +2110,8 @@
   };
   // Column lists. Full lists need migrations 023 and 025; the base lists work on the original schema.
   const DSP_VISIT_COLS = "id,reference,client_id,state,service_details,scheduled_at,dispatch_status,technician_id,senior_technician_id,tech:profiles!technician_id(full_name),senior:profiles!senior_technician_id(full_name)";
+  // Columns added by migration 029: priority and the longer request text.
+  const DSP_VISIT_EXTRA = ",priority,request_details";
   const DSP_VISIT_BASE = "id,reference,client_id,state,service_details,scheduled_at,technician_id,tech:profiles!technician_id(full_name)";
   const DSP_CLIENT_COLS = "id,name,address,phone,contact_person,initial_visit_note";
   const DSP_CLIENT_BASE = "id,name,address,phone";
@@ -2090,62 +2124,158 @@
   const dspIcon = (name) => /condo|residen|village|hoa\b|homes?\b|subdivision|apartment/i.test(name || "") ? dspHouseIcon : dspBuildingIcon;
   const dspOpts = (list, selected, placeholder) => `<option value="">${placeholder}</option>` + (list || []).map((t) => `<option value="${t.id}" ${t.id === selected ? "selected" : ""}>${esc(t.full_name)}</option>`).join("");
 
+  // ---- Job Management: Existing Client Concerns (left) and Assigned Jobs (right) ----
+  const DSP_PRIORITIES = [["high", "High"], ["medium", "Medium"], ["low", "Low"]];
+  // priority is a real column from migration 029. Until a job has one, it is read from the concern.
+  const dspPriority = (v) => v.priority || (/cool|leak|water|electric/i.test(v.service_details || "") ? "high" : "medium");
+  const dspPriLabel = (p) => (DSP_PRIORITIES.find(([k]) => k === p) || [0, "Medium"])[1];
+  const dspMgmt = { jobs: [], q: "", concern: "", priority: "", status: "" };
+  const dspIsAssigned = (v) => Boolean(v.technician_id || v.senior_technician_id);
+  // Waiting to Schedule = no date yet. Needs Technician = date set, nobody assigned.
+  const dspWaiting = (v) => (v.scheduled_at ? "needs" : "wait");
+  const dspWaitLabel = (k) => (k === "needs" ? "Needs Technician" : "Waiting to Schedule");
+  const dspJobStatus = (v) => (v.dispatch_status === "in_progress" ? ["in_progress", "In Progress"] : v.dispatch_status === "scheduled" && v.scheduled_at ? ["scheduled", "Scheduled"] : ["assigned", "Not Scheduled"]);
+  const DSP_ICON = {
+    pin: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" aria-hidden="true"><path d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>`,
+    cal: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>`,
+    clock: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`,
+    person: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>`
+  };
+
+  function dspConcernListHtml() {
+    const { q: needle, concern, priority, status } = dspMgmt;
+    const n = needle.trim().toLowerCase();
+    const open = dspMgmt.jobs.filter((j) => !dspIsAssigned(j.v));
+    const rank = { high: 0, medium: 1, low: 2 };
+    const rows = open
+      .filter((j) => (!concern || j.v.service_details === concern) && (!priority || dspPriority(j.v) === priority) && (!status || dspWaiting(j.v) === status)
+        && (!n || [j.c.name, j.c.address, j.v.service_details, j.v.request_details].some((x) => (x || "").toLowerCase().includes(n))))
+      .sort((a, b) => rank[dspPriority(a.v)] - rank[dspPriority(b.v)] || (a.c.name || "").localeCompare(b.c.name || ""));
+    if (!rows.length) return `<div class="empty">${open.length ? "No concerns match your search or filters." : "No open concerns are waiting for a technician."}</div>`;
+    return rows.map(({ v, c }) => {
+      const pri = dspPriority(v), wait = dspWaiting(v);
+      return `<div class="dsp-item" tabindex="0" data-dsp-job="${v.id}" data-dsp-kind="concern">
+        <span class="dsp-ico">${dspIcon(c.name)}</span>
+        <div class="dsp-who"><b>${esc(c.name)}</b><div class="dsp-site">${DSP_ICON.pin}<span>${esc(c.address || "No site address")}</span></div></div>
+        <span class="dsp-badge ${dspBadgeCls(v.service_details)}">${esc(v.service_details || "—")}</span>
+        <span class="dsp-pri ${pri}">${dspPriLabel(pri)}</span>
+        <span class="dsp-wait ${wait}">${dspWaitLabel(wait)}</span>
+        <span class="dsp-acts"><button class="btn ghost small" data-dsp-edit="${v.id}">Edit</button><button class="btn primary small" data-dsp-assign="${v.id}">Assign</button></span>
+      </div>`;
+    }).join("");
+  }
+
+  function dspAssignedHtml() {
+    const rows = dspMgmt.jobs.filter((j) => dspIsAssigned(j.v))
+      .sort((a, b) => (a.v.scheduled_at ? new Date(a.v.scheduled_at).getTime() : Infinity) - (b.v.scheduled_at ? new Date(b.v.scheduled_at).getTime() : Infinity));
+    if (!rows.length) return `<div class="empty">No jobs have a technician assigned yet.</div>`;
+    return rows.map(({ v, c }) => {
+      const [st, stText] = dspJobStatus(v);
+      const day = v.scheduled_at ? new Date(v.scheduled_at).toLocaleDateString("en-US", { timeZone: "Asia/Manila", month: "short", day: "numeric", year: "numeric" }) : "No date yet";
+      return `<div class="dsp-aj" tabindex="0" data-dsp-job="${v.id}" data-dsp-kind="assigned">
+        <div class="dsp-aj-when"><div>${DSP_ICON.cal}<b>${esc(day)}</b></div>${v.scheduled_at ? `<div class="muted">${DSP_ICON.clock}${esc(dspRange(v))}</div>` : ""}</div>
+        <div class="dsp-aj-main"><b>${esc(c.name)}</b>
+          <div><span class="dsp-badge ${dspBadgeCls(v.service_details)}">${esc(v.service_details || "—")}</span></div>
+          <div class="dsp-aj-who">${DSP_ICON.person}Senior: ${esc(v.senior?.full_name || "—")}</div>
+          <div class="dsp-aj-who">${DSP_ICON.person}Field: ${esc(v.tech?.full_name || "—")}</div></div>
+        <span class="dsp-js ${st}">${stText}</span>
+      </div>`;
+    }).join("");
+  }
+
   function dispatchManagementHtml(clients, visits) {
-    const byClient = new Map();
-    for (const v of visits) { if (!byClient.has(v.client_id)) byClient.set(v.client_id, []); byClient.get(v.client_id).push(v); }
-    const fresh = [], existing = [];
-    for (const c of clients) {
-      const cv = byClient.get(c.id) || [];
-      const last = cv.filter((v) => v.technician_id).pop() || null;
-      const entry = { c, open: cv.filter(dspIsOpen).pop() || null, last, lastDone: cv.filter(dspIsDone).pop() || null };
-      (cv.some(dspIsDone) ? existing : fresh).push(entry);
-    }
-    const newCards = fresh.map(({ c, open }) => {
-      const scheduled = open && open.scheduled_at && open.dispatch_status === "scheduled";
-      const status = !open ? "Not assigned" : scheduled ? `Scheduled: ${dspWhen(open.scheduled_at)}, ${dspRange(open)}` : "Assigned, not scheduled";
-      return `<div class="dsp-card">
-        <div class="dsp-cli">${dspIcon(c.name)}<b>${esc(c.name)}</b></div>
-        <div class="dsp-line">${esc(c.address || "No location yet")}</div>
-        <div class="dsp-line">${esc(c.phone || "No number")}${c.contact_person ? ` (${esc(c.contact_person)})` : ""}</div>
-        <div class="dsp-grid2">
-          <div><div class="dsp-sub">Initial Visit Note</div><div class="dsp-note">${esc(c.initial_visit_note || "—")}</div></div>
-          <div><div class="dsp-sub">Technician Assignment</div>
-            <div>Senior Technician: <b>${esc(open?.senior?.full_name || "—")}</b></div>
-            <div>Field Technician: <b>${esc(open?.tech?.full_name || "—")}</b></div>
-          </div>
-        </div>
-        <div class="dsp-foot"><span class="muted">${esc(status)}</span><button class="btn ghost small" data-dsp-client="${c.id}">Assign</button></div>
-      </div>`;
-    }).join("");
-    const oldRows = existing.map(({ c, open, last, lastDone }) => {
-      const badge = open?.service_details ? `<span class="dsp-badge ${dspBadgeCls(open.service_details)}">${esc(open.service_details)}</span>`
-        : lastDone?.dispatch_status === "completed" ? `<span class="dsp-badge b-done">&#10003; Completed visit</span>` : `<span class="muted">No open request</span>`;
-      const who = open ? (open.tech?.full_name || "Unassigned") : (last?.tech?.full_name || "Unassigned");
-      return `
-      <div class="dsp-row">
-        <div class="dsp-main">
-          <div class="dsp-cli">${dspIcon(c.name)}<b>${esc(c.name)}</b></div>
-          <div class="muted">${esc(c.address || "")}</div>
-        </div>
-        <div>${badge}</div>
-        <div class="dsp-assign"><div class="dsp-sub">Assigned Technician</div><div>${esc(who)}</div></div>
-        <button class="btn ghost small" data-dsp-client="${c.id}">Edit</button>
-      </div>`;
-    }).join("");
+    const byId = new Map(clients.map((c) => [c.id, c]));
+    dspMgmt.jobs = visits.filter(dspIsOpen).map((v) => ({ v, c: byId.get(v.client_id) })).filter((j) => j.c);
+    const concerns = [...new Set([...DSP_CONCERNS, ...dspMgmt.jobs.map((j) => j.v.service_details).filter(Boolean)])];
+    const nConcern = dspMgmt.jobs.filter((j) => !dspIsAssigned(j.v)).length, nAssigned = dspMgmt.jobs.length - nConcern;
+    const sel = (id, label, opts, cur) => `<select id="${id}" class="dsp-sel" aria-label="${label}"><option value="">${label}</option>${opts.map(([v, t]) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
     return `
-      <div class="dsp-cols">
-        <section class="dsp-col">
-          <div class="dsp-colhd">
-            <div><h2>New Recruited Clients</h2><div class="muted">First-time AC customers who need an initial inspection and technician assignment.</div></div>
-            <button class="btn primary" data-dsp-client="new">+ Create New Client</button>
+      <div class="dsp-mgmt" id="dsp-mgmt">
+        <section class="dsp-panel">
+          <div class="dsp-panel-hd"><h2>Existing Client Concerns <span class="dsp-count">${nConcern}</span></h2>
+            <div class="muted">Clients with open service concerns that still need a technician or a schedule.</div></div>
+          <div class="dsp-tools">
+            <label class="dsp-field dsp-msearch"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+              <input id="dsp-mq" type="search" placeholder="Search client, site, address, or concern" value="${esc(dspMgmt.q)}"></label>
+            ${sel("dsp-mconcern", "All Concerns", concerns.map((x) => [x, x]), dspMgmt.concern)}
+            ${sel("dsp-mpri", "All Priority", DSP_PRIORITIES, dspMgmt.priority)}
+            ${sel("dsp-mstat", "All Status", [["wait", "Waiting to Schedule"], ["needs", "Needs Technician"]], dspMgmt.status)}
           </div>
-          ${newCards || `<div class="empty">No clients waiting for a first visit.</div>`}
+          <div class="dsp-scroll" id="dsp-clist">${dspConcernListHtml()}</div>
         </section>
-        <section class="dsp-col">
-          <div class="dsp-colhd"><div><h2>Existing Clients</h2><div class="muted">Clients with completed visits, and their open service requests.</div></div></div>
-          ${oldRows || `<div class="empty">No existing clients yet.</div>`}
+        <section class="dsp-panel">
+          <div class="dsp-panel-hd"><h2>Assigned Jobs <span class="dsp-count">${nAssigned}</span></h2>
+            <div class="muted">Jobs with an assigned technician (new and existing clients).</div></div>
+          <div class="dsp-scroll" id="dsp-alist">${dspAssignedHtml()}</div>
         </section>
       </div>`;
+  }
+
+  // One floating tooltip for the whole page. It is positioned with fixed coordinates and ignores the mouse,
+  // so showing it never changes the size or position of anything else.
+  function dspTipHtml(j, kind) {
+    const { v, c } = j;
+    const row = (k, val) => (val ? `<div class="dsp-tip-row"><b>${k}</b> ${esc(val)}</div>` : "");
+    const when = v.scheduled_at ? `${dspWhen(v.scheduled_at)}, ${dspRange(v)}` : "";
+    const contact = [c.contact_person, c.phone].filter(Boolean).join(" · ");
+    if (kind === "concern") {
+      return `<div class="dsp-tip-hd">${esc(c.name)}</div><div class="muted">Concern details</div>
+        ${row("Request:", v.request_details || v.service_details)}
+        ${v.request_details ? row("Concern:", v.service_details) : ""}
+        ${row("Initial Visit Note:", c.initial_visit_note)}
+        ${row("Site:", c.address)}${row("Contact:", contact)}${row("Preferred time:", when)}${row("Reference:", v.reference)}`;
+    }
+    return `<div class="dsp-tip-hd">${esc(c.name)}</div><div class="muted">Job details</div>
+      ${row("Schedule:", when)}${row("Request:", v.request_details || v.service_details)}
+      ${v.request_details ? row("Concern:", v.service_details) : ""}
+      ${row("Initial Visit Note:", c.initial_visit_note)}${row("Site:", c.address)}${row("Contact:", contact)}
+      ${row("Senior:", v.senior?.full_name)}${row("Field:", v.tech?.full_name)}${row("Reference:", v.reference)}`;
+  }
+  function dspTip() {
+    let t = document.getElementById("dsp-tip");
+    if (!t) { t = document.createElement("div"); t.id = "dsp-tip"; t.className = "dsp-tip"; t.setAttribute("role", "tooltip"); document.body.appendChild(t); }
+    return t;
+  }
+  function dspHideTip() { dspTip().classList.remove("on"); }
+  function dspShowTip(el) {
+    const j = dspMgmt.jobs.find((x) => x.v.id === el.dataset.dspJob);
+    if (!j) return;
+    const t = dspTip();
+    t.innerHTML = dspTipHtml(j, el.dataset.dspKind);
+    const r = el.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+    let top = r.bottom + 6;
+    if (top + h > vh - 8) top = r.top - h - 6;
+    if (top < 8) top = Math.max(8, vh - h - 8);
+    const left = el.dataset.dspKind === "assigned" ? r.left - w - 8 : r.left + 24;
+    t.style.top = `${Math.round(top)}px`;
+    t.style.left = `${Math.round(Math.min(Math.max(8, left < 8 ? r.left + 8 : left), vw - w - 8))}px`;
+    t.classList.add("on");
+  }
+
+  function wireDispatchMgmt() {
+    const root = document.getElementById("dsp-mgmt");
+    if (!root) return;
+    const relist = () => { document.getElementById("dsp-clist").innerHTML = dspConcernListHtml(); };
+    const bind = (id, key) => document.getElementById(id).addEventListener(key === "q" ? "input" : "change", (e) => { dspMgmt[key] = e.target.value; relist(); });
+    bind("dsp-mq", "q"); bind("dsp-mconcern", "concern"); bind("dsp-mpri", "priority"); bind("dsp-mstat", "status");
+    root.addEventListener("click", (e) => {
+      const edit = e.target.closest("[data-dsp-edit]"), assign = e.target.closest("[data-dsp-assign]");
+      if (!edit && !assign) return;
+      dspHideTip();
+      const jobId = (edit || assign).dataset.dspEdit || (assign || edit).dataset.dspAssign;
+      const j = dspMgmt.jobs.find((x) => x.v.id === jobId);
+      if (j) openDispatchEditor(j.c.id, jobId, Boolean(assign));
+    });
+    root.addEventListener("mouseover", (e) => { const el = e.target.closest("[data-dsp-job]"); if (el && !el.contains(e.relatedTarget)) dspShowTip(el); });
+    root.addEventListener("mouseout", (e) => { const el = e.target.closest("[data-dsp-job]"); if (el && !el.contains(e.relatedTarget)) dspHideTip(); });
+    root.addEventListener("focusin", (e) => { const el = e.target.closest("[data-dsp-job]"); if (el && e.target === el) dspShowTip(el); });
+    root.addEventListener("focusout", dspHideTip);
+    root.addEventListener("scroll", dspHideTip, true);
+    if (!dspMgmt.globals) {  // page-wide listeners are added once, not on every render
+      dspMgmt.globals = true;
+      window.addEventListener("resize", dspHideTip);
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape") dspHideTip(); });
+    }
   }
 
   async function renderDispatchSummary() {
@@ -2256,16 +2386,16 @@
   }
 
   // Create a new client (openDispatchEditor(null)) or edit one. Saves the client and its open job together.
-  async function openDispatchEditor(clientId = null) {
+  async function openDispatchEditor(clientId = null, jobId = null, assign = false) {
     const creating = !clientId;
     const [{ data: client }, { data: techs }, { data: cv }] = await Promise.all([
       creating ? Promise.resolve({ data: {} }) : db.from("clients").select(DSP_CLIENT_COLS).eq("id", clientId).single()
         .then((r) => (dspMissingCol(r.error) ? db.from("clients").select(DSP_CLIENT_BASE).eq("id", clientId).single() : r)),
       q.techs(),
-      creating ? Promise.resolve({ data: [] }) : dspTry(["id,reference,state,service_details,scheduled_at,scheduled_end_at,dispatch_status,technician_id,senior_technician_id", "id,reference,state,service_details,scheduled_at,dispatch_status,technician_id,senior_technician_id"], (cols) => db.from("service_visits").select(cols).eq("client_id", clientId).order("scheduled_at", { ascending: true, nullsFirst: false }))
+      creating ? Promise.resolve({ data: [] }) : dspTry(["id,reference,state,service_details,scheduled_at,scheduled_end_at,dispatch_status,technician_id,senior_technician_id" + DSP_VISIT_EXTRA, "id,reference,state,service_details,scheduled_at,scheduled_end_at,dispatch_status,technician_id,senior_technician_id", "id,reference,state,service_details,scheduled_at,dispatch_status,technician_id,senior_technician_id"], (cols) => db.from("service_visits").select(cols).eq("client_id", clientId).order("scheduled_at", { ascending: true, nullsFirst: false }))
     ]);
     const visits = dspVisits(cv);
-    const job = visits.filter(dspIsOpen).pop() || null;
+    const job = (jobId && visits.find((v) => v.id === jobId)) || visits.filter(dspIsOpen).pop() || null;
     const firstVisit = creating || !visits.some(dspIsDone);
     const c = client || {};
     const seniors = (techs || []).filter((t) => t.role === "senior_tech");
@@ -2281,8 +2411,13 @@
         <div><label>Contact Number</label><input id="dsp-phone" value="${esc(c.phone || "")}"></div>
       </div>
       <label>Location / Site Address</label><input id="dsp-addr" value="${esc(c.address || "")}">
-      <label>Service Concern / Request *</label>
-      <select id="dsp-concern">${concerns.map((x) => `<option value="${esc(x)}" ${x === job?.service_details ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
+      <div class="dsp-two">
+        <div><label>Service Concern / Request *</label>
+          <select id="dsp-concern">${concerns.map((x) => `<option value="${esc(x)}" ${x === job?.service_details ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div>
+        <div><label>Priority</label>
+          <select id="dsp-priority">${DSP_PRIORITIES.map(([k, t]) => `<option value="${k}" ${k === (job ? dspPriority(job) : "medium") ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+      </div>
+      <label>Request details (optional)</label><textarea id="dsp-req" rows="2" placeholder="What the client reported, e.g. units affected, where, since when">${esc(job?.request_details || "")}</textarea>
       <div class="dsp-two">
         <div><label>Assigned Senior Technician</label><select id="dsp-senior">${dspOpts(seniors, job?.senior_technician_id, "— Unassigned —")}</select></div>
         <div><label>Assigned Field Technician</label><select id="dsp-field">${dspOpts(techs, job?.technician_id, "— Unassigned —")}</select></div>
@@ -2300,6 +2435,7 @@
       <div class="row"><button class="btn ghost" id="dsp-cancel">Cancel</button><button class="btn primary" id="dsp-save">Save Changes</button></div>`);
     document.getElementById("dsp-cancel").onclick = closeDialog;
     document.getElementById("dsp-save").onclick = (e) => saveDispatchEditor(clientId, job, e.currentTarget);
+    if (assign) document.getElementById("dsp-field")?.focus();
   }
 
   async function saveDispatchEditor(clientId, job, btn) {
@@ -2341,15 +2477,17 @@
         assigned_by: touched ? me.id : null, assigned_at: touched ? new Date().toISOString() : null
       };
       const write = (f) => job ? db.from("service_visits").update(f).eq("id", job.id) : db.from("service_visits").insert(f);
-      if (job) {
-        let r = await write({ ...jobFields, scheduled_end_at });
-        if (dspMissingCol(r.error)) r = await write(jobFields);
+      // Try the newest columns first so the page still saves before migrations 026 and 029 are run.
+      const extra = { priority: val("dsp-priority") || "medium", request_details: val("dsp-req") || null };
+      const writeTry = async (base) => {
+        let r;
+        for (const f of [{ ...base, scheduled_end_at, ...extra }, { ...base, scheduled_end_at }, base]) { r = await write(f); if (!dspMissingCol(r.error)) break; }
         return r;
-      }
+      };
+      if (job) return writeTry(jobFields);
       const reference = "CP-" + new Date().toISOString().slice(2, 10).replace(/-/g, "") + "-" + Math.random().toString(36).slice(2, 6).toUpperCase();
       const fresh = { ...jobFields, reference, visit_date: scheduled_at || new Date().toISOString(), state: "draft" };
-      let r = await write({ ...fresh, scheduled_end_at });
-      if (dspMissingCol(r.error)) r = await write(fresh);
+      const r = await writeTry(fresh);
       // A client created a moment ago would be left with no job if the job failed, so take it back out.
       if (r.error && !clientId) await db.from("clients").delete().eq("id", id);
       return r;
@@ -2361,9 +2499,9 @@
   function wireDispatch() {
     const tabs = document.querySelectorAll("[data-dsp-tab]");
     if (!tabs.length) return;
-    tabs.forEach((b) => b.addEventListener("click", () => { dspUi.tab = b.dataset.dspTab; render("dispatch"); }));
-    document.querySelectorAll("[data-dsp-client]").forEach((b) => b.addEventListener("click", () => openDispatchEditor(b.dataset.dspClient === "new" ? null : b.dataset.dspClient)));
-    if (dspUi.tab === "summary") renderDispatchSummary();
+    tabs.forEach((b) => b.addEventListener("click", () => { dspHideTip(); dspUi.tab = b.dataset.dspTab; render("dispatch"); }));
+    document.querySelectorAll("[data-dsp-new]").forEach((b) => b.addEventListener("click", () => openDispatchEditor(null)));
+    if (dspUi.tab === "summary") renderDispatchSummary(); else wireDispatchMgmt();
   }
 
   // Senior Technician decision on a request assigned to them.
