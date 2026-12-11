@@ -738,6 +738,31 @@
   .dsp-sortable { cursor: pointer; user-select: none; white-space: nowrap; }
   .dsp-arrows { color: #94a3b8; font-size: 10px; margin-left: 2px; }
   .dsp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .dsp-three { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 12px; }
+  /* Edit / New client dialog: header and footer stay in view, only the form scrolls */
+  .dialog.dsp-dlg { width: min(640px, 94vw); max-height: min(92vh, 860px); padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .dsp-dlg-hd { flex: none; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 18px 22px 12px; border-bottom: 1px solid #eef1f6; }
+  .dsp-dlg-hd h1 { margin: 0 0 2px; font-size: 20px; }
+  .dsp-x { border: 0; background: none; font-size: 26px; line-height: 1; color: #64748b; cursor: pointer; padding: 0 4px; border-radius: 8px; }
+  .dsp-x:hover { background: #eef2f7; color: #0f2a47; }
+  .dsp-dlg-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 6px 22px 12px; overscroll-behavior: contain; }
+  .dsp-sec { padding: 12px 0 6px; border-bottom: 1px solid #f0f3f8; }
+  .dsp-sec:last-child { border-bottom: 0; }
+  .dsp-sec h3 { margin: 0 0 2px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: #0f766e; }
+  .dsp-dlg label { display: block; margin: 10px 0 4px; font-size: 12.5px; font-weight: 600; color: #334155; }
+  .dsp-dlg label .muted { font-weight: 400; }
+  .dsp-dlg textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; resize: vertical; min-height: 60px; background: #fff; color: var(--ink); }
+  .dsp-dlg-ft { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 12px 22px; border-top: 1px solid #e3e8ef; background: #fafbfd; }
+  .dsp-dlg-ft .err { flex: 1; margin: 0; min-height: 0; font-size: 13px; }
+  .dsp-seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
+  .dsp-seg label { flex: 1; margin: 0; position: relative; cursor: pointer; font-weight: 600; }
+  .dsp-seg input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; cursor: pointer; margin: 0; }
+  .dsp-seg span { display: block; text-align: center; padding: 9px 6px; font-size: 13px; color: #475569; border-left: 1px solid var(--line); }
+  .dsp-seg label:first-child span { border-left: 0; }
+  .dsp-seg input:checked + span { color: #fff; }
+  .dsp-seg .high input:checked + span { background: #d92d20; } .dsp-seg .medium input:checked + span { background: #d98a06; } .dsp-seg .low input:checked + span { background: #0f766e; }
+  .dsp-seg input:focus-visible + span { outline: 2px solid #0f766e; outline-offset: -2px; }
+  @media (max-width: 560px) { .dsp-two, .dsp-three { grid-template-columns: 1fr; } }
   .dsp-hint { font-size: 12.5px; margin: 10px 0; }
 </style>
 </head>
@@ -1558,6 +1583,7 @@
     const d = $("#dialog");
     d.innerHTML = html;
     d.classList.toggle("wide", wide);
+    d.classList.remove("dsp-dlg");
     $("#dialog-back").classList.remove("hidden");
   }
   // ---------- service report (opened from a visit) ----------
@@ -2404,35 +2430,56 @@
     const endTime = job?.scheduled_end_at ? new Date(job.scheduled_end_at).toLocaleTimeString("en-GB", { timeZone: "Asia/Manila", hour: "2-digit", minute: "2-digit" }) : "";
     const concerns = [...DSP_CONCERNS];
     if (job?.service_details && !concerns.includes(job.service_details)) concerns.unshift(job.service_details);
-    openDialog(`<h1>${creating ? "New client" : "Edit Client: " + esc(c.name)}</h1>
-      <label>Client Name *</label><input id="dsp-name" value="${esc(c.name || "")}">
-      <div class="dsp-two">
-        <div><label>Contact Person</label><input id="dsp-contact" value="${esc(c.contact_person || "")}"></div>
-        <div><label>Contact Number</label><input id="dsp-phone" value="${esc(c.phone || "")}"></div>
+    const pri = job ? dspPriority(job) : "medium";
+    openDialog(`
+      <div class="dsp-dlg-hd">
+        <div><h1>${creating ? "New Client" : "Edit Client"}</h1>
+          <div class="muted">${creating ? "Add the client, their first request and who will handle it." : esc(c.name || "")}</div></div>
+        <button type="button" class="dsp-x" id="dsp-x" aria-label="Close">&times;</button>
       </div>
-      <label>Location / Site Address</label><input id="dsp-addr" value="${esc(c.address || "")}">
-      <div class="dsp-two">
-        <div><label>Service Concern / Request *</label>
-          <select id="dsp-concern">${concerns.map((x) => `<option value="${esc(x)}" ${x === job?.service_details ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div>
-        <div><label>Priority</label>
-          <select id="dsp-priority">${DSP_PRIORITIES.map(([k, t]) => `<option value="${k}" ${k === (job ? dspPriority(job) : "medium") ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+      <div class="dsp-dlg-body">
+        <section class="dsp-sec"><h3>Client</h3>
+          <label>Client Name *</label><input id="dsp-name" value="${esc(c.name || "")}" placeholder="e.g. Ayala Center Executive Tower">
+          <div class="dsp-two">
+            <div><label>Contact Person</label><input id="dsp-contact" value="${esc(c.contact_person || "")}"></div>
+            <div><label>Contact Number</label><input id="dsp-phone" value="${esc(c.phone || "")}"></div>
+          </div>
+          <label>Location / Site Address</label><input id="dsp-addr" value="${esc(c.address || "")}">
+          ${firstVisit ? `<label>Initial Visit Note</label><textarea id="dsp-note" rows="2" placeholder="e.g. Inspect building AC systems, assess overall condition">${esc(c.initial_visit_note || "")}</textarea>` : ""}
+        </section>
+        <section class="dsp-sec"><h3>Service request</h3>
+          <div class="dsp-two">
+            <div><label>Concern *</label>
+              <select id="dsp-concern">${concerns.map((x) => `<option value="${esc(x)}" ${x === job?.service_details ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div>
+            <div><label>Priority</label>
+              <div class="dsp-seg" role="radiogroup" aria-label="Priority">${DSP_PRIORITIES.map(([k, t]) => `<label class="${k}"><input type="radio" name="dsp-pri" value="${k}" ${k === pri ? "checked" : ""}><span>${t}</span></label>`).join("")}</div></div>
+          </div>
+          <label>Request details <span class="muted">(optional)</span></label>
+          <textarea id="dsp-req" rows="2" placeholder="What the client reported, e.g. units affected, where, since when">${esc(job?.request_details || "")}</textarea>
+        </section>
+        <section class="dsp-sec"><h3>Assignment</h3>
+          <div class="dsp-two">
+            <div><label>Senior Technician</label><select id="dsp-senior">${dspOpts(seniors, job?.senior_technician_id, "— Unassigned —")}</select></div>
+            <div><label>Field Technician</label><select id="dsp-field">${dspOpts(techs, job?.technician_id, "— Unassigned —")}</select></div>
+          </div>
+        </section>
+        <section class="dsp-sec"><h3>Schedule</h3>
+          <div class="dsp-three">
+            <div><label>Visit date</label><input id="dsp-date" type="date" value="${date}"></div>
+            <div><label>Start time</label><input id="dsp-time" type="time" value="${time}"></div>
+            <div><label>End time</label><input id="dsp-end" type="time" value="${endTime}"></div>
+          </div>
+          <div class="muted dsp-hint">Times are Manila time. End time is optional and defaults to 2 hours. Once a technician and a date are set, the job appears in their Visits tab on the mobile app.</div>
+        </section>
       </div>
-      <label>Request details (optional)</label><textarea id="dsp-req" rows="2" placeholder="What the client reported, e.g. units affected, where, since when">${esc(job?.request_details || "")}</textarea>
-      <div class="dsp-two">
-        <div><label>Assigned Senior Technician</label><select id="dsp-senior">${dspOpts(seniors, job?.senior_technician_id, "— Unassigned —")}</select></div>
-        <div><label>Assigned Field Technician</label><select id="dsp-field">${dspOpts(techs, job?.technician_id, "— Unassigned —")}</select></div>
-      </div>
-      <div class="dsp-two">
-        <div><label>Visit date</label><input id="dsp-date" type="date" value="${date}"></div>
-        <div><label>Start time (Manila)</label><input id="dsp-time" type="time" value="${time}"></div>
-      </div>
-      <div class="dsp-two">
-        <div><label>End time (optional, default 2 hours)</label><input id="dsp-end" type="time" value="${endTime}"></div><div></div>
-      </div>
-      <div class="muted dsp-hint">An assignment appears in the technician's Visits tab on the mobile app once a date and time are set.</div>
-      ${firstVisit ? `<label>Initial Visit Note</label><textarea id="dsp-note" rows="3" placeholder="e.g. Inspect building AC systems, assess overall condition">${esc(c.initial_visit_note || "")}</textarea>` : ""}
-      <div class="err" id="dsp-err"></div>
-      <div class="row"><button class="btn ghost" id="dsp-cancel">Cancel</button><button class="btn primary" id="dsp-save">Save Changes</button></div>`);
+      <div class="dsp-dlg-ft">
+        <div class="err" id="dsp-err"></div>
+        <button class="btn ghost" id="dsp-cancel">Cancel</button>
+        <button class="btn primary" id="dsp-save">Save Changes</button>
+      </div>`);
+    document.getElementById("dialog").classList.add("dsp-dlg");
+    document.getElementById("dsp-x").onclick = closeDialog;
+    document.getElementById("dsp-name")?.focus();
     document.getElementById("dsp-cancel").onclick = closeDialog;
     document.getElementById("dsp-save").onclick = (e) => saveDispatchEditor(clientId, job, e.currentTarget);
     if (assign) document.getElementById("dsp-field")?.focus();
@@ -2478,7 +2525,7 @@
       };
       const write = (f) => job ? db.from("service_visits").update(f).eq("id", job.id) : db.from("service_visits").insert(f);
       // Try the newest columns first so the page still saves before migrations 026 and 029 are run.
-      const extra = { priority: val("dsp-priority") || "medium", request_details: val("dsp-req") || null };
+      const extra = { priority: document.querySelector('input[name="dsp-pri"]:checked')?.value || "medium", request_details: val("dsp-req") || null };
       const writeTry = async (base) => {
         let r;
         for (const f of [{ ...base, scheduled_end_at, ...extra }, { ...base, scheduled_end_at }, base]) { r = await write(f); if (!dspMissingCol(r.error)) break; }
