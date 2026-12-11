@@ -654,6 +654,42 @@
   .apv-act .btn { border-radius: 999px; padding: 7px 18px; }
   .apv-done td .spill { font-size: 11px; }
   @media (max-width: 820px) { .apv-grid { grid-template-columns: 1fr 1fr; } }
+  /* Dispatch: Job Summary / Job Management */
+  .dsp-notes { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 8px 0 4px; font-size: 13px; }
+  .dsp-tabs { display: inline-flex; gap: 4px; background: #eef2f7; padding: 4px; border-radius: 10px; margin: 12px 0; }
+  .dsp-tabs button { border: 0; background: none; padding: 8px 16px; border-radius: 8px; font: inherit; font-size: 14px; color: #4a5a73; cursor: pointer; }
+  .dsp-tabs button.active { background: #fff; color: #0f766e; font-weight: 600; box-shadow: 0 1px 2px rgba(15,23,42,.08); }
+  .dsp-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: #fff; border: 1px solid #e3e8ef; border-radius: 12px; padding: 12px; }
+  .dsp-bar input, .dsp-bar select { padding: 8px 10px; border: 1px solid #d5dce6; border-radius: 8px; font: inherit; font-size: 13.5px; background: #fff; }
+  .dsp-bar .dsp-search { flex: 1 1 260px; min-width: 220px; }
+  .dsp-quick { display: inline-flex; }
+  .dsp-quick button { border: 1px solid #d5dce6; background: #fff; padding: 7px 12px; margin-left: -1px; font: inherit; font-size: 13px; cursor: pointer; }
+  .dsp-quick button:first-child { border-radius: 8px 0 0 8px; }
+  .dsp-quick button:last-child { border-radius: 0 8px 8px 0; }
+  .dsp-quick button.active { background: #e6f4f1; color: #0f766e; font-weight: 600; }
+  .dsp-h { margin: 18px 0 2px; font-size: 18px; }
+  .dsp-group { background: #fff; border: 1px solid #e3e8ef; border-radius: 12px; overflow: hidden; margin-top: 12px; }
+  .dsp-group-hd { display: flex; justify-content: space-between; padding: 10px 14px; background: #e9f5f2; }
+  .dsp-group table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .dsp-group th { text-align: left; font-size: 12px; color: #64748b; font-weight: 600; padding: 8px 14px; background: #f8fafc; }
+  .dsp-group td { padding: 10px 14px; border-top: 1px solid #eef2f7; vertical-align: middle; }
+  .dsp-cli { display: flex; align-items: center; gap: 8px; }
+  .dsp-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 900px) { .dsp-cols { grid-template-columns: 1fr; } }
+  .dsp-col { background: #fff; border: 1px solid #e3e8ef; border-radius: 14px; padding: 16px; }
+  .dsp-colhd { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 8px; }
+  .dsp-colhd h2 { margin: 0; font-size: 18px; }
+  .dsp-card { border: 1px solid #e3e8ef; border-radius: 12px; padding: 14px; margin-top: 10px; }
+  .dsp-line { font-size: 13px; color: #475569; margin: 4px 0 0 26px; }
+  .dsp-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px; font-size: 13px; }
+  .dsp-sub { font-size: 11.5px; text-transform: uppercase; color: #64748b; letter-spacing: .04em; margin-bottom: 4px; }
+  .dsp-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; font-size: 12.5px; }
+  .dsp-row { display: flex; align-items: center; gap: 14px; padding: 12px; border: 1px solid #e3e8ef; border-radius: 12px; margin-top: 10px; }
+  .dsp-main { flex: 1; min-width: 0; }
+  .dsp-assign { min-width: 150px; font-size: 13px; }
+  .dsp-badge { background: #fde8e8; color: #b42318; border-radius: 999px; padding: 3px 10px; font-size: 12.5px; font-weight: 600; }
+  .dsp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .dsp-hint { font-size: 12.5px; margin: 10px 0; }
 </style>
 </head>
 <body>
@@ -751,7 +787,6 @@
       .eq("decommission_requested_by", me.id).order("decommission_requested_at", { ascending: false }).limit(20),
     notifications: () => db.from("notifications").select("id,kind,title,body,equipment_id,read_at,created_at").order("created_at", { ascending: false }).limit(30),
     visits: () => db.from("service_visits").select("id,reference,visit_date,state,sublocation,technician_name,client_id,clients(name)").order("visit_date", { ascending: false }).limit(200),
-    dispatch: () => db.from("service_visits").select("id,reference,service_details,sublocation,technician_name,technician_id,scheduled_at,dispatch_status,clients(name,address),tech:profiles!technician_id(full_name)").order("scheduled_at", { ascending: true, nullsFirst: false }).limit(200),
     techs: () => db.from("profiles").select("id,full_name,role").in("role", ["tech", "senior_tech"]).order("full_name"),
     contracts: () => db.from("service_contracts").select("id,name,billing_period,price,currency,state,start_date,next_billing_date,clients(name)").order("start_date", { ascending: false }),
     parts: () => db.from("part_requests").select("id,part_name,quantity,state,created_at,service_jobs(reference)").order("created_at", { ascending: false }).limit(200),
@@ -1003,39 +1038,26 @@
     },
 
     async dispatch() {
-      const [{ data, error }, { data: techs }] = await Promise.all([q.dispatch(), q.techs()]);
-      if (error) throw error;
-      const rows = data || [];
-      const label = (s) => String(s || "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
-      const tone = { unscheduled: "s-off", scheduled: "s-info", in_progress: "s-warn", completed: "s-ok", cancelled: "s-off" };
-      const count = (st) => rows.filter((r) => r.dispatch_status === st).length;
-      const when = (r) => r.scheduled_at
-        ? new Date(r.scheduled_at).toLocaleString("en-PH", { timeZone: "Asia/Manila", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
-        : "Not scheduled";
+      const tabs = [["summary", "Job Summary"], ["management", "Job Management"]];
+      let body = `<div id="dsp-body"></div>`;
+      if (dspUi.tab === "management") {
+        const [{ data: clients, error: ce }, { data: visits, error: ve }] = await Promise.all([
+          db.from("clients").select("id,name,address,phone,contact_person,initial_visit_note").order("name"),
+          db.from("service_visits").select("id,reference,client_id,state,service_details,scheduled_at,dispatch_status,technician_id,senior_technician_id,tech:profiles!technician_id(full_name),senior:profiles!senior_technician_id(full_name)").order("scheduled_at", { ascending: true, nullsFirst: false }).limit(2000)
+        ]);
+        if (ce || ve) throw (ce || ve);
+        body = dispatchManagementHtml(clients || [], visits || []);
+      }
       return `
         <div class="page-hd">
-          <div><h1>Dispatch</h1><div class="sub">Customers, service requests and technician schedules. Changes show up in the technicians' phone app.</div></div>
-          <button class="btn primary" data-add="dispatch-new">+ New job</button>
+          <div><h1>Dispatch</h1><div class="sub">Manage technician assignments and review current and historical jobs.</div></div>
         </div>
-        <div class="kpi-row">
-          <div class="kpi-card"><span>Open jobs</span><b>${rows.filter((r) => !["completed", "cancelled"].includes(r.dispatch_status)).length}</b></div>
-          <div class="kpi-card k-warn"><span>Unscheduled</span><b>${count("unscheduled")}</b></div>
-          <div class="kpi-card"><span>Scheduled</span><b>${count("scheduled")}</b></div>
-          <div class="kpi-card k-ok"><span>Completed</span><b>${count("completed")}</b></div>
+        <div class="dsp-notes">
+          <span class="spill s-ok">Assignments sync to the technician's mobile app</span>
+          <span class="muted">You can search archived records, for example last week or last month.</span>
         </div>
-        <div class="reg-card" id="list">
-          ${rows.length ? `<table><thead><tr><th>Reference</th><th>Customer</th><th>Service</th><th>Technician</th><th>Schedule</th><th>Status</th><th></th></tr></thead><tbody>
-            ${rows.map((r) => `<tr>
-              <td><span class="serial">${esc(r.reference)}</span></td>
-              <td><div class="unit">${esc(r.clients?.name)}</div><div class="muted">${esc(r.clients?.address || r.sublocation || "")}</div></td>
-              <td>${esc(r.service_details || "—")}</td>
-              <td>${esc(r.tech?.full_name || r.technician_name || "Unassigned")}</td>
-              <td>${esc(when(r))}</td>
-              <td><span class="spill ${tone[r.dispatch_status] || "s-off"}">${esc(label(r.dispatch_status))}</span></td>
-              <td class="r"><button class="btn ghost small" data-dispatch-edit="${esc(r.id)}">Edit →</button></td>
-            </tr>`).join("")}
-          </tbody></table>` : `<div class="empty">No jobs yet. Click + New job to add a customer and a service request.</div>`}
-        </div>`;
+        <div class="dsp-tabs">${tabs.map(([k, t]) => `<button data-dsp-tab="${k}" class="${dspUi.tab === k ? "active" : ""}">${t}</button>`).join("")}</div>
+        ${body}`;
     },
 
     async contracts() {
@@ -1432,7 +1454,7 @@
         r.style.display = r.dataset.filter.toLowerCase().includes(term) ? "" : "none";
       });
     });
-    document.querySelectorAll("[data-dispatch-edit]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); openDispatchForm(b.dataset.dispatchEdit); }));
+    wireDispatch();
     document.querySelectorAll("[data-visit-invoice]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); openVisitInvoice(b); }));
     const vs = $("#visit-search");
     if (vs) {
@@ -1926,7 +1948,7 @@
   $("#dialog-back").addEventListener("click", (e) => { if (e.target.id === "dialog-back") closeDialog(); });
 
   async function openForm(kind) {
-    if (kind === "dispatch-new") return openDispatchForm(null);
+    if (kind === "dispatch-new") return openDispatchEditor(null);
     if (kind === "client") {
       openDialog(`<h1>New client</h1>
         <label>Name</label><input id="f-name">
@@ -1993,77 +2015,253 @@
     }
   }
 
-  // Dispatch: create a job (customer + service request) or reschedule / reassign an existing one.
-  // Writes service_visits (migration 023). The phone app reads the same row.
-  async function openDispatchForm(visitId = null) {
-    const [{ data: clients }, { data: techs }, { data: visit }] = await Promise.all([
-      q.clients(),
-      q.techs(),
-      visitId ? db.from("service_visits").select("id,reference,client_id,sublocation,service_details,technician_id,scheduled_at,dispatch_status").eq("id", visitId).single() : Promise.resolve({ data: null })
+  // ---------- Dispatch (web admin) ----------
+  // One row in service_visits = one job. Office staff write it here; the phone app's Visits tab reads
+  // technician_id (field) and senior_technician_id (senior). Migrations 023 and 025 add those columns.
+  const DSP_CONCERNS = ["Initial Inspection", "AC not cooling", "Water leaking", "Routine maintenance", "Follow-up - check after service", "Cleaning and gas check", "Electrical issue", "Other"];
+  const DSP_OPEN = ["unscheduled", "scheduled", "in_progress"];
+  const dspUi = { tab: "summary", range: "last7", from: null, to: null, q: "", tech: "", status: "" };
+  const dspYmd = (d) => new Date(d).toLocaleDateString("sv-SE", { timeZone: "Asia/Manila" });
+  const dspAddDays = (ymd, n) => { const [y, m, d] = ymd.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
+  const dspDayStart = (ymd) => new Date(`${ymd}T00:00:00+08:00`).toISOString();
+  const dspFmtDay = (ymd) => new Date(`${ymd}T00:00:00+08:00`).toLocaleDateString("en-US", { timeZone: "Asia/Manila", month: "short", day: "numeric", year: "numeric" });
+  const dspPreset = (range) => { const today = dspYmd(new Date()); return range === "today" ? [today, today] : [dspAddDays(today, -6), today]; };
+  // Visits imported before migration 023 have dispatch_status 'unscheduled' by default, so the visit state counts too.
+  const dspIsDone = (v) => v.dispatch_status === "completed" || ["approved", "invoiced"].includes(v.state);
+  const dspIsOpen = (v) => !dspIsDone(v) && v.state !== "cancelled" && v.dispatch_status !== "cancelled" && DSP_OPEN.includes(v.dispatch_status);
+  const dspWhen = (iso) => new Date(iso).toLocaleDateString("en-US", { timeZone: "Asia/Manila", weekday: "short", month: "short", day: "numeric", year: "numeric" });
+  const dspTime = (iso) => new Date(iso).toLocaleTimeString("en-US", { timeZone: "Asia/Manila", hour: "numeric", minute: "2-digit" });
+  const dspStatus = (s) => {
+    const map = { completed: ["s-ok", "✓ Completed"], scheduled: ["s-info", "Scheduled"], in_progress: ["s-warn", "In progress"], unscheduled: ["s-off", "Unscheduled"], cancelled: ["s-off", "Cancelled"] };
+    const [cls, text] = map[s] || ["s-off", s || "—"];
+    return `<span class="spill ${cls}">${esc(text)}</span>`;
+  };
+  const dspIcon = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/></svg>`;
+  const dspOpts = (list, selected, placeholder) => `<option value="">${placeholder}</option>` + (list || []).map((t) => `<option value="${t.id}" ${t.id === selected ? "selected" : ""}>${esc(t.full_name)}</option>`).join("");
+
+  function dispatchManagementHtml(clients, visits) {
+    const byClient = new Map();
+    for (const v of visits) { if (!byClient.has(v.client_id)) byClient.set(v.client_id, []); byClient.get(v.client_id).push(v); }
+    const fresh = [], existing = [];
+    for (const c of clients) {
+      const cv = byClient.get(c.id) || [];
+      const entry = { c, open: cv.filter(dspIsOpen).pop() || null };
+      (cv.some(dspIsDone) ? existing : fresh).push(entry);
+    }
+    const newCards = fresh.map(({ c, open }) => {
+      const scheduled = open && open.scheduled_at && open.dispatch_status === "scheduled";
+      const status = !open ? "Not assigned" : scheduled ? `Scheduled ${dspWhen(open.scheduled_at)}` : "Assigned, not scheduled";
+      return `<div class="dsp-card">
+        <div class="dsp-cli">${dspIcon}<b>${esc(c.name)}</b></div>
+        <div class="dsp-line">${esc(c.address || "No location yet")}</div>
+        <div class="dsp-line">${esc(c.phone || "No number")}${c.contact_person ? ` (${esc(c.contact_person)})` : ""}</div>
+        <div class="dsp-grid2">
+          <div><div class="dsp-sub">Initial Visit Note</div><div class="dsp-note">${esc(c.initial_visit_note || "—")}</div></div>
+          <div><div class="dsp-sub">Technician Assignment</div>
+            <div>Senior Technician: <b>${esc(open?.senior?.full_name || "—")}</b></div>
+            <div>Field Technician: <b>${esc(open?.tech?.full_name || "—")}</b></div>
+          </div>
+        </div>
+        <div class="dsp-foot"><span class="muted">${esc(status)}</span><button class="btn ghost small" data-dsp-client="${c.id}">Assign</button></div>
+      </div>`;
+    }).join("");
+    const oldRows = existing.map(({ c, open }) => `
+      <div class="dsp-row">
+        <div class="dsp-main">
+          <div class="dsp-cli">${dspIcon}<b>${esc(c.name)}</b></div>
+          <div class="muted">${esc(c.address || "")}</div>
+        </div>
+        <div>${open?.service_details ? `<span class="dsp-badge">${esc(open.service_details)}</span>` : `<span class="muted">No open request</span>`}</div>
+        <div class="dsp-assign"><div class="dsp-sub">Assigned Technician</div><div>${esc(open?.tech?.full_name || "Unassigned")}</div></div>
+        <button class="btn ghost small" data-dsp-client="${c.id}">Edit</button>
+      </div>`).join("");
+    return `
+      <div class="dsp-cols">
+        <section class="dsp-col">
+          <div class="dsp-colhd">
+            <div><h2>New Recruited Clients</h2><div class="muted">First-time AC customers who need an initial inspection and technician assignment.</div></div>
+            <button class="btn primary" data-dsp-client="new">+ Create New Client</button>
+          </div>
+          ${newCards || `<div class="empty">No clients waiting for a first visit.</div>`}
+        </section>
+        <section class="dsp-col">
+          <div class="dsp-colhd"><div><h2>Existing Clients</h2><div class="muted">Clients with completed visits, and their open service requests.</div></div></div>
+          ${oldRows || `<div class="empty">No existing clients yet.</div>`}
+        </section>
+      </div>`;
+  }
+
+  async function renderDispatchSummary() {
+    const body = document.getElementById("dsp-body");
+    if (!body) return;
+    if (!dspUi.from) { const [f, t] = dspPreset("last7"); dspUi.from = f; dspUi.to = t; }
+    body.innerHTML = `<div class="empty">Loading assignments…</div>`;
+    const [{ data, error }, { data: techs }] = await Promise.all([
+      db.from("service_visits").select("id,reference,service_details,sublocation,scheduled_at,dispatch_status,technician_id,senior_technician_id,clients(name,address),tech:profiles!technician_id(full_name),senior:profiles!senior_technician_id(full_name)")
+        .gte("scheduled_at", dspDayStart(dspUi.from)).lt("scheduled_at", dspDayStart(dspAddDays(dspUi.to, 1)))
+        .order("scheduled_at", { ascending: true }).limit(1000),
+      q.techs()
     ]);
-    const v = visit || {};
-    const local = v.scheduled_at ? new Date(v.scheduled_at).toLocaleString("sv-SE", { timeZone: "Asia/Manila" }) : "";
-    const today = new Date().toISOString().slice(0, 10);
-    const clientOpts = (clients || []).map((c) => `<option value="${c.id}" ${c.id === v.client_id ? "selected" : ""}>${esc(c.name)}</option>`).join("");
-    const techOpts = `<option value="">Unassigned</option>` + (techs || []).map((t) => `<option value="${t.id}" ${t.id === v.technician_id ? "selected" : ""}>${esc(t.full_name)}</option>`).join("");
-    const statuses = ["unscheduled", "scheduled", "in_progress", "completed", "cancelled"];
-    const statusOpts = statuses.map((s) => `<option value="${s}" ${(v.dispatch_status || "unscheduled") === s ? "selected" : ""}>${s.replace(/_/g, " ")}</option>`).join("");
-    openDialog(`<h1>${visitId ? "Reschedule job " + esc(v.reference || "") : "New job"}</h1>
-      <label>Customer</label>
-      <select id="f-client">${clientOpts}<option value="__new" ${!v.client_id ? "selected" : ""}>+ New customer</option></select>
-      <div id="f-newclient" style="${v.client_id ? "display:none" : ""}">
-        <label>Customer name</label><input id="f-cname">
-        <label>Address</label><input id="f-caddr">
-        <label>Phone</label><input id="f-cphone">
-        <label>Email</label><input id="f-cemail" type="email">
+    if (error) { body.innerHTML = `<div class="notice">Could not load assignments: ${esc(error.message)}</div>`; return; }
+    const term = dspUi.q.trim().toLowerCase();
+    const shown = (data || []).filter((r) =>
+      (!dspUi.tech || r.technician_id === dspUi.tech) &&
+      (!dspUi.status || r.dispatch_status === dspUi.status) &&
+      (!term || [r.clients?.name, r.tech?.full_name, r.senior?.full_name, r.service_details, r.reference, r.sublocation].filter(Boolean).join(" ").toLowerCase().includes(term)));
+    const groups = new Map();
+    for (const r of shown) {
+      const key = r.technician_id || "unassigned";
+      if (!groups.has(key)) groups.set(key, { name: r.tech?.full_name || "Unassigned", rows: [] });
+      groups.get(key).rows.push(r);
+    }
+    const label = dspUi.from === dspUi.to ? dspFmtDay(dspUi.from) : `${dspFmtDay(dspUi.from)} – ${dspFmtDay(dspUi.to)}`;
+    const statusOpts = [["", "All statuses"], ["scheduled", "Scheduled"], ["in_progress", "In progress"], ["completed", "Completed"], ["unscheduled", "Unscheduled"], ["cancelled", "Cancelled"]];
+    body.innerHTML = `
+      <div class="dsp-bar">
+        <input id="dsp-q" type="search" placeholder="Search client, technician, or job" value="${esc(dspUi.q)}" class="dsp-search">
+        <input id="dsp-from" type="date" value="${dspUi.from}"><span class="muted">to</span><input id="dsp-to" type="date" value="${dspUi.to}">
+        <div class="dsp-quick">
+          <button data-dsp-range="today" class="${dspUi.range === "today" ? "active" : ""}">Today</button><button data-dsp-range="last7" class="${dspUi.range === "last7" ? "active" : ""}">Last 7 days</button><button data-dsp-range="custom" class="${dspUi.range === "custom" ? "active" : ""}">Custom</button>
+        </div>
+        <select id="dsp-tech"><option value="">All technicians</option>${(techs || []).map((t) => `<option value="${t.id}" ${t.id === dspUi.tech ? "selected" : ""}>${esc(t.full_name)}</option>`).join("")}</select>
+        <select id="dsp-status">${statusOpts.map(([v, t]) => `<option value="${v}" ${v === dspUi.status ? "selected" : ""}>${t}</option>`).join("")}</select>
+        <button class="btn primary" id="dsp-apply">Apply filters</button>
+        <button class="btn ghost" id="dsp-clear">Clear</button>
       </div>
-      <label>Sublocation / area</label><input id="f-sub" value="${esc(v.sublocation || "")}" placeholder="e.g. 3rd floor, server room">
-      <label>Service request</label><textarea id="f-svc" rows="3" placeholder="e.g. Cleaning and gas check on two split-type units">${esc(v.service_details || "")}</textarea>
-      <label>Technician</label><select id="f-tech">${techOpts}</select>
-      <div class="row" style="gap:10px">
-        <div style="flex:1"><label>Date</label><input id="f-date" type="date" value="${local ? local.slice(0, 10) : today}"></div>
-        <div style="flex:1"><label>Time (Manila)</label><input id="f-time" type="time" value="${local ? local.slice(11, 16) : "08:00"}"></div>
-      </div>
-      <label>Status</label><select id="f-status">${statusOpts}</select>
-      <div class="err" id="f-err"></div>
-      <div class="row"><button class="btn ghost" id="f-cancel">Cancel</button><button class="btn primary" id="f-save">Save</button></div>`);
-    $("#f-cancel").onclick = closeDialog;
-    $("#f-client").onchange = () => { $("#f-newclient").style.display = $("#f-client").value === "__new" ? "" : "none"; };
-    $("#f-save").onclick = async () => {
-      const fail = (m) => { $("#f-err").textContent = m; };
-      let clientId = $("#f-client").value;
-      const svc = $("#f-svc").value.trim();
-      const techId = $("#f-tech").value || null;
-      const date = $("#f-date").value;
-      const time = $("#f-time").value;
-      const status = $("#f-status").value;
-      if (clientId === "__new" && !$("#f-cname").value.trim()) return fail("Customer name is required.");
-      if (!svc) return fail("Describe the service request.");
-      if ((date && !time) || (time && !date)) return fail("Set both a date and a time, or leave both empty.");
-      if (status === "scheduled" && (!techId || !date)) return fail("A scheduled job needs a technician, a date and a time.");
-      const scheduled_at = date && time ? `${date}T${time}:00+08:00` : null;
-      const techName = techId ? ((techs || []).find((t) => t.id === techId)?.full_name || null) : null;
-      const res = await withBusy($("#f-save"), "Saving…", async () => {
-        if (clientId === "__new") {
-          const r = await db.from("clients").insert({
-            name: $("#f-cname").value.trim(), address: $("#f-caddr").value || null,
-            phone: $("#f-cphone").value || null, email: $("#f-cemail").value || null
-          }).select("id").single();
-          if (r.error) return r;
-          clientId = r.data.id;
-        }
-        const payload = {
-          client_id: clientId, sublocation: $("#f-sub").value || null, service_details: svc,
-          technician_id: techId, technician_name: techName, scheduled_at, dispatch_status: status,
-          assigned_by: techId ? me.id : null, assigned_at: techId ? new Date().toISOString() : null
-        };
-        if (visitId) return db.from("service_visits").update(payload).eq("id", visitId);
-        const reference = "CP-" + new Date().toISOString().slice(2, 10).replace(/-/g, "") + "-" + Math.random().toString(36).slice(2, 6).toUpperCase();
-        return db.from("service_visits").insert({ ...payload, reference, visit_date: scheduled_at || new Date().toISOString(), state: "draft" });
-      });
-      if (res.error) return fail(res.error.message);
-      closeDialog(); render("dispatch");
+      <h2 class="dsp-h">Assignment Results: ${esc(label)}</h2>
+      <div class="muted">Historical dispatch records for the selected date range (${shown.length} jobs)</div>
+      ${groups.size ? [...groups.values()].map((g) => `
+        <div class="dsp-group">
+          <div class="dsp-group-hd"><b>${esc(g.name)}</b><span class="muted">${g.rows.length} jobs (${esc(label)})</span></div>
+          <table>
+            <thead><tr><th>Date</th><th>Time</th><th>Client</th><th>Service / Concern</th><th>Assigned Technician</th><th>Job Status</th></tr></thead>
+            <tbody>${g.rows.map((r) => `<tr>
+              <td>${esc(dspWhen(r.scheduled_at))}</td>
+              <td>${esc(dspTime(r.scheduled_at))}</td>
+              <td><span class="dsp-cli">${dspIcon}<b>${esc(r.clients?.name || "—")}</b></span></td>
+              <td>${esc(r.service_details || "—")}</td>
+              <td>${esc(r.tech?.full_name || "Unassigned")}${r.senior?.full_name ? `<div class="muted">Senior: ${esc(r.senior.full_name)}</div>` : ""}</td>
+              <td>${dspStatus(r.dispatch_status)}</td>
+            </tr>`).join("")}</tbody>
+          </table>
+        </div>`).join("") : `<div class="empty">No jobs match these filters.</div>`}`;
+    const readControls = () => {
+      dspUi.q = document.getElementById("dsp-q").value;
+      dspUi.tech = document.getElementById("dsp-tech").value;
+      dspUi.status = document.getElementById("dsp-status").value;
     };
+    body.querySelectorAll("[data-dsp-range]").forEach((b) => b.addEventListener("click", () => {
+      readControls();
+      dspUi.range = b.dataset.dspRange;
+      if (dspUi.range !== "custom") { const [f, t] = dspPreset(dspUi.range); dspUi.from = f; dspUi.to = t; }
+      renderDispatchSummary();
+    }));
+    document.getElementById("dsp-apply").addEventListener("click", () => {
+      readControls();
+      let from = document.getElementById("dsp-from").value || dspUi.from;
+      let to = document.getElementById("dsp-to").value || dspUi.to;
+      if (from > to) [from, to] = [to, from];
+      dspUi.from = from; dspUi.to = to;
+      const [pf, pt] = dspPreset("last7"), [tf, tt] = dspPreset("today");
+      dspUi.range = from === tf && to === tt ? "today" : from === pf && to === pt ? "last7" : "custom";
+      renderDispatchSummary();
+    });
+    document.getElementById("dsp-q").addEventListener("keydown", (e) => { if (e.key === "Enter") document.getElementById("dsp-apply").click(); });
+    document.getElementById("dsp-clear").addEventListener("click", () => {
+      dspUi.q = ""; dspUi.tech = ""; dspUi.status = ""; dspUi.range = "last7";
+      const [f, t] = dspPreset("last7"); dspUi.from = f; dspUi.to = t;
+      renderDispatchSummary();
+    });
+  }
+
+  // Create a new client (openDispatchEditor(null)) or edit one. Saves the client and its open job together.
+  async function openDispatchEditor(clientId = null) {
+    const creating = !clientId;
+    const [{ data: client }, { data: techs }, { data: cv }] = await Promise.all([
+      creating ? Promise.resolve({ data: {} }) : db.from("clients").select("id,name,address,phone,contact_person,initial_visit_note").eq("id", clientId).single(),
+      q.techs(),
+      creating ? Promise.resolve({ data: [] }) : db.from("service_visits").select("id,reference,state,service_details,scheduled_at,dispatch_status,technician_id,senior_technician_id").eq("client_id", clientId).order("scheduled_at", { ascending: true, nullsFirst: false })
+    ]);
+    const visits = cv || [];
+    const job = visits.filter(dspIsOpen).pop() || null;
+    const firstVisit = creating || !visits.some(dspIsDone);
+    const c = client || {};
+    const seniors = (techs || []).filter((t) => t.role === "senior_tech");
+    const date = job?.scheduled_at ? dspYmd(job.scheduled_at) : "";
+    const time = job?.scheduled_at ? new Date(job.scheduled_at).toLocaleTimeString("en-GB", { timeZone: "Asia/Manila", hour: "2-digit", minute: "2-digit" }) : "";
+    const concerns = [...DSP_CONCERNS];
+    if (job?.service_details && !concerns.includes(job.service_details)) concerns.unshift(job.service_details);
+    openDialog(`<h1>${creating ? "New client" : "Edit Client: " + esc(c.name)}</h1>
+      <label>Client Name *</label><input id="dsp-name" value="${esc(c.name || "")}">
+      <div class="dsp-two">
+        <div><label>Contact Person</label><input id="dsp-contact" value="${esc(c.contact_person || "")}"></div>
+        <div><label>Contact Number</label><input id="dsp-phone" value="${esc(c.phone || "")}"></div>
+      </div>
+      <label>Location / Site Address</label><input id="dsp-addr" value="${esc(c.address || "")}">
+      <label>Service Concern / Request *</label>
+      <select id="dsp-concern">${concerns.map((x) => `<option value="${esc(x)}" ${x === job?.service_details ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
+      <div class="dsp-two">
+        <div><label>Assigned Senior Technician</label><select id="dsp-senior">${dspOpts(seniors, job?.senior_technician_id, "— Unassigned —")}</select></div>
+        <div><label>Assigned Field Technician</label><select id="dsp-field">${dspOpts(techs, job?.technician_id, "— Unassigned —")}</select></div>
+      </div>
+      <div class="dsp-two">
+        <div><label>Visit date</label><input id="dsp-date" type="date" value="${date}"></div>
+        <div><label>Visit time (Manila)</label><input id="dsp-time" type="time" value="${time}"></div>
+      </div>
+      <div class="muted dsp-hint">An assignment appears in the technician's Visits tab on the mobile app once a date and time are set.</div>
+      ${firstVisit ? `<label>Initial Visit Note</label><textarea id="dsp-note" rows="3" placeholder="e.g. Inspect building AC systems, assess overall condition">${esc(c.initial_visit_note || "")}</textarea>` : ""}
+      <div class="err" id="dsp-err"></div>
+      <div class="row"><button class="btn ghost" id="dsp-cancel">Cancel</button><button class="btn primary" id="dsp-save">Save Changes</button></div>`);
+    document.getElementById("dsp-cancel").onclick = closeDialog;
+    document.getElementById("dsp-save").onclick = (e) => saveDispatchEditor(clientId, job, e.currentTarget);
+  }
+
+  async function saveDispatchEditor(clientId, job, btn) {
+    const val = (id) => (document.getElementById(id)?.value || "").trim();
+    const fail = (m) => { document.getElementById("dsp-err").textContent = m; };
+    const name = val("dsp-name"), concern = val("dsp-concern");
+    const seniorId = val("dsp-senior") || null, fieldId = val("dsp-field") || null;
+    const date = val("dsp-date"), time = val("dsp-time");
+    if (!name) return fail("Client name is required.");
+    if (!concern) return fail("Choose a service concern or request.");
+    if ((date && !time) || (time && !date)) return fail("Set both a date and a time, or leave both empty.");
+    if ((fieldId || seniorId) && !(date && time)) return fail("Set a visit date and time so the assignment shows in the technician's app.");
+    const scheduled_at = date && time ? `${date}T${time}:00+08:00` : null;
+    const assigned = Boolean(fieldId || seniorId) && Boolean(scheduled_at);
+    const status = job?.dispatch_status === "in_progress" ? "in_progress" : assigned ? "scheduled" : "unscheduled";
+    const fieldName = fieldId ? document.getElementById("dsp-field").selectedOptions[0].textContent : null;
+    const clientFields = { name, contact_person: val("dsp-contact") || null, phone: val("dsp-phone") || null, address: val("dsp-addr") || null };
+    const noteField = document.getElementById("dsp-note") ? { initial_visit_note: val("dsp-note") || null } : {};
+    const res = await withBusy(btn, "Saving…", async () => {
+      let id = clientId;
+      if (!id) {
+        const r = await db.from("clients").insert({ ...clientFields, ...noteField }).select("id").single();
+        if (r.error) return r;
+        id = r.data.id;
+      } else {
+        const r = await db.from("clients").update({ ...clientFields, ...noteField }).eq("id", id);
+        if (r.error) return r;
+      }
+      const touched = Boolean(fieldId || seniorId);
+      const jobFields = {
+        client_id: id, service_details: concern, technician_id: fieldId, technician_name: fieldName,
+        senior_technician_id: seniorId, scheduled_at, dispatch_status: status,
+        assigned_by: touched ? me.id : null, assigned_at: touched ? new Date().toISOString() : null
+      };
+      if (job) return db.from("service_visits").update(jobFields).eq("id", job.id);
+      const reference = "CP-" + new Date().toISOString().slice(2, 10).replace(/-/g, "") + "-" + Math.random().toString(36).slice(2, 6).toUpperCase();
+      return db.from("service_visits").insert({ ...jobFields, reference, visit_date: scheduled_at || new Date().toISOString(), state: "draft" });
+    });
+    if (res.error) return fail(res.error.message);
+    closeDialog(); render("dispatch");
+  }
+
+  function wireDispatch() {
+    const tabs = document.querySelectorAll("[data-dsp-tab]");
+    if (!tabs.length) return;
+    tabs.forEach((b) => b.addEventListener("click", () => { dspUi.tab = b.dataset.dspTab; render("dispatch"); }));
+    document.querySelectorAll("[data-dsp-client]").forEach((b) => b.addEventListener("click", () => openDispatchEditor(b.dataset.dspClient === "new" ? null : b.dataset.dspClient)));
+    if (dspUi.tab === "summary") renderDispatchSummary();
   }
 
   // Senior Technician decision on a request assigned to them.

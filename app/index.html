@@ -581,7 +581,7 @@
   const q = {
     clients: () => db.from("clients").select("id,name,address,email,phone").order("name"),
     myJobs: () => db.from("service_visits").select("id,reference,scheduled_at,dispatch_status,service_details,sublocation,clients(name,address,phone)")
-      .eq("technician_id", me.id).in("dispatch_status", ["scheduled", "in_progress"]).order("scheduled_at", { ascending: true }).limit(50),
+      .or(`technician_id.eq.${me.id},senior_technician_id.eq.${me.id}`).in("dispatch_status", ["scheduled", "in_progress"]).order("scheduled_at", { ascending: true }).limit(50),
     equipment: () => db.from("equipment").select("id,name,model,serial_number,install_year,status,client_id,sublocation_id,clients(name),sublocations(name),equipment_brands(name),decommission_reason,decommission_requested_at,decommission_reviewer_id,reviewer:profiles!decommission_reviewer_id(full_name),requester:profiles!decommission_requested_by(full_name)").order("name"),
     visits: () => db.from("service_visits").select("id,reference,visit_date,state,sublocation,technician_name,clients(name)").order("visit_date", { ascending: false }).limit(200),
     dispatch: () => db.from("dispatch_requests").select("id,reference,urgency,state,requested_date,clients(name),dispatch_zones(name)").order("requested_date", { ascending: false }).limit(200),
