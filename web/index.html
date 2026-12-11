@@ -332,6 +332,19 @@
     body.rpt-printing .rpt-paper { box-shadow: none; padding: 0; max-width: none; }
     body.rpt-printing { background: #fff !important; }
   }
+
+  .rc-sum { display: grid; grid-template-columns: 1.6fr 1fr 1fr auto; gap: 0; padding: 10px 4px; align-items: center; }
+  .rc-sum > div { padding: 0 14px; border-left: 1px solid #e3e8ef; min-width: 0; } .rc-sum > div:first-child { border-left: 0; }
+  .rc-sum label { margin: 0 0 2px; } .rc-sum b { font-size: 14px; display: block; }
+  .rc-grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-bottom: 10px; }
+  .rc.rc-s { padding: 10px 14px; margin-bottom: 0; } .rc-grid2 .rc { margin-bottom: 0; }
+  .rc-h { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; margin-bottom: 6px; }
+  .rc-h .rc-ico { width: 28px; height: 28px; border-radius: 8px; }
+  .rc-photos.sm { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; } .rc-photos.sm .rc-ph { aspect-ratio: 4 / 3; }
+  .rc-nophoto { font-size: 12.5px; margin-top: 4px; }
+  .rpt-paper .pp-note { background: #fdf3d8; color: #6b4f00; border: 1px solid #f1d98a; border-radius: 4px; padding: 6px 10px; margin-bottom: 12px; }
+  .rpt-paper .pp-status.open { color: #8a5d00; }
+  @media (max-width: 900px) { .rc-grid2 { grid-template-columns: 1fr; } .rc-sum { grid-template-columns: 1fr 1fr; gap: 8px 0; } }
   @media (max-width: 900px) { .rpt2 { display: flex; flex-direction: column; overflow-y: auto; } .rpt2-side { max-height: 260px; flex: none; } .rc-row { grid-template-columns: 1fr; } .rc-info { grid-template-columns: 1fr; } .rc-info > div { border-left: 0; padding: 6px 4px; } }
 
   /* ---- Service Report (modern) ---- */
@@ -1818,7 +1831,7 @@
     const [tone, stText] = rptStatus(v), canEdit = rptCanEdit(v);
     return `<div class="rpt2-crumb">Service Reports &nbsp;/&nbsp; <b>${esc(v.reference || "")}</b></div>
       <div class="rpt2-top"><h1>Service Report</h1>
-        <span class="rpt2-badge ${editing ? "edit" : tone}" id="rpt-badge">${editing ? "Editing report" : esc(stText)}</span>
+        ${editing ? `<span class="rpt2-badge edit" id="rpt-badge">Editing report</span>` : ""}
         <div class="rpt2-acts">
           ${editing ? `<button class="btn ghost" id="rpt-cancel">Cancel</button><button class="btn primary" id="rpt-save">${rptIco.save}Save Changes</button>`
             : canEdit ? `<button class="btn ghost" id="rpt-edit">${rptIco.edit}Edit</button>` : ""}
@@ -1827,27 +1840,35 @@
       ${rpt.canSave ? "" : `<div class="notice" style="margin-bottom:10px">Report editing needs database migration 032. Until it is run, reports are read-only.</div>`}`;
   }
 
+  // What to show where the technician has not written anything yet.
+  const rptEmpty = (v, what) => {
+    const [, st] = rptStatus(v);
+    return st === "Scheduled" ? `Awaiting the technician's visit.` : st === "Completed" ? `No ${what} recorded.` : `Not recorded yet.`;
+  };
+
   // Default view: the saved report as plain text. Edit swaps in the form below, on the same page.
   function rptViewHtml(v, d) {
     const client = rpt.clients.find((c) => c.id === d.client_id)?.name || v.clients?.name || "";
-    const txt = (x) => (x && x.trim() ? `<div class="rc-val">${esc(x)}</div>` : `<div class="rc-val muted">—</div>`);
-    const list = (a) => { const items = a.map((t) => t.trim()).filter(Boolean); return items.length ? `<ul class="rc-list">${items.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : `<div class="rc-val muted">—</div>`; };
-    const eq = [["Type", d.eq.type], ["Brand", d.eq.brand], ["Model", d.eq.model], ["Location", d.eq.location], ["Serial No.", d.eq.serial]];
+    const [tone, stText] = rptStatus(v);
+    const txt = (x, what) => (x && x.trim() ? `<div class="rc-val">${esc(x)}</div>` : `<div class="rc-val muted">${esc(rptEmpty(v, what))}</div>`);
+    const list = (a, what) => { const items = a.map((t) => t.trim()).filter(Boolean); return items.length ? `<ul class="rc-list">${items.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : `<div class="rc-val muted">${esc(rptEmpty(v, what))}</div>`; };
+    const card = (ico, title, body) => `<div class="rc rc-s"><div class="rc-h"><span class="rc-ico">${ico}</span>${title}</div>${body}</div>`;
+    const eqLine = [d.eq.type, [d.eq.brand, d.eq.model].filter(Boolean).join(" "), d.eq.location, d.eq.serial && `SN ${d.eq.serial}`].filter(Boolean);
     return `<div class="rpt2-scroll" id="rpt-scroll">
-      <div class="rc rc-info">
-        <div><label>Client / Site</label><div class="rc-val"><b>${esc(client)}${d.site ? " – " + esc(d.site) : ""}</b></div></div>
-        <div><label>Technician</label><div class="rc-val"><b>${esc(rptTechName(d) || "—")}</b></div></div>
-        <div><label>Visit Date</label><div class="rc-val"><b>${d.date ? esc(dspFmtDay(d.date)) : "—"}</b></div></div></div>
-      <div class="rc rc-row"><div class="rc-title"><span class="rc-ico">${rptIco.chat}</span>Customer concern</div>${txt(d.concern)}</div>
-      <div class="rc rc-row"><div class="rc-title"><span class="rc-ico">${rptIco.search}</span>Diagnosis</div>${txt(d.diagnosis)}</div>
-      <div class="rc rc-row"><div class="rc-title"><span class="rc-ico">${rptIco.wrench}</span>Work performed</div>${list(d.work)}</div>
-      <div class="rc rc-row"><div class="rc-title"><span class="rc-ico">${rptIco.bulb}</span>Recommendations</div>${list(d.recs)}</div>
-      <div class="rc-two">
-        <div class="rc"><div class="rc-hd"><span class="rc-title"><span class="rc-ico">${rptIco.cam}</span>Equipment</span></div>
-          <div class="rc-eq">${eq.map(([k, x]) => `<label>${k}</label><div class="rc-val">${esc(x) || "—"}</div>`).join("")}</div></div>
-        <div class="rc"><div class="rc-hd"><span class="rc-title"><span class="rc-ico">${rptIco.cam}</span>Visit photos</span></div>
-          <div class="rc-photos">${d.photos.length ? d.photos.map((p, i) => `<div class="rc-ph"><img src="${p.image}" alt="Visit photo ${i + 1}"></div>`).join("") : `<div class="muted" style="grid-column:1/-1">No photos.</div>`}</div></div>
-      </div></div>`;
+      <div class="rc rc-sum">
+        <div><label>Client / Site</label><b>${esc(client)}${d.site ? " – " + esc(d.site) : ""}</b></div>
+        <div><label>Technician</label><b>${esc(rptTechName(d) || "Not assigned")}</b></div>
+        <div><label>Visit Date</label><b>${d.date ? esc(dspFmtDay(d.date)) : "Not set"}</b></div>
+        <div><label>Status</label><span class="rpt2-badge ${tone}">${esc(stText)}</span></div></div>
+      <div class="rc-grid2">
+        ${card(rptIco.chat, "Customer concern", txt(d.concern, "concern"))}
+        ${card(rptIco.search, "Diagnosis", txt(d.diagnosis, "diagnosis"))}
+        ${card(rptIco.wrench, "Work performed", list(d.work, "work"))}
+        ${card(rptIco.bulb, "Recommendations", list(d.recs, "recommendations"))}
+      </div>
+      <div class="rc rc-s"><div class="rc-h"><span class="rc-ico">${rptIco.cam}</span>Equipment</div>
+        <div class="rc-val">${eqLine.length ? eqLine.map(esc).join(" &nbsp;·&nbsp; ") : `<span class="muted">No equipment recorded.</span>`}</div>
+        ${d.photos.length ? `<div class="rc-photos sm">${d.photos.map((p, i) => `<div class="rc-ph"><img src="${p.image}" alt="Visit photo ${i + 1}"></div>`).join("")}</div>` : `<div class="muted rc-nophoto">No photos uploaded</div>`}</div></div>`;
   }
 
   function rptMainHtml() {
@@ -1958,18 +1979,19 @@
     const v = rptCur(), d = rpt.draft;
     const client = rpt.clients.find((c) => c.id === d.client_id)?.name || v.clients?.name || "";
     const [, stText] = rptStatus(v);
-    const list = (a) => { const items = a.map((t) => t.trim()).filter(Boolean); return items.length ? `<ul>${items.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p class="muted">—</p>`; };
+    const list = (a, what) => { const items = a.map((t) => t.trim()).filter(Boolean); return items.length ? `<ul>${items.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p class="muted">${esc(rptEmpty(v, what))}</p>`; };
     const eqRows = [["Type", d.eq.type], ["Brand", d.eq.brand], ["Model", d.eq.model], ["Location", d.eq.location], ["Serial No.", d.eq.serial]];
     return `<div class="rpt-paper">
       <div class="pp-top"><span class="pp-brand">AirLogic</span><span class="pp-kind">HVAC Service Report</span></div>
-      <div class="pp-meta"><div><h2>Service Report</h2><div>Report No. <b>${esc(v.reference || "")}</b></div></div><span><b>${esc(stText)}</b></span></div>
+      <div class="pp-meta"><div><h2>Service Report</h2><div>Report No. <b>${esc(v.reference || "")}</b></div></div><span class="pp-status ${stText === "Completed" ? "" : "open"}"><b>${esc(stText)}</b></span></div>
+      ${stText === "Completed" ? "" : `<div class="pp-note">This visit is not completed yet. Diagnosis and work details will be added after the technician's visit.</div>`}
       <div class="pp-info"><div><span>Client / Site</span><b>${esc(client)}${d.site ? " – " + esc(d.site) : ""}</b></div><div><span>Technician</span><b>${esc(rptTechName(d) || "—")}</b></div><div><span>Visit Date</span><b>${d.date ? esc(dspFmtDay(d.date)) : "—"}</b></div></div>
       <div class="pp-sec"><h3>Customer concern</h3><p>${esc(d.concern) || "—"}</p></div>
-      <div class="pp-sec"><h3>Diagnosis</h3><p>${esc(d.diagnosis) || "—"}</p></div>
-      <div class="pp-sec"><h3>Work performed</h3>${list(d.work)}</div>
-      <div class="pp-sec"><h3>Recommendations</h3>${list(d.recs)}</div>
+      <div class="pp-sec"><h3>Diagnosis</h3><p>${d.diagnosis.trim() ? esc(d.diagnosis) : `<span class="muted">${esc(rptEmpty(v, "diagnosis"))}</span>`}</p></div>
+      <div class="pp-sec"><h3>Work performed</h3>${list(d.work, "work")}</div>
+      <div class="pp-sec"><h3>Recommendations</h3>${list(d.recs, "recommendations")}</div>
       <div class="pp-two"><div class="pp-sec"><h3>Equipment details</h3><table>${eqRows.map(([k, x]) => `<tr><td>${k}</td><td>${esc(x) || "—"}</td></tr>`).join("")}</table></div>
-        <div class="pp-sec"><h3>Visit photos</h3>${d.photos.length ? `<div class="pp-ph">${d.photos.map((p) => `<img src="${p.image}" alt="">`).join("")}</div>` : `<p class="muted">No photos.</p>`}</div></div>
+        <div class="pp-sec"><h3>Visit photos</h3>${d.photos.length ? `<div class="pp-ph">${d.photos.map((p) => `<img src="${p.image}" alt="">`).join("")}</div>` : `<p class="muted">No photos uploaded</p>`}</div></div>
       <div class="pp-foot">Printed ${esc(dspFmtDay(dspYmd(new Date())))} · ${esc(v.reference || "")}</div></div>`;
   }
 
