@@ -225,6 +225,83 @@
     .search { min-width: 0; width: 100%; }
   }
 
+
+  /* ---- Service Reports: client list + editable report + print preview ---- */
+  #app-view > main#page.fixed-page:has(.rpt2) { padding: 10px 20px 14px; }
+  .rpt2 { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 18px; }
+  .rpt2-side { display: flex; flex-direction: column; min-height: 0; background: #fff; border: 1px solid #e3e8ef; border-radius: 12px; padding: 14px 12px 8px; }
+  .rpt2-side h1 { margin: 0 0 10px 4px; font-size: 22px; }
+  .rpt2-search { flex: none; display: flex; align-items: center; gap: 8px; border: 1px solid #d5dce6; border-radius: 10px; padding: 0 10px; height: 38px; margin-bottom: 10px; }
+  .rpt2-search input { border: 0; outline: 0; padding: 0; width: 100%; background: transparent; font-size: 13.5px; }
+  .rpt2-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .rg-hd { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border: 0; background: #eef6f4; border-radius: 10px; padding: 9px 10px; margin: 6px 0 2px; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }
+  .rg-hd span.n { color: #475569; font-weight: 600; } .rg-hd .chev { margin-left: auto; transition: transform .15s; } .rg-hd.open .chev { transform: rotate(180deg); }
+  .rg-item { display: flex; gap: 9px; width: 100%; text-align: left; border: 0; border-left: 3px solid transparent; background: transparent; padding: 8px 10px; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; border-bottom: 1px solid #f1f5f9; }
+  .rg-item:hover { background: #f8fafc; } .rg-item.on { background: #e6f4f1; border-left-color: #0f766e; }
+  .rg-item b { display: block; font-size: 13px; } .rg-item .muted { font-size: 12px; }
+  .rpt2-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  .rpt2-crumb { flex: none; font-size: 13px; margin: 2px 0 8px; color: #0f766e; } .rpt2-crumb b { color: #1f2937; font-weight: 500; }
+  .rpt2-top { flex: none; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .rpt2-top h1 { margin: 0; font-size: 24px; }
+  .rpt2-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; padding: 5px 11px; border-radius: 8px; background: #e6f4f1; color: #0f766e; }
+  .rpt2-badge.edit { background: #fdf3d8; color: #8a5d00; } .rpt2-badge.warn { background: #fdf3d8; color: #8a5d00; } .rpt2-badge.off { background: #eef2f7; color: #475569; }
+  .rpt2-acts { margin-left: auto; display: flex; gap: 8px; }
+  .rpt2-acts .btn { height: 40px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .rpt2-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 6px; scrollbar-width: auto; scrollbar-color: #9aa6b8 #eef2f7; }
+  .rpt2-scroll::-webkit-scrollbar { display: block; width: 12px; } .rpt2-scroll::-webkit-scrollbar-track { background: #eef2f7; border-radius: 6px; } .rpt2-scroll::-webkit-scrollbar-thumb { background: #9aa6b8; border-radius: 6px; }
+  .rc { background: #fff; border: 1px solid #e3e8ef; border-radius: 12px; padding: 12px 16px; margin-bottom: 10px; }
+  .rc-info { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; padding: 10px 6px; }
+  .rc-info > div { padding: 0 14px; border-left: 1px solid #e3e8ef; } .rc-info > div:first-child { border-left: 0; }
+  .rc label { display: block; font-size: 12.5px; color: #475569; margin: 0 0 3px; } .rc label i { color: #b42323; font-style: normal; }
+  .rc input, .rc select, .rc textarea { width: 100%; font-size: 14px; padding: 7px 10px; border: 1px solid #d5dce6; border-radius: 8px; background: #fff; font-family: inherit; }
+  .rc textarea { resize: vertical; min-height: 54px; }
+  .rc input:disabled, .rc select:disabled, .rc textarea:disabled { background: #f8fafc; color: #1f2937; }
+  .rc-site { margin-top: 6px; }
+  .rc-row { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 14px; align-items: start; }
+  .rc-title { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; }
+  .rc-ico { flex: none; width: 34px; height: 34px; border-radius: 10px; background: #e6f4f1; display: grid; place-items: center; }
+  .rc-title i { color: #b42323; font-style: normal; }
+  .rc-items { display: grid; gap: 6px; }
+  .rc-item { display: flex; align-items: center; gap: 8px; } .rc-item .dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #0f766e; }
+  .rc-x { flex: none; border: 0; background: transparent; font-size: 20px; line-height: 1; color: #64748b; cursor: pointer; padding: 2px 6px; border-radius: 6px; } .rc-x:hover { background: #fee2e2; color: #b42323; }
+  .rc-add { justify-self: start; border: 1px solid #b7ddd5; background: #e6f4f1; color: #0f766e; font: inherit; font-weight: 600; font-size: 13px; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
+  .rc-val { font-size: 14px; white-space: pre-wrap; } .rc-list { margin: 0; padding-left: 18px; font-size: 14px; } .rc-list li { margin: 2px 0; }
+  .rc-info .rc-val { white-space: normal; }
+  .rc-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+  .rc-eq { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 7px 10px; align-items: center; margin-top: 8px; } .rc-eq label { margin: 0; }
+  .rc-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 16px; }
+  .rc-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; }
+  .rc-ph { position: relative; border-radius: 10px; overflow: hidden; background: #f1f5f9; aspect-ratio: 4 / 3; }
+  .rc-ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .rc-ph .rc-x { position: absolute; top: 6px; right: 6px; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.3); width: 24px; height: 24px; display: grid; place-items: center; padding: 0; font-size: 16px; border-radius: 50%; }
+  .rpt2-empty { text-align: center; color: #64748b; padding: 60px 20px; }
+  .rpt-dlg.dialog { width: min(820px, 94vw); max-height: 92vh; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+  .rpt-dlg .pv-hd { display: flex; justify-content: space-between; align-items: center; padding: 14px 20px; border-bottom: 1px solid #e3e8ef; } .rpt-dlg .pv-hd h1 { margin: 0; font-size: 20px; }
+  .rpt-dlg .pv-body { flex: 1 1 auto; min-height: 0; overflow: auto; background: #e9edf2; padding: 18px; }
+  .rpt-dlg .pv-ft { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid #e3e8ef; }
+  .rpt-paper { background: #fff; color: #111827; width: 100%; max-width: 720px; margin: 0 auto; padding: 36px 40px; box-shadow: 0 2px 10px rgba(15,23,42,.15); font-size: 13px; line-height: 1.45; }
+  .rpt-paper .pp-top { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0f766e; padding-bottom: 10px; margin-bottom: 16px; }
+  .rpt-paper .pp-brand { font-size: 20px; font-weight: 800; color: #0f2a47; } .rpt-paper .pp-kind { font-weight: 700; }
+  .rpt-paper h2 { margin: 0; font-size: 22px; } .rpt-paper .pp-meta { display: flex; justify-content: space-between; align-items: center; margin: 2px 0 12px; color: #475569; }
+  .rpt-paper .pp-info { display: grid; grid-template-columns: 1.4fr 1fr 1fr; border: 1px solid #d5dce6; border-radius: 8px; margin-bottom: 14px; }
+  .rpt-paper .pp-info > div { padding: 8px 12px; border-left: 1px solid #d5dce6; } .rpt-paper .pp-info > div:first-child { border-left: 0; }
+  .rpt-paper .pp-info span { display: block; font-size: 11px; color: #64748b; } .rpt-paper .pp-info b { font-size: 13px; }
+  .rpt-paper .pp-sec { margin-bottom: 12px; break-inside: avoid; } .rpt-paper .pp-sec h3 { margin: 0 0 5px; font-size: 13px; background: #e4ecea; padding: 4px 8px; }
+  .rpt-paper ul { margin: 0; padding-left: 20px; } .rpt-paper p { margin: 0; white-space: pre-wrap; }
+  .rpt-paper .pp-two { display: grid; grid-template-columns: 1fr 1.2fr; gap: 14px; break-inside: avoid; }
+  .rpt-paper table { width: 100%; border-collapse: collapse; } .rpt-paper td { padding: 2px 0; vertical-align: top; } .rpt-paper td:first-child { width: 80px; color: #64748b; }
+  .rpt-paper .pp-ph { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .rpt-paper .pp-ph img { width: 100%; height: 110px; object-fit: cover; border-radius: 4px; }
+  .rpt-paper .pp-foot { margin-top: 18px; font-size: 11px; color: #64748b; border-top: 1px solid #e3e8ef; padding-top: 8px; }
+  #rpt-print-root { display: none; }
+  @media print {
+    @page { margin: 14mm; }
+    body.rpt-printing > *:not(#rpt-print-root) { display: none !important; }
+    body.rpt-printing #rpt-print-root { display: block !important; }
+    body.rpt-printing .rpt-paper { box-shadow: none; padding: 0; max-width: none; }
+    body.rpt-printing { background: #fff !important; }
+  }
+  @media (max-width: 900px) { .rpt2 { display: flex; flex-direction: column; overflow-y: auto; } .rpt2-side { max-height: 260px; flex: none; } .rc-row { grid-template-columns: 1fr; } .rc-info { grid-template-columns: 1fr; } .rc-info > div { border-left: 0; padding: 6px 4px; } }
+
   /* ---- Service Report (modern) ---- */
   .rpt-hd { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 4px; }
   .rpt-hd h1 { margin: 2px 0 4px; font-size: 26px; letter-spacing: -.02em; color: #0f2a47; }
@@ -859,6 +936,7 @@
 </div>
 
 <!-- DIALOG -->
+<div id="rpt-print-root"></div>
 <div class="dialog-back hidden" id="dialog-back">
   <div class="dialog" id="dialog"></div>
 </div>
@@ -950,11 +1028,8 @@
 
   const pages = {
     async report() {
-      const { data, error } = await q.visits();
-      if (error) throw error;
-      const rows = data || [];
-      if (!rows.length) return `<div class="rpt-empty"><h1>Service Report</h1><div class="sub">No visits yet. Create a visit in Jobs first.</div></div>`;
-      return `<div id="report-area" data-first="${esc(rows[0].id)}"></div>`;
+      await rptLoad();
+      return `<div class="rpt2" id="rpt-root"></div>`;
     },
 
     async clients() {
@@ -1435,7 +1510,7 @@
     $("#page").innerHTML = `<div class="pad">${skeleton()}</div>`;
     routeBar(true);
     try {
-      $("#page").classList.toggle("fixed-page", ["equipment", "visits"].includes(route) || route === "dispatch");
+      $("#page").classList.toggle("fixed-page", ["equipment", "visits", "report"].includes(route) || route === "dispatch");
       $("#page").innerHTML = await pages[route]();
       wirePage();
     } catch (err) {
@@ -1562,6 +1637,7 @@
       });
     });
     wireDispatch();
+    rptWire();
     document.querySelectorAll("[data-visit-invoice]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); openVisitInvoice(b); }));
     const vs = $("#visit-search");
     if (vs) {
@@ -1615,9 +1691,317 @@
     const d = $("#dialog");
     d.innerHTML = html;
     d.classList.toggle("wide", wide);
-    d.classList.remove("dsp-dlg");
+    d.classList.remove("dsp-dlg", "rpt-dlg");
     $("#dialog-back").classList.remove("hidden");
   }
+  // ---------- Service Reports page: client list, editable report, print preview ----------
+  // One report = one service visit. Edits save back to that same visit row (migration 032 adds the report columns).
+  const rpt = { visits: [], clients: [], techs: [], sel: null, saved: null, draft: null, editing: false, q: "", open: new Set(), canSave: true, loading: false };
+  const RPT_BASE = "id,reference,client_id,visit_date,state,dispatch_status,sublocation,technician_id,technician_name,service_details,clients(name,address)";
+  const RPT_EQ = "name,model,serial_number,sublocations(name),equipment_brands(name),equipment_categories(name)";
+  const RPT_FULL = RPT_BASE + ",request_details,customer_concern,diagnosis,work_performed,recommendations,report_equipment,work_done,equipment_id,equipment(" + RPT_EQ + ")";
+  const RPT_TYPES = ["Split-Type Air Conditioner", "Window-Type Air Conditioner", "Cassette Type", "Floor-Mounted", "Ceiling-Suspended", "VRF / VRV", "Chiller", "Air Handling Unit"];
+  const rptIco = {
+    chat: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2"><path d="M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12z"/></svg>`,
+    search: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>`,
+    wrench: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2"><path d="M14.7 6.3a4 4 0 005 5L21 13l-8 8-4-4 8-8-2.3-2.7zM3 21l4-4"/></svg>`,
+    bulb: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0012 3z"/></svg>`,
+    doc: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/></svg>`,
+    bld: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/></svg>`,
+    chev: `<svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>`,
+    print: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M7 14h10v7H7z"/></svg>`,
+    save: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3h11l3 3v15H5zM8 3v6h8V3M8 21v-7h8v7"/></svg>`,
+    edit: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg>`,
+    cam: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v12H4zM12 17a3.5 3.5 0 100-7 3.5 3.5 0 000 7z"/></svg>`
+  };
+  const rptIsReport = (v) => v.state !== "cancelled" && v.dispatch_status !== "cancelled" && !((v.dispatch_status || "unscheduled") === "unscheduled" && !v.technician_id && !v.technician_name);
+  const rptStatus = (v) => dspIsDone(v) ? ["", "Completed"] : v.state === "review" ? ["warn", "In review"] : v.dispatch_status === "in_progress" ? ["warn", "In progress"] : v.dispatch_status === "scheduled" ? ["off", "Scheduled"] : ["off", "Draft"];
+  const rptConcern = (v) => v.customer_concern ?? v.request_details ?? v.service_details ?? "";
+  const rptEqOf = (e) => e ? { type: e.equipment_categories?.name || "", brand: e.equipment_brands?.name || "", model: e.model || "", location: e.sublocations?.name || "", serial: e.serial_number || "" } : { type: "", brand: "", model: "", location: "", serial: "" };
+  const rptSig = (d) => JSON.stringify({ ...d, photos: d.photos.map((p) => p.id || p.key) });
+  const rptCanEdit = (v) => rpt.canSave && v && (isSeniorOrAbove() || (v.technician_id && v.technician_id === me?.id));
+  const rptCur = () => rpt.visits.find((v) => v.id === rpt.sel);
+  const rptTechName = (d) => d.tech === "__legacy" ? (rptCur()?.technician_name || "") : (rpt.techs.find((t) => t.id === d.tech)?.full_name || "");
+  let rptKey = 0;
+
+  async function rptLoad() {
+    const run = (cols) => db.from("service_visits").select(cols).order("visit_date", { ascending: false }).limit(1000);
+    let used = RPT_FULL;
+    const [vr, tr, cr] = await Promise.all([
+      dspTry([RPT_FULL, RPT_BASE], (cols) => { used = cols; return run(cols); }),
+      q.techs(), db.from("clients").select("id,name").order("name").limit(2000)
+    ]);
+    if (vr.error) throw vr.error;
+    rpt.canSave = used === RPT_FULL;
+    rpt.visits = (vr.data || []).filter(rptIsReport);
+    rpt.techs = tr.data || []; rpt.clients = cr.data || [];
+    if (!rpt.visits.some((v) => v.id === rpt.sel)) { rpt.sel = null; rpt.saved = rpt.draft = null; }
+  }
+
+  // Opens one report: loads its photos and the registry unit it was done on, then builds the editable draft.
+  async function rptSelect(id) {
+    if (rpt.editing && rpt.draft && rptSig(rpt.draft) !== rptSig(rpt.saved) && !confirm("Discard your unsaved changes to this report?")) return;
+    const v = rpt.visits.find((x) => x.id === id); if (!v) return;
+    rpt.sel = id; rpt.editing = false; rpt.open.add(v.client_id); rpt.loading = true; rptRender();
+    const [pr, jr] = await Promise.all([
+      db.from("service_report_photos").select("id,image").eq("visit_id", id).order("created_at"),
+      v.report_equipment || v.equipment ? Promise.resolve({ data: [] }) : db.from("service_jobs").select("equipment(" + RPT_EQ + ")").eq("visit_id", id).limit(1)
+    ]);
+    if (rpt.sel !== id) return;
+    const work = Array.isArray(v.work_performed) && v.work_performed.length ? v.work_performed : (v.work_done ? [v.work_done] : []);
+    rpt.draft = {
+      client_id: v.client_id, site: v.sublocation || "", tech: v.technician_id || (v.technician_name ? "__legacy" : ""),
+      date: v.visit_date ? dspYmd(v.visit_date) : "", concern: rptConcern(v), diagnosis: v.diagnosis || "",
+      work: [...work], recs: Array.isArray(v.recommendations) ? [...v.recommendations] : [],
+      eq: { ...rptEqOf(v.equipment || jr.data?.[0]?.equipment), ...(v.report_equipment || {}) },
+      photos: (pr.data || []).map((p) => ({ id: p.id, key: p.id, image: p.image }))
+    };
+    rpt.saved = JSON.parse(JSON.stringify(rpt.draft)); rpt.loading = false;
+    rptRender();
+  }
+
+  const rptDirty = () => Boolean(rpt.draft) && rptSig(rpt.draft) !== rptSig(rpt.saved);
+
+  function rptSideHtml() {
+    const term = rpt.q.trim().toLowerCase();
+    const groups = new Map();
+    for (const v of rpt.visits) {
+      const name = v.clients?.name || "Unknown client";
+      if (term && ![name, v.reference, rptConcern(v), v.technician_name].some((x) => (x || "").toLowerCase().includes(term))) continue;
+      if (!groups.has(v.client_id)) groups.set(v.client_id, { name, rows: [] });
+      groups.get(v.client_id).rows.push(v);
+    }
+    const list = [...groups.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name));
+    if (!list.length) return `<div class="rpt2-empty">No reports match your search.</div>`;
+    return list.map(([cid, g]) => {
+      const open = Boolean(term) || rpt.open.has(cid);
+      return `<button class="rg-hd ${open ? "open" : ""}" data-rg="${esc(cid)}">${rptIco.bld}<span>${esc(g.name)} <span class="n">(${g.rows.length})</span></span>${rptIco.chev}</button>` +
+        (open ? g.rows.map((v) => `<button class="rg-item ${v.id === rpt.sel ? "on" : ""}" data-rsel="${esc(v.id)}">${rptIco.doc}<span><b>${esc(v.reference || "Report")} · ${esc(rptConcern(v) || "Service visit")}</b><span class="muted">${v.visit_date ? esc(dspFmtDay(dspYmd(v.visit_date))) : "No date"}</span></span></button>`).join("") : "");
+    }).join("");
+  }
+
+  const rptItems = (key, arr, label) => `<div class="rc-items" data-rlist="${key}">${arr.map((t, i) => `<div class="rc-item"><span class="dot"></span><input data-ritem="${key}" data-i="${i}" value="${esc(t)}" placeholder="${label}"><button type="button" class="rc-x" data-rdel="${key}" data-i="${i}" aria-label="Remove item" title="Remove">&times;</button></div>`).join("")}<button type="button" class="rc-add" data-radd="${key}">+ Add item</button></div>`;
+
+  function rptHead(v, editing) {
+    const [tone, stText] = rptStatus(v), canEdit = rptCanEdit(v);
+    return `<div class="rpt2-crumb">Service Reports &nbsp;/&nbsp; <b>${esc(v.reference || "")}</b></div>
+      <div class="rpt2-top"><h1>Service Report</h1>
+        <span class="rpt2-badge ${editing ? "edit" : tone}" id="rpt-badge">${editing ? "Editing report" : esc(stText)}</span>
+        <div class="rpt2-acts">
+          ${editing ? `<button class="btn ghost" id="rpt-cancel">Cancel</button><button class="btn primary" id="rpt-save">${rptIco.save}Save Changes</button>`
+            : canEdit ? `<button class="btn ghost" id="rpt-edit">${rptIco.edit}Edit</button>` : ""}
+          <button class="btn ${editing || canEdit ? "ghost" : "primary"}" id="rpt-print">${rptIco.print}Print</button>
+        </div></div>
+      ${rpt.canSave ? "" : `<div class="notice" style="margin-bottom:10px">Report editing needs database migration 032. Until it is run, reports are read-only.</div>`}`;
+  }
+
+  // Default view: the saved report as plain text. Edit swaps in the form below, on the same page.
+  function rptViewHtml(v, d) {
+    const client = rpt.clients.find((c) => c.id === d.client_id)?.name || v.clients?.name || "";
+    const txt = (x) => (x && x.trim() ? `<div class="rc-val">${esc(x)}</div>` : `<div class="rc-val muted">—</div>`);
+    const list = (a) => { const items = a.map((t) => t.trim()).filter(Boolean); return items.length ? `<ul class="rc-list">${items.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : `<div class="rc-val muted">—</div>`; };
+    const eq = [["Type", d.eq.type], ["Brand", d.eq.brand], ["Model", d.eq.model], ["Location", d.eq.location], ["Serial No.", d.eq.serial]];
+    return `<div class="rpt2-scroll" id="rpt-scroll">
+      <div class="rc rc-info">
+        <div><label>Client / Site</label><div class="rc-val"><b>${esc(client)}${d.site ? " – " + esc(d.site) : ""}</b></div></div>
+        <div><label>Technician</label><div class="rc-val"><b>${esc(rptTechName(d) || "—")}</b></div></div>
+        <div><label>Visit Date</label><div class="rc-val"><b>${d.date ? esc(dspFmtDay(d.date)) : "—"}</b></div></div></div>
+      <div class="rc rc-row"><div class="rc-title"><span class="rc-ico">${rptIco.chat}</span>Customer concern</div>${txt(d.concern)}</div>
+      <div class="rc rc-row"><div class="rc-title"><span class="rc-ico">${rptIco.search}</span>Diagnosis</div>${txt(d.diagnosis)}</div>
+      <div class="rc rc-row"><div class="rc-title"><span class="rc-ico">${rptIco.wrench}</span>Work performed</div>${list(d.work)}</div>
+      <div class="rc rc-row"><div class="rc-title"><span class="rc-ico">${rptIco.bulb}</span>Recommendations</div>${list(d.recs)}</div>
+      <div class="rc-two">
+        <div class="rc"><div class="rc-hd"><span class="rc-title"><span class="rc-ico">${rptIco.cam}</span>Equipment</span></div>
+          <div class="rc-eq">${eq.map(([k, x]) => `<label>${k}</label><div class="rc-val">${esc(x) || "—"}</div>`).join("")}</div></div>
+        <div class="rc"><div class="rc-hd"><span class="rc-title"><span class="rc-ico">${rptIco.cam}</span>Visit photos</span></div>
+          <div class="rc-photos">${d.photos.length ? d.photos.map((p, i) => `<div class="rc-ph"><img src="${p.image}" alt="Visit photo ${i + 1}"></div>`).join("") : `<div class="muted" style="grid-column:1/-1">No photos.</div>`}</div></div>
+      </div></div>`;
+  }
+
+  function rptMainHtml() {
+    const v = rptCur(), d = rpt.draft;
+    if (!v) return `<div class="rpt2-empty"><h1>Service Reports</h1>${rpt.visits.length ? "Choose a client and a report on the left." : "No service reports yet. Reports appear once a visit has been assigned to a technician."}</div>`;
+    if (rpt.loading || !d) return `<div class="rpt2-empty">Opening report…</div>`;
+    const editing = rpt.editing && rptCanEdit(v);
+    if (!editing) return rptHead(v, false) + rptViewHtml(v, d);
+    const ro = "";
+    const legacy = v.technician_name && !v.technician_id ? `<option value="__legacy" ${d.tech === "__legacy" ? "selected" : ""}>${esc(v.technician_name)}</option>` : "";
+    return rptHead(v, true) + `
+      <div class="rpt2-scroll" id="rpt-scroll">
+        <div class="rc rc-info">
+          <div><label>Client / Site <i>*</i></label>
+            <select id="rf-client" data-rf="client_id" ${ro}>${rpt.clients.map((c) => `<option value="${esc(c.id)}" ${c.id === d.client_id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
+            <div class="rc-site"><input id="rf-site" data-rf="site" value="${esc(d.site)}" placeholder="Site / sublocation" ${ro}></div></div>
+          <div><label>Technician <i>*</i></label>
+            <select id="rf-tech" data-rf="tech" ${ro}><option value="">— Choose —</option>${legacy}${rpt.techs.map((t) => `<option value="${esc(t.id)}" ${t.id === d.tech ? "selected" : ""}>${esc(t.full_name)}</option>`).join("")}</select></div>
+          <div><label>Visit Date <i>*</i></label><input id="rf-date" data-rf="date" type="date" value="${esc(d.date)}" ${ro}></div>
+        </div>
+        <div class="rc rc-row"><div class="rc-title"><span class="rc-ico">${rptIco.chat}</span>Customer concern <i>*</i></div>
+          <textarea data-rf="concern" rows="2" ${ro}>${esc(d.concern)}</textarea></div>
+        <div class="rc rc-row"><div class="rc-title"><span class="rc-ico">${rptIco.search}</span>Diagnosis</div>
+          <textarea data-rf="diagnosis" rows="2" ${ro}>${esc(d.diagnosis)}</textarea></div>
+        <div class="rc rc-row"><div class="rc-title"><span class="rc-ico">${rptIco.wrench}</span>Work performed</div>${rptItems("work", d.work, "Describe the work done")}</div>
+        <div class="rc rc-row"><div class="rc-title"><span class="rc-ico">${rptIco.bulb}</span>Recommendations</div>${rptItems("recs", d.recs, "Add a recommendation")}</div>
+        <div class="rc-two">
+          <div class="rc"><div class="rc-hd"><span class="rc-title"><span class="rc-ico">${rptIco.cam}</span>Equipment details</span></div>
+            <div class="rc-eq">
+              <label>Type</label><input data-rf="eq.type" list="rpt-types" value="${esc(d.eq.type)}"><datalist id="rpt-types">${RPT_TYPES.map((t) => `<option value="${esc(t)}">`).join("")}</datalist>
+              <label>Brand</label><input data-rf="eq.brand" value="${esc(d.eq.brand)}">
+              <label>Model</label><input data-rf="eq.model" value="${esc(d.eq.model)}">
+              <label>Location</label><input data-rf="eq.location" value="${esc(d.eq.location)}">
+              <label>Serial No.</label><input data-rf="eq.serial" value="${esc(d.eq.serial)}"></div></div>
+          <div class="rc"><div class="rc-hd"><span class="rc-title"><span class="rc-ico">${rptIco.cam}</span>Visit photos</span>
+            <label class="rc-add" style="margin:0;cursor:pointer">+ Add photos<input id="rpt-file" type="file" accept="image/*" multiple hidden></label></div>
+            <div class="rc-photos">${d.photos.length ? d.photos.map((p, i) => `<div class="rc-ph"><img src="${p.image}" alt="Visit photo ${i + 1}"><button type="button" class="rc-x" data-rdelph="${i}" aria-label="Remove photo">&times;</button></div>`).join("") : `<div class="muted" style="grid-column:1/-1">No photos yet.</div>`}</div></div>
+        </div>
+      </div>`;
+  }
+
+  function rptRender() {
+    const root = document.getElementById("rpt-root"); if (!root) return;
+    const sc = document.getElementById("rpt-scroll")?.scrollTop || 0, ls = document.getElementById("rpt-list")?.scrollTop || 0;
+    root.innerHTML = `
+      <aside class="rpt2-side"><h1>Service Reports</h1>
+        <label class="rpt2-search">${rptIco.search.replace("#0f766e", "#64748b")}<input id="rpt-q" type="search" placeholder="Search clients or reports…" value="${esc(rpt.q)}"></label>
+        <div class="rpt2-list" id="rpt-list">${rptSideHtml()}</div></aside>
+      <section class="rpt2-main" id="rpt-main">${rptMainHtml()}</section>`;
+    const s2 = document.getElementById("rpt-scroll"); if (s2) s2.scrollTop = sc;
+    document.getElementById("rpt-list").scrollTop = ls;
+    const q2 = document.getElementById("rpt-q"); if (rpt.qFocus) { q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); }
+  }
+
+  function rptSync() {}  // the form edits the draft directly; Save and Cancel stay available while editing
+
+  // Shrinks a chosen photo so it can be stored with the report.
+  const rptShrink = (file) => new Promise((resolve, reject) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      resolve(c.toDataURL("image/jpeg", 0.8));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Could not read that image.")); };
+    img.src = url;
+  });
+
+  async function rptSave(btn) {
+    const v = rptCur(), d = rpt.draft; if (!v || !d) return;
+    if (!rptDirty()) { rpt.editing = false; rptRender(); return; }
+    if (!d.client_id) return toast("Choose the client.", "error");
+    if (!d.tech) return toast("Choose the technician.", "error");
+    if (!d.date) return toast("Set the visit date.", "error");
+    if (!d.concern.trim()) return toast("Describe the customer concern.", "error");
+    const clean = (a) => a.map((t) => t.trim()).filter(Boolean);
+    const work = clean(d.work), recs = clean(d.recs);
+    const time = v.visit_date ? new Date(v.visit_date).toLocaleTimeString("en-GB", { timeZone: "Asia/Manila", hour: "2-digit", minute: "2-digit" }) : "09:00";
+    const changedDay = !v.visit_date || dspYmd(v.visit_date) !== d.date;
+    const row = {
+      client_id: d.client_id, sublocation: d.site.trim() || null,
+      technician_id: d.tech === "__legacy" ? v.technician_id : d.tech, technician_name: rptTechName(d) || v.technician_name,
+      customer_concern: d.concern.trim(), diagnosis: d.diagnosis.trim() || null, work_performed: work, recommendations: recs,
+      report_equipment: d.eq, work_done: work.join("; ") || null,
+      ...(changedDay ? { visit_date: `${d.date}T${time}:00+08:00` } : {})
+    };
+    const res = await withBusy(btn, "Saving…", async () => {
+      const r = await db.from("service_visits").update(row).eq("id", v.id).select("id");
+      if (r.error) return r;
+      if (!r.data?.length) return { error: { message: "You do not have permission to change this report." } };
+      const keep = new Set(d.photos.filter((p) => p.id).map((p) => p.id));
+      const gone = rpt.saved.photos.filter((p) => !keep.has(p.id)).map((p) => p.id);
+      if (gone.length) { const x = await db.from("service_report_photos").delete().in("id", gone); if (x.error) return x; }
+      const fresh = d.photos.filter((p) => !p.id).map((p) => ({ visit_id: v.id, image: p.image }));
+      if (fresh.length) { const x = await db.from("service_report_photos").insert(fresh); if (x.error) return x; }
+      return r;
+    });
+    if (res.error) return toast(res.error.message || "Could not save the report.", "error");
+    toast("Report saved.", "ok");
+    const keepSel = v.id, term = rpt.q;
+    await rptLoad(); rpt.q = term; rpt.draft = null; rpt.saved = null; rpt.sel = keepSel;
+    rptSelectFresh(keepSel);
+  }
+  const rptSelectFresh = (id) => { rpt.saved = rpt.draft = null; return rptSelect(id); };
+
+  function rptPaperHtml() {
+    const v = rptCur(), d = rpt.draft;
+    const client = rpt.clients.find((c) => c.id === d.client_id)?.name || v.clients?.name || "";
+    const [, stText] = rptStatus(v);
+    const list = (a) => { const items = a.map((t) => t.trim()).filter(Boolean); return items.length ? `<ul>${items.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p class="muted">—</p>`; };
+    const eqRows = [["Type", d.eq.type], ["Brand", d.eq.brand], ["Model", d.eq.model], ["Location", d.eq.location], ["Serial No.", d.eq.serial]];
+    return `<div class="rpt-paper">
+      <div class="pp-top"><span class="pp-brand">AirLogic</span><span class="pp-kind">HVAC Service Report</span></div>
+      <div class="pp-meta"><div><h2>Service Report</h2><div>Report No. <b>${esc(v.reference || "")}</b></div></div><span><b>${esc(stText)}</b></span></div>
+      <div class="pp-info"><div><span>Client / Site</span><b>${esc(client)}${d.site ? " – " + esc(d.site) : ""}</b></div><div><span>Technician</span><b>${esc(rptTechName(d) || "—")}</b></div><div><span>Visit Date</span><b>${d.date ? esc(dspFmtDay(d.date)) : "—"}</b></div></div>
+      <div class="pp-sec"><h3>Customer concern</h3><p>${esc(d.concern) || "—"}</p></div>
+      <div class="pp-sec"><h3>Diagnosis</h3><p>${esc(d.diagnosis) || "—"}</p></div>
+      <div class="pp-sec"><h3>Work performed</h3>${list(d.work)}</div>
+      <div class="pp-sec"><h3>Recommendations</h3>${list(d.recs)}</div>
+      <div class="pp-two"><div class="pp-sec"><h3>Equipment details</h3><table>${eqRows.map(([k, x]) => `<tr><td>${k}</td><td>${esc(x) || "—"}</td></tr>`).join("")}</table></div>
+        <div class="pp-sec"><h3>Visit photos</h3>${d.photos.length ? `<div class="pp-ph">${d.photos.map((p) => `<img src="${p.image}" alt="">`).join("")}</div>` : `<p class="muted">No photos.</p>`}</div></div>
+      <div class="pp-foot">Printed ${esc(dspFmtDay(dspYmd(new Date())))} · ${esc(v.reference || "")}</div></div>`;
+  }
+
+  function rptPreview() {
+    if (!rptCur() || !rpt.draft) return;
+    const id = rpt.sel, html = rptPaperHtml();
+    openDialog(`<div class="pv-hd"><h1>Print preview</h1><button type="button" class="rc-x" id="pv-x" aria-label="Close">&times;</button></div>
+      <div class="pv-body">${html}</div>
+      <div class="pv-ft"><button class="btn ghost" id="pv-cancel">Cancel</button><button class="btn primary" id="pv-print">${rptIco.print}Print</button></div>`);
+    document.getElementById("dialog").classList.add("rpt-dlg");
+    document.getElementById("pv-x").onclick = document.getElementById("pv-cancel").onclick = closeDialog;
+    document.getElementById("pv-print").onclick = () => {
+      if (rpt.sel !== id) return;
+      const root = document.getElementById("rpt-print-root");
+      root.innerHTML = html; document.body.classList.add("rpt-printing");
+      const done = () => { document.body.classList.remove("rpt-printing"); root.innerHTML = ""; window.removeEventListener("afterprint", done); };
+      window.addEventListener("afterprint", done);
+      window.print();
+    };
+  }
+
+  function rptWire() {
+    const root = document.getElementById("rpt-root"); if (!root) return;
+    rpt.qFocus = false;
+    rptRender();
+    root.addEventListener("input", (e) => {
+      const el = e.target;
+      if (el.id === "rpt-q") { rpt.q = el.value; rpt.qFocus = true; document.getElementById("rpt-list").innerHTML = rptSideHtml(); return; }
+      const d = rpt.draft; if (!d) return;
+      if (el.dataset.ritem) { d[el.dataset.ritem][Number(el.dataset.i)] = el.value; rptSync(); return; }
+      const k = el.dataset.rf; if (!k) return;
+      if (k.startsWith("eq.")) d.eq[k.slice(3)] = el.value; else d[k] = el.value;
+      rptSync();
+    });
+    root.addEventListener("change", async (e) => {
+      const el = e.target;
+      if (el.id === "rpt-file" && rpt.draft) {
+        const room = 12 - rpt.draft.photos.length;
+        const files = [...el.files].slice(0, Math.max(0, room));
+        if (el.files.length > room) toast("A report can hold up to 12 photos.", "error");
+        for (const f of files) { try { rpt.draft.photos.push({ id: null, key: "n" + (++rptKey), image: await rptShrink(f) }); } catch (err) { toast(err.message, "error"); } }
+        rptRender(); return;
+      }
+      if (el.dataset.rf && rpt.draft && ["rf-client", "rf-tech"].includes(el.id)) { rpt.draft[el.dataset.rf] = el.value; rptSync(); }
+    });
+    root.addEventListener("click", (e) => {
+      const t = e.target;
+      const rg = t.closest("[data-rg]"), sel = t.closest("[data-rsel]");
+      if (rg) { const id = rg.dataset.rg; rpt.open.has(id) ? rpt.open.delete(id) : rpt.open.add(id); document.getElementById("rpt-list").innerHTML = rptSideHtml(); return; }
+      if (sel) { if (sel.dataset.rsel !== rpt.sel) rptSelect(sel.dataset.rsel); return; }
+      const d = rpt.draft;
+      const add = t.closest("[data-radd]"), del = t.closest("[data-rdel]"), delph = t.closest("[data-rdelph]");
+      if (add && d) { d[add.dataset.radd].push(""); rptRender(); const inputs = document.querySelectorAll(`[data-ritem="${add.dataset.radd}"]`); inputs[inputs.length - 1]?.focus(); return; }
+      if (del && d) { d[del.dataset.rdel].splice(Number(del.dataset.i), 1); rptRender(); return; }
+      if (delph && d) { d.photos.splice(Number(delph.dataset.rdelph), 1); rptRender(); return; }
+      if (t.closest("#rpt-edit")) { rpt.editing = true; rptRender(); return; }
+      if (t.closest("#rpt-cancel")) { rpt.draft = JSON.parse(JSON.stringify(rpt.saved)); rpt.editing = false; rptRender(); return; }
+      if (t.closest("#rpt-save")) { rptSave(t.closest("#rpt-save")); return; }
+      if (t.closest("#rpt-print")) rptPreview();
+    });
+    // Cancel restores photos too: the saved copy still holds every image it started with.
+    if (!rpt.sel && rpt.visits.length) rptSelect(rpt.visits[0].id);
+  }
+
   // ---------- service report (opened from a visit) ----------
   let reportFlash = "";
   const jobDone = (j) => (j.checklist_lines || []).length > 0 && (j.checklist_lines || []).every((c) => c.value != null);
