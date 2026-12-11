@@ -34,7 +34,8 @@
   .brand small { display: block; font-size: 10px; font-weight: 600; letter-spacing: .12em; color: #a9bbd6; margin-top: 1px; }
   .top-right { display: flex; align-items: center; gap: 8px; }
   .sync { font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 999px; background: rgba(255,255,255,.14); color: #e6eef9; white-space: nowrap; }
-  .sync.wait { background: #f5c04a; color: #3a2a00; } .sync.ok { background: #22c55e; color: #06320f; }
+  .sync { cursor: pointer; }
+  .sync.wait { background: #f5c04a; color: #3a2a00; } .sync.ok { background: #22c55e; color: #06320f; } .sync.bad { background: #ef4444; color: #fff; }
   .dl { border: 0; background: rgba(255,255,255,.14); color: #fff; font: inherit; font-size: 13px; font-weight: 600; padding: 7px 12px; border-radius: 999px; min-height: 34px; }
 
   /* content */
@@ -256,6 +257,24 @@
   .hist-pick { max-width: 150px; border: 1px solid var(--sep); border-radius: 10px; background: #fff; font: inherit; font-size: 12px; padding: 6px 8px; color: var(--text); }
   .sheet-tech { color: var(--sub); font-size: 12px; }
   .sheet-date { flex: none; font-weight: 800; color: #7a1f2b; min-width: 76px; }
+  /* two-way sync */
+  .pend-tag { font-size: 11px; font-weight: 700; color: #92600a; margin-left: 6px; white-space: nowrap; } .pend-tag.bad { color: var(--bad); display: block; margin: 4px 0 0; }
+  .toast { position: fixed; left: 50%; bottom: 84px; transform: translate(-50%, 20px); max-width: 88vw; background: #1f2937; color: #fff; font-size: 14px; font-weight: 600; padding: 10px 16px; border-radius: 12px; opacity: 0; pointer-events: none; transition: .2s; z-index: 60; text-align: center; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .jd-info { margin: 6px 0 2px; font-size: 13px; color: var(--sub); line-height: 1.6; } .jd-info a { color: var(--accent); text-decoration: none; }
+  .jd-concern { background: var(--card); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 10px; font-size: 14px; line-height: 1.5; }
+  .jd-wip { background: #dbeafe; color: #1d4ed8; }
+  .prio { font-size: 11px; font-weight: 700; text-transform: uppercase; background: #fee2e2; color: #b42318; padding: 2px 7px; border-radius: 999px; margin-left: 6px; }
+  .fd-card { padding: 4px 0 8px; } .fd-f { padding: 8px 16px; } .fd-f label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 4px; } .fd-f label small { font-weight: 500; color: var(--sub); margin-left: 4px; }
+  .fd-f textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 15px; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 12px; background: #fff; resize: vertical; }
+  .fd-f textarea[readonly] { background: #f3f4f6; }
+  .ph-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 6px; }
+  .ph { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: #e5e7eb; } .ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .ph-tag { position: absolute; left: 4px; bottom: 4px; font-size: 10px; font-weight: 700; background: #f5c04a; color: #3a2a00; padding: 1px 6px; border-radius: 999px; }
+  .ph-add { aspect-ratio: 1; border: 2px dashed #9ca3af; border-radius: 10px; background: transparent; color: var(--sub); font: inherit; font-size: 13px; font-weight: 600; }
+  .sync-card { margin-bottom: 14px; } .cf-list { padding: 0 16px 14px; } .cf-hd { font-size: 12px; font-weight: 800; text-transform: uppercase; color: var(--bad); margin-bottom: 6px; }
+  .cf { border-top: 1px solid #e5e7eb; padding: 10px 0; } .cf-t { font-weight: 700; font-size: 14px; } .cf-m { font-size: 13px; color: var(--sub); margin: 2px 0 6px; }
+  .cf-v { font-size: 13px; } .cf-v span { display: inline-block; width: 64px; font-weight: 700; color: var(--sub); } .cf-b { display: flex; gap: 8px; margin-top: 8px; } .cf-b .btn { flex: 1; min-height: 42px; font-size: 14px; }
 </style>
 </head>
 <body>
@@ -263,7 +282,7 @@
   <div id="boot-splash" class="boot"><div class="boot-mark">AL</div><div class="boot-name">Standard <span>Airlogic</span></div><div class="boot-sub">Field entry</div><div class="boot-bar"><i></i></div></div>
   <header class="top">
     <div class="brand">Standard <span>Airlogic</span><small>FIELD ENTRY</small></div>
-    <div class="top-right"><span class="sync" id="sync">…</span><button class="dl" id="dl">Download</button></div>
+    <div class="top-right"><span class="sync" id="sync">…</span><button class="dl" id="dl" title="Send my changes and get the latest from the website">Sync</button></div>
   </header>
   <main id="page"><div class="notice">Loading…</div></main>
   <nav class="bottom" id="nav">
@@ -281,6 +300,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
+<script src="sync.js"></script>
 <script src="field.js"></script>
 <script>
   if ("serviceWorker" in navigator) {

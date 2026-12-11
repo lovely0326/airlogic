@@ -11,74 +11,97 @@
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   // ---------- local storage (IndexedDB) ----------
+  let dbp = null;
   function idb() {
-    return new Promise((res, rej) => {
-      const r = indexedDB.open("airlogic-field", 1);
-      r.onupgradeneeded = () => { r.result.createObjectStore("kv"); r.result.createObjectStore("outbox", { keyPath: "id" }); };
+    if (dbp) return dbp;
+    dbp = new Promise((res, rej) => {
+      const r = indexedDB.open("airlogic-field", 2);
+      r.onupgradeneeded = () => {
+        const d = r.result;
+        if (!d.objectStoreNames.contains("kv")) d.createObjectStore("kv");
+        if (!d.objectStoreNames.contains("outbox")) d.createObjectStore("outbox", { keyPath: "id" });   // old versions of the app
+        if (!d.objectStoreNames.contains("ops")) d.createObjectStore("ops", { keyPath: "opId" });       // changes waiting to be sent
+      };
       r.onsuccess = () => res(r.result);
-      r.onerror = () => rej(r.error);
+      r.onerror = () => { dbp = null; rej(r.error); };
     });
+    return dbp;
   }
-  async function kvGet(k) {
-    const d = await idb();
-    return new Promise((res, rej) => { const q = d.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
-  }
-  async function kvSet(k, v) {
-    const d = await idb();
-    return new Promise((res, rej) => { const t = d.transaction("kv", "readwrite"); t.objectStore("kv").put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); });
-  }
-  async function outPut(item) {
-    const d = await idb();
-    return new Promise((res, rej) => { const t = d.transaction("outbox", "readwrite"); t.objectStore("outbox").put(item); t.oncomplete = res; t.onerror = () => rej(t.error); });
-  }
-  async function outAll() {
-    const d = await idb();
-    return new Promise((res, rej) => { const q = d.transaction("outbox").objectStore("outbox").getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => rej(q.error); });
-  }
-  async function outDel(id) {
-    const d = await idb();
-    return new Promise((res, rej) => { const t = d.transaction("outbox", "readwrite"); t.objectStore("outbox").delete(id); t.oncomplete = res; t.onerror = () => rej(t.error); });
-  }
+  const tx = (name, mode, fn) => idb().then((d) => new Promise((res, rej) => {
+    const t = d.transaction(name, mode); let out;
+    const q = fn(t.objectStore(name));
+    if (q) q.onsuccess = () => { out = q.result; };
+    t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+  }));
+  const kvGet = (k) => tx("kv", "readonly", (s) => s.get(k));
+  const kvSet = (k, v) => tx("kv", "readwrite", (s) => { s.put(v, k); });
+  const outAll = () => tx("outbox", "readonly", (s) => s.getAll()).then((r) => r || []);
+  const outDel = (id) => tx("outbox", "readwrite", (s) => { s.delete(id); });
+  const store = {
+    kvGet, kvSet,
+    opsAll: () => tx("ops", "readonly", (s) => s.getAll()).then((r) => r || []),
+    opPut: (o) => tx("ops", "readwrite", (s) => { s.put(o); }),
+    opDel: (id) => tx("ops", "readwrite", (s) => { s.delete(id); }),
+    clearAll: () => idb().then((d) => new Promise((res, rej) => {
+      const t = d.transaction(["kv", "ops", "outbox"], "readwrite");
+      ["kv", "ops", "outbox"].forEach((n) => t.objectStore(n).clear());
+      t.oncomplete = res; t.onerror = () => rej(t.error);
+    })),
+  };
 
-  // ---------- server -> phone ----------
-  async function downloadAll() {
-    const { data: visits, error } = await sb.from("service_visits")
-      .select("id,reference,visit_date,state,sublocation,technician_name,assigned_to,review_notes,clients(name)")
-      .order("visit_date", { ascending: false }).limit(60);
-    if (error) throw error;
-    const out = [];
-    for (const v of visits || []) {
-      const { data: jobs, error: je } = await sb.from("service_jobs")
-        .select("id, equipment(id, name, model, serial_number, install_year, sublocations(name)), checklist_lines(id, phase, key, label, value, section, standard)")
-        .eq("visit_id", v.id);
-      if (je) throw je;
-      out.push({ visit: v, jobs: jobs || [] });
-    }
-    await kvSet("visits", out);
-    // Every active unit with its client and room, for the History tab (works offline once downloaded).
-    const reg = await sb.from("equipment").select("id,name,model,serial_number,install_year,client_id,clients(name),sublocations(name)").eq("active", true).order("name").limit(3000);
-    if (!reg.error) await kvSet("registry", reg.data || []);
-    await kvSet("cachedAt", new Date().toISOString());
-    return out;
-  }
-  async function cachedVisits() { return (await kvGet("visits")) || []; }
+  // ---------- sync ----------
+  // The engine (sync.js) keeps what the server last said plus every change not yet confirmed, sends and pulls both
+  // ways, and only reports "Synced" after the server has confirmed everything.
+  const air = window.AirSync.create({ sb, store, getUser: () => st.user });
+  const cachedVisits = () => air.view();
 
-  // ---------- phone -> server ----------
-  async function sendQueue() {
-    if (!navigator.onLine) return;
-    const items = await outAll();
-    for (const it of items) {
-      const { error } = await sb.from("checklist_lines").update({ value: it.value }).eq("id", it.id);
-      if (error) break;
+  // Phones that still hold unsent values from the old outbox: carry them over so nothing is lost.
+  async function migrateLegacy() {
+    const old = await outAll();
+    for (const it of old) {
+      await store.opPut({ opId: "line:" + it.id, type: "line", visitId: null, lineId: it.id, value: it.value ?? null, base: window.AirSync.UNKNOWN, createdAt: new Date().toISOString(), state: "pending", error: null });
       await outDel(it.id);
     }
-    await showStatus();
+    const lv = await kvGet("visits");
+    if (lv && lv.length && !(await kvGet("server"))) await kvSet("server", { userId: null, pulledAt: null, visits: lv });
+    if (lv) await kvSet("visits", []);
   }
-  async function showStatus() {
-    const waiting = (await outAll()).length;
-    if (!navigator.onLine) { syncEl.className = "sync wait"; syncEl.textContent = waiting ? `Offline · ${waiting} to sync` : "Offline"; return; }
-    if (waiting) { syncEl.className = "sync wait"; syncEl.textContent = `${waiting} to sync`; }
-    else { syncEl.className = "sync ok"; syncEl.textContent = "Synced"; }
+
+  // Every active unit with its client and room, for the History tab (works offline once downloaded).
+  async function downloadRegistry() {
+    if (!navigator.onLine) return;
+    const reg = await sb.from("equipment").select("id,name,model,serial_number,install_year,client_id,clients(name),sublocations(name)").eq("active", true).order("name").limit(3000);
+    if (!reg.error) await kvSet("registry", reg.data || []);
+  }
+
+  const SYNC_CLS = { synced: "ok", syncing: "wait", waiting: "wait", failed: "bad" };
+  function paintSync(s) {
+    syncEl.className = "sync " + (SYNC_CLS[s.code] || "wait");
+    syncEl.textContent = s.code === "syncing" ? "Syncing…" : s.code === "waiting" && s.pending ? `Waiting to sync · ${s.pending}` : s.label;
+    syncEl.title = s.detail || "";
+  }
+  const showStatus = () => paintSync(air.status());
+  let lastCode = null;
+  air.onChange((s) => {
+    paintSync(s);
+    const was = lastCode; lastCode = s.code;
+    if (was === "syncing" && s.code !== "syncing") softRender();   // new data arrived: refresh whatever is open
+  });
+  // Refresh the open screen after a sync, but never while someone is typing or looking at a unit form.
+  function softRender() {
+    if (!st.user) return;
+    if (st.formVisit != null && st.formJob != null) return;
+    if (document.getElementById("hist-sheet")) return;
+    const a = document.activeElement;
+    if (a && page.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+    render();
+  }
+  let toastT = null;
+  function toast(msg) {
+    let t = document.getElementById("toast");
+    if (!t) { t = document.createElement("div"); t.id = "toast"; t.className = "toast"; document.body.appendChild(t); }
+    t.textContent = msg; t.classList.add("show");
+    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 3200);
   }
 
   // ---------- helpers ----------
@@ -87,49 +110,64 @@
 
   let st = {
     tab: "jobs",
-    visit: null, unit: null, equip: null,
+    formVisit: null, formJob: null,   // unit form: visit id + service job id (ids, not list positions, so a background sync cannot shift them)
+    equip: null,
     histSection: null, site: 0, unitsScrollTop: 0,
     user: null,       // { id, email, role, name }
     jobFilter: "today",
-    job: null,        // visits[] index shown in job detail
-    reviewId: null,   // visits[] index shown in review detail
+    jobId: null,      // visit id shown in job detail
+    reviewId: null,   // visit id shown in review detail
   };
 
   // ---------- auth / profile ----------
   async function loadProfile() {
     const { data: { session } } = await sb.auth.getSession();
     if (!session) return null;
-    const { data: profile } = await sb.from("profiles").select("*").eq("id", session.user.id).single();
-    return {
-      id: session.user.id,
-      email: session.user.email,
-      role: profile?.role || "tech",
-      name: profile?.full_name || session.user.email.split("@")[0],
-    };
+    let profile = null;
+    if (navigator.onLine) { try { profile = (await sb.from("profiles").select("*").eq("id", session.user.id).single()).data; } catch (e) { /* use the saved copy */ } }
+    const saved = await kvGet("profile");
+    const u = profile ? {
+      id: session.user.id, email: session.user.email, role: profile.role || "tech",
+      name: profile.full_name || session.user.email.split("@")[0],
+    } : (saved && saved.id === session.user.id ? saved : { id: session.user.id, email: session.user.email, role: "tech", name: session.user.email.split("@")[0] });
+    if (profile) await kvSet("profile", u);
+    return u;
   }
 
   // ---------- date / status helpers ----------
+  const when = (v) => v.scheduled_at || v.visit_date;
   function isToday(dateStr) {
-    return new Date(dateStr).toDateString() === new Date().toDateString();
+    return Boolean(dateStr) && new Date(dateStr).toDateString() === new Date().toDateString();
   }
   function isUpcoming(dateStr) {
     const eod = new Date(); eod.setHours(23, 59, 59, 999);
-    return new Date(dateStr) > eod;
+    return Boolean(dateStr) && new Date(dateStr) > eod;
   }
   function fmtDate(dateStr) {
     if (!dateStr) return "—";
     return new Date(dateStr).toLocaleString("en", { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
   }
-  function statusBadge(state) {
-    const map = {
-      open: { cls: "s-open", label: "Open" },
-      in_progress: { cls: "s-wip", label: "In Progress" },
-      review: { cls: "s-review", label: "In Review" },
-      approved: { cls: "s-done", label: "Approved" },
-      closed: { cls: "s-done", label: "Closed" },
-    };
-    const s = map[state] || { cls: "s-open", label: state || "Open" };
-    return `<span class="job-badge ${esc(s.cls)}">${esc(s.label)}</span>`;
+  const fmtTime = (d) => (d ? new Date(d).toLocaleString("en", { hour: "2-digit", minute: "2-digit" }) : "");
+  const LOCKED = window.AirSync.LOCKED;
+  const isLocked = (v) => LOCKED.includes(v.state) || v.dispatch_status === "cancelled";
+  // One stage per visit, worked out from the same fields the website uses.
+  function stageOf(v) {
+    if (v.state === "approved") return "approved";
+    if (v.state === "invoiced") return "invoiced";
+    if (v.state === "review") return "review";
+    if (v.state === "cancelled" || v.dispatch_status === "cancelled") return "cancelled";
+    if (["draft", "rejected", "open"].includes(v.state) && v.review_notes) return "returned";
+    if (v.dispatch_status === "completed") return "completed";
+    if (v.dispatch_status === "in_progress" || v.state === "in_progress" || v.started_at) return "wip";
+    return "open";
+  }
+  const STAGES = {
+    open: ["s-open", "Scheduled"], wip: ["s-wip", "In Progress"], review: ["s-review", "In Review"], returned: ["s-open", "Returned"],
+    approved: ["s-done", "Approved"], invoiced: ["s-done", "Invoiced"], completed: ["s-done", "Completed"], cancelled: ["s-open", "Cancelled"],
+  };
+  function statusBadge(v) {
+    const [cls, label] = STAGES[stageOf(v)];
+    return `<span class="job-badge ${cls}">${label}</span>${v._pending || v._pendingStatus ? `<span class="pend-tag" title="Not sent to the website yet">● not sent</span>` : ""}${v._conflict ? `<span class="pend-tag bad">⚠ check</span>` : ""}`;
   }
 
   // ---------- unit history ----------
@@ -169,14 +207,15 @@
 
   function buildSites(visits) {
     const siteMap = new Map();
-    visits.forEach((x, vi) => {
+    visits.forEach((x) => {
+      const vi = x.visit.id;
       const clientName = x.visit.clients?.name || "Unknown";
       if (!siteMap.has(clientName)) siteMap.set(clientName, { name: clientName, location: x.visit.sublocation || "", equips: new Map() });
       const site = siteMap.get(clientName);
-      x.jobs.forEach((j, ji) => {
+      x.jobs.forEach((j) => {
         const eid = j.equipment?.id;
         if (!eid || site.equips.has(eid)) return;
-        site.equips.set(eid, { j, vi, ji });
+        site.equips.set(eid, { j, vi, ji: j.id });
       });
     });
     return [...siteMap.values()].map(s => {
@@ -241,12 +280,15 @@
 
   // ---------- screens ----------
   function jobsView(visits) {
-    if (!visits.length) return `<div class="notice">No jobs downloaded yet. Connect to the internet and tap <b>Download</b>.</div>`;
+    if (!visits.length) {
+      const s = air.status();
+      return `<div class="notice">${s.code === "syncing" ? "Loading your visits…" : "No visits assigned to you yet. Tap <b>Sync</b> to check for new ones."}</div>`;
+    }
     let filtered;
-    if (st.jobFilter === "today") filtered = visits.filter(x => isToday(x.visit.visit_date));
-    else if (st.jobFilter === "upcoming") filtered = visits.filter(x => isUpcoming(x.visit.visit_date));
+    if (st.jobFilter === "today") filtered = visits.filter(x => isToday(when(x.visit)));
+    else if (st.jobFilter === "upcoming") filtered = visits.filter(x => isUpcoming(when(x.visit)));
     else filtered = [...visits];
-    filtered.sort((a, b) => new Date(a.visit.visit_date) - new Date(b.visit.visit_date));
+    filtered.sort((a, b) => new Date(when(a.visit)) - new Date(when(b.visit)));
     const filters = `<div class="job-filters">
       <button class="jf-btn ${st.jobFilter === "today" ? "on" : ""}" data-filter="today">Today</button>
       <button class="jf-btn ${st.jobFilter === "upcoming" ? "on" : ""}" data-filter="upcoming">Upcoming</button>
@@ -254,17 +296,16 @@
     </div>`;
     if (!filtered.length) return filters + `<div class="notice" style="margin-top:12px">No jobs for this period.</div>`;
     const cards = filtered.map((x) => {
-      const vi = visits.indexOf(x);
       const done = doneCount(x), total = x.jobs.length;
-      const returned = x.visit.state === "open" && x.visit.review_notes;
-      return `<button class="job-card" data-job="${vi}">
+      const returned = stageOf(x.visit) === "returned";
+      return `<button class="job-card" data-job="${esc(x.visit.id)}">
         <div class="job-card-top">
           <div class="job-card-client">${esc(x.visit.clients?.name)}</div>
-          ${statusBadge(x.visit.state)}
+          <span>${statusBadge(x.visit)}</span>
         </div>
         <div class="job-card-ref">${esc(x.visit.reference)} · ${esc(x.visit.sublocation || "—")}</div>
         <div class="job-card-meta">
-          <span>📅 ${esc(fmtDate(x.visit.visit_date))}</span>
+          <span>📅 ${esc(fmtDate(when(x.visit)))}</span>
           <span class="job-card-prog">${done} of ${total} units done</span>
         </div>
         ${returned ? `<div class="job-card-returned">↩ Returned: ${esc((x.visit.review_notes || "").slice(0, 60))}${(x.visit.review_notes || "").length > 60 ? "…" : ""}</div>` : ""}
@@ -273,63 +314,87 @@
     return filters + `<div class="job-list">${cards}</div>`;
   }
 
-  function jobDetailView(x, vi) {
+  const lines = (v) => (Array.isArray(v) ? v : v ? [String(v)] : []).filter(Boolean);
+  function findingsCard(x) {
+    const v = x.visit, locked = isLocked(v), photos = x.photos || [];
+    const work = lines(v.work_performed), recs = lines(v.recommendations);
+    const ro = locked ? "readonly" : "";
+    const body = locked && !v.diagnosis && !work.length && !recs.length ? `<div class="sub" style="padding:0 16px 14px;color:#6b7587">No findings were recorded.</div>` : `
+      <div class="fd-f"><label for="fd-diag">Diagnosis / findings</label><textarea id="fd-diag" data-fd="diagnosis" rows="3" ${ro} placeholder="What did you find?">${esc(v.diagnosis || "")}</textarea></div>
+      <div class="fd-f"><label for="fd-work">Work performed <small>one item per line</small></label><textarea id="fd-work" data-fd="work_performed" rows="4" ${ro} placeholder="e.g. Cleaned indoor filter">${esc(work.join("\n"))}</textarea></div>
+      <div class="fd-f"><label for="fd-recs">Recommendations <small>one item per line</small></label><textarea id="fd-recs" data-fd="recommendations" rows="3" ${ro} placeholder="e.g. Replace capacitor at next visit">${esc(recs.join("\n"))}</textarea></div>`;
+    const thumbs = photos.map((p) => `<div class="ph"><img src="${esc(p.image)}" alt="Visit photo">${p._pending ? `<span class="ph-tag">not sent</span>` : ""}</div>`).join("");
+    const add = !locked && photos.length < 12 ? `<button type="button" class="ph-add" data-add-photo>＋ Add photo</button><input type="file" id="ph-in" accept="image/*" capture="environment" hidden>` : "";
+    return `<div class="jd-units-hd">Findings &amp; work</div><div class="card fd-card">${body}
+      <div class="fd-f"><label>Photos <small>${photos.length} of 12</small></label><div class="ph-grid">${thumbs}${add}</div></div></div>`;
+  }
+
+  function jobDetailView(x) {
+    const v = x.visit, vid = v.id;
     const done = doneCount(x), total = x.jobs.length, pct = total ? Math.round(done / total * 100) : 0;
-    const isReturned = x.visit.state === "open" && x.visit.review_notes;
+    const stage = stageOf(v), locked = isLocked(v);
     let actionBtn = "";
-    if (x.visit.state === "review") {
-      actionBtn = `<div class="jd-status-msg">⏳ Submitted — awaiting review</div>`;
-    } else if (x.visit.state === "approved" || x.visit.state === "closed") {
-      actionBtn = `<div class="jd-status-msg jd-approved">✅ Approved</div>`;
-    } else {
-      actionBtn = `<button class="btn teal jd-start-btn" data-startjob="${vi}">${done > 0 ? "▶ Resume Entry" : "▶ Start Job"}</button>`;
-    }
+    if (stage === "review") actionBtn = `<div class="jd-status-msg">⏳ Submitted — awaiting review</div>`;
+    else if (stage === "approved" || stage === "invoiced") actionBtn = `<div class="jd-status-msg jd-approved">✅ ${stage === "invoiced" ? "Invoiced" : "Approved"}</div>`;
+    else if (stage === "cancelled") actionBtn = `<div class="jd-status-msg">This visit was cancelled.</div>`;
+    else if (stage === "wip" || stage === "returned" || done > 0) actionBtn = `<div class="jd-status-msg jd-wip">▶ In progress${v.started_at ? ` · started ${esc(fmtTime(v.started_at))}` : ""}</div>`;
+    else actionBtn = `<button class="btn teal jd-start-btn" data-startjob="${esc(vid)}">▶ Start Job</button>`;
     // Group units by exact location (sublocation) so the tech sees Lobby, Gym, etc. separately.
     const locGroups = new Map();
-    x.jobs.forEach((j, ji) => {
+    x.jobs.forEach((j) => {
       const loc = j.equipment?.sublocations?.name || "Unassigned";
       if (!locGroups.has(loc)) locGroups.set(loc, []);
-      locGroups.get(loc).push({ j, ji });
+      locGroups.get(loc).push(j);
     });
     const equipRows = [...locGroups].map(([loc, items]) => {
-      const locDone = items.filter(({ j }) => jobDone(j)).length;
-      const rows = items.map(({ j, ji }) => {
+      const locDone = items.filter((j) => jobDone(j)).length;
+      const rows = items.map((j) => {
         const eq = j.equipment;
-        const isDone = jobDone(j);
-        return `<button class="jd-unit-row ${isDone ? "jd-unit-done" : ""}" data-vunit="${vi}:${ji}"
+        const isDone = jobDone(j), pend = (j.checklist_lines || []).some((c) => c._pending);
+        return `<button class="jd-unit-row ${isDone ? "jd-unit-done" : ""}" data-vunit="${esc(vid)}:${esc(j.id)}"
           data-equip-id="${esc(eq?.id || "")}"
           data-equip-name="${esc(eq?.name || "")}"
           data-equip-serial="${esc(eq?.serial_number || "")}"
           data-equip-sub="${esc(eq?.sublocations?.name || "")}">
           <div>
             <div class="jd-unit-name">${esc(eq?.name)}</div>
-            <div class="jd-unit-sub">${esc(eq?.model || "")} · ···${esc(String(eq?.serial_number || "").slice(-4))}</div>
+            <div class="jd-unit-sub">${esc(eq?.model || "")} · ···${esc(String(eq?.serial_number || "").slice(-4))}${pend ? ` · <span class="pend-tag">● not sent</span>` : ""}</div>
           </div>
           <span class="jd-state ${isDone ? "is-done" : "is-pending"}">${isDone ? "✅ Done" : "○ Pending"}</span>
         </button>`;
       }).join("");
       return `<div class="unit-sub-hd">${esc(loc.toUpperCase())} · ${locDone}/${items.length} done</div>${rows}`;
     }).join("");
-    const canSubmit = done === total && total > 0 && x.visit.state !== "review" && x.visit.state !== "approved" && x.visit.state !== "closed";
+    const canSubmit = !locked && done === total && total > 0;
+    const c = v.clients || {};
+    const concern = v.customer_concern || v.request_details || v.service_details || "";
+    const end = v.scheduled_end_at ? ` – ${esc(fmtTime(v.scheduled_end_at))}` : "";
+    const info = [
+      c.address ? `<div>📍 ${esc(c.address)}</div>` : "",
+      c.contact_person ? `<div>👤 ${esc(c.contact_person)}</div>` : "",
+      c.phone ? `<div>📞 <a href="tel:${esc(String(c.phone).replace(/[^+\d]/g, ""))}">${esc(c.phone)}</a></div>` : "",
+    ].join("");
     return `<button class="back" data-back-job>← Jobs</button>
       <div class="jd-hd">
-        <div class="jd-client">${esc(x.visit.clients?.name)}</div>
-        <div class="jd-ref">${esc(x.visit.reference)} · ${esc(x.visit.sublocation || "—")}</div>
-        <div class="jd-time">📅 ${esc(fmtDate(x.visit.visit_date))}</div>
-        <div class="jd-status-row">${statusBadge(x.visit.state)} <span class="jd-progress">${done} of ${total} units done · ${pct}%</span></div>
+        <div class="jd-client">${esc(c.name)}</div>
+        <div class="jd-ref">${esc(v.reference)} · ${esc(v.sublocation || "—")}</div>
+        <div class="jd-time">📅 ${esc(fmtDate(when(v)))}${end}${v.priority && v.priority !== "normal" ? ` <span class="prio">${esc(v.priority)}</span>` : ""}</div>
+        ${info ? `<div class="jd-info">${info}</div>` : ""}
+        <div class="jd-status-row">${statusBadge(v)} <span class="jd-progress">${done} of ${total} units done · ${pct}%</span></div>
       </div>
-      ${isReturned ? `<div class="jd-review-notes">↩ <b>Reviewer notes:</b><br>${esc(x.visit.review_notes)}</div>` : ""}
+      ${concern ? `<div class="jd-concern"><b>Customer concern</b><br>${esc(concern)}</div>` : ""}
+      ${stage === "returned" ? `<div class="jd-review-notes">↩ <b>Reviewer notes:</b><br>${esc(v.review_notes)}</div>` : ""}
       <div class="jd-action">${actionBtn}</div>
-      ${total > 0 ? `<div class="jd-units-hd">Equipment (${total})</div><div class="jd-units">${equipRows}</div>` : ""}
-      ${canSubmit ? `<div class="jd-submit-row"><button class="btn teal" data-submitjob="${vi}">Submit for Review →</button></div>` : ""}`;
+      ${total > 0 ? `<div class="jd-units-hd">Equipment (${total})</div><div class="jd-units">${equipRows}</div>` : `<div class="notice">The equipment for this visit is not on this phone yet. Tap <b>Sync</b> while online.</div>`}
+      ${findingsCard(x)}
+      ${canSubmit ? `<div class="jd-submit-row"><button class="btn teal" data-submitjob="${esc(vid)}">Submit for Review →</button></div>` : (!locked && total > 0 ? `<div class="sub" style="color:#6b7587;margin:8px 2px">Finish every unit to submit this visit.</div>` : "")}`;
   }
 
   function reviewView(visits) {
     const inReview = visits.filter(x => x.visit.state === "review");
     if (!inReview.length) return `<div class="notice">No reports waiting for review. ✅</div>`;
     const cards = inReview.map(x => {
-      const vi = visits.indexOf(x);
-      return `<button class="job-card" data-review="${vi}">
+      return `<button class="job-card" data-review="${esc(x.visit.id)}">
         <div class="job-card-top">
           <div class="job-card-client">${esc(x.visit.clients?.name)}</div>
           <span class="job-badge s-review">In Review</span>
@@ -344,33 +409,66 @@
     return `<div class="job-list">${cards}</div>`;
   }
 
-  function reviewDetailView(x, vi) {
-    const done = doneCount(x), total = x.jobs.length;
+  function reviewDetailView(x) {
+    const done = doneCount(x), total = x.jobs.length, v = x.visit;
     const unitRows = x.jobs.map(j => `<div class="rv-unit">
       <div class="rv-unit-name">${esc(j.equipment?.name)} <span>${jobDone(j) ? "✅" : "⏳"}</span></div>
       <div class="rv-unit-sub">···${esc(String(j.equipment?.serial_number || "").slice(-4))} · ${esc(j.equipment?.sublocations?.name || "—")}</div>
     </div>`).join("");
+    const work = lines(v.work_performed), recs = lines(v.recommendations), photos = x.photos || [];
+    const finds = v.diagnosis || work.length || recs.length || photos.length ? `<div class="jd-concern">
+        ${v.diagnosis ? `<b>Findings</b><br>${esc(v.diagnosis)}<br>` : ""}
+        ${work.length ? `<b>Work performed</b><br>${work.map((t) => "• " + esc(t)).join("<br>")}<br>` : ""}
+        ${recs.length ? `<b>Recommendations</b><br>${recs.map((t) => "• " + esc(t)).join("<br>")}` : ""}
+        ${photos.length ? `<div class="ph-grid">${photos.map((p) => `<div class="ph"><img src="${esc(p.image)}" alt="Visit photo"></div>`).join("")}</div>` : ""}
+      </div>` : "";
     return `<button class="back" data-back-review>← Review Queue</button>
       <div class="jd-hd">
-        <div class="jd-client">${esc(x.visit.clients?.name)}</div>
-        <div class="jd-ref">${esc(x.visit.reference)} · ${esc(x.visit.sublocation || "—")}</div>
-        <div class="jd-time">🧑‍🔧 ${esc(x.visit.technician_name || "—")}</div>
-        <div class="jd-status-row">${statusBadge("review")} <span class="jd-progress">${done}/${total} units completed</span></div>
+        <div class="jd-client">${esc(v.clients?.name)}</div>
+        <div class="jd-ref">${esc(v.reference)} · ${esc(v.sublocation || "—")}</div>
+        <div class="jd-time">🧑‍🔧 ${esc(v.technician_name || "—")}</div>
+        <div class="jd-status-row">${statusBadge(v)} <span class="jd-progress">${done}/${total} units completed</span></div>
       </div>
       <div class="rv-units">${unitRows}</div>
-      <div class="rv-notes-wrap">
+      ${finds}
+      ${v.state === "review" ? `<div class="rv-notes-wrap">
         <label class="rv-notes-label">Notes for technician (optional — leave blank to approve)</label>
         <textarea id="rv-notes" class="rv-notes-input" placeholder="e.g. Missing Outdoor OFF readings…"></textarea>
       </div>
       <div class="rv-actions">
-        <button class="btn" data-return-job="${esc(x.visit.id)}">↩ Return</button>
-        <button class="btn teal" data-approve-job="${esc(x.visit.id)}">✅ Approve</button>
-      </div>`;
+        <button class="btn" data-return-job="${esc(v.id)}">↩ Return</button>
+        <button class="btn teal" data-approve-job="${esc(v.id)}">✅ Approve</button>
+      </div>` : `<div class="jd-status-msg">This report is now ${esc(STAGES[stageOf(v)][1].toLowerCase())}.</div>`}`;
   }
 
-  function moreView() {
+  // Sync panel: the honest state of the phone, plus any change that needs the technician's decision.
+  function lineInfo(visits, lineId) {
+    for (const x of visits) for (const j of x.jobs) for (const c of j.checklist_lines || []) if (c.id === lineId) return `${j.equipment?.name || "Unit"} · ${c.label}`;
+    return "Inspection reading";
+  }
+  const shown = (v) => (v == null || v === "" || (Array.isArray(v) && !v.length) ? "empty" : Array.isArray(v) ? v.join("; ") : typeof v === "object" ? Object.entries(v).map(([k, t]) => `${k.replace(/_/g, " ")}: ${shown(t)}`).join(" · ") : String(v));
+  function syncPanel(visits) {
+    const s = air.status(), cs = air.conflicts();
+    const last = s.lastSyncedAt ? new Date(s.lastSyncedAt).toLocaleString("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Not yet";
+    const confl = cs.map((c) => {
+      const what = c.type === "line" ? lineInfo(visits, c.lineId) : c.type === "visit" ? "Visit findings" : c.type === "photo" ? "Photo" : "Visit status";
+      const both = c.kind === "changed";
+      return `<div class="cf"><div class="cf-t">${esc(what)}</div><div class="cf-m">${esc(c.message || "")}</div>
+        ${both ? `<div class="cf-v"><span>Mine</span> ${esc(shown(c.mine))}</div><div class="cf-v"><span>Website</span> ${esc(shown(c.theirs))}</div>` : ""}
+        <div class="cf-b">${both ? `<button class="btn" data-resolve="${esc(c.opId)}" data-choice="mine">Keep mine</button><button class="btn" data-resolve="${esc(c.opId)}" data-choice="theirs">Use website's</button>`
+          : `<button class="btn" data-resolve="${esc(c.opId)}" data-choice="theirs">Discard my change</button>`}</div></div>`;
+    }).join("");
+    return `<div class="card sync-card"><div class="more-item">
+        <div class="more-name">Sync <span class="sync ${SYNC_CLS[s.code] || "wait"}" style="margin-left:6px">${esc(s.label)}</span></div>
+        <div class="more-email">${esc(s.detail || (s.code === "synced" ? "Everything on this phone matches the website." : ""))}</div>
+        <div class="more-email">Last confirmed by the server: ${esc(last)}${s.pending ? ` · ${s.pending} waiting` : ""}</div>
+      </div>
+      <button class="btn teal" id="sync-now" style="margin:0 16px 16px;width:calc(100% - 32px)">Sync now</button>
+      ${confl ? `<div class="cf-list"><div class="cf-hd">Needs your decision</div>${confl}</div>` : ""}</div>`;
+  }
+  function moreView(visits) {
     const roleLabel = { tech: "Technician", senior_tech: "Senior Technician", manager: "Manager" }[st.user?.role] || "Technician";
-    return `<div class="card more-card">
+    return syncPanel(visits) + `<div class="card more-card">
       <div class="more-item">
         <div class="more-name">${esc(st.user?.name || "—")}</div>
         <div class="more-role">${esc(roleLabel)}</div>
@@ -401,7 +499,7 @@
           data-equip-name="${esc(eq?.name || "")}"
           data-equip-serial="${esc(eq?.serial_number || "")}"
           data-equip-sub="${esc(eq?.sublocations?.name || "")}"
-          data-vunit="${vi}:${ji}">
+          data-vunit="${esc(vi)}:${esc(ji)}">
           <div>
             <div class="unit-row-name">${esc(eq?.name)}</div>
             <div class="unit-row-meta">···${esc(serial)} · ${esc(eq?.sublocations?.name || "—")}${esc(year)}</div>
@@ -494,17 +592,19 @@
     } catch (e) { if (document.getElementById("sheet-body")) document.getElementById("sheet-body").innerHTML = `<div class="notice">Could not load history.</div>`; }
   }
 
-  function unitForm(visits) {
-    const x = visits[st.visit];
-    const j = x.jobs[st.unit];
+  function unitForm(x, j) {
+    const locked = isLocked(x.visit);
     const items = (j.checklist_lines || []).slice().sort((a, b) => (a.phase ?? 0) - (b.phase ?? 0) || String(a.key).localeCompare(String(b.key)));
     const groups = []; items.forEach((c) => { let g = groups.find((y) => y.name === c.section); if (!g) { g = { name: c.section, rows: [] }; groups.push(g); } g.rows.push(c); });
+    const note = (c) => c._conflict ? `<small class="pend-tag bad">⚠ The website has a different value — open More › Sync to choose</small>` : c._pending ? `<small class="pend-tag">● not sent yet</small>` : "";
     return `<button class="back" data-back-unit>← ${esc(x.visit.clients?.name)}</button>
       <div class="title">${esc(j.equipment?.name)}</div>
       <div class="sub" style="color:#6b7587;margin:-6px 2px 10px">…${esc(String(j.equipment?.serial_number || "").replace(/^…/, ""))} · ${esc(j.equipment?.sublocations?.name)}</div>
+      ${locked ? `<div class="notice" style="margin-bottom:10px">This visit is ${esc(STAGES[stageOf(x.visit)][1].toLowerCase())}, so it can't be edited.</div>` : ""}
+      ${items.length ? "" : `<div class="notice">This unit has no inspection form yet. Tap <b>Sync</b> while online.</div>`}
       <div class="card">` + groups.map((g) => `<div class="sec">${esc(g.name)}</div>` +
         g.rows.map((c) => `<div class="item"><label>${esc(c.label)}</label><small>Standard: ${esc(c.standard) || "—"}</small>
-          <input data-cid="${esc(c.id)}" value="${esc(c.value ?? "")}" placeholder="${esc(c.standard) || "Enter value"}"></div>`).join("")).join("") +
+          <input data-cid="${esc(c.id)}" value="${esc(c.value ?? "")}" ${locked ? "readonly" : ""} placeholder="${esc(c.standard) || "Enter value"}">${note(c)}</div>`).join("")).join("") +
       `</div><div class="msg" id="msg"></div>`;
   }
 
@@ -533,67 +633,90 @@
   }
 
   // ---------- actions ----------
-  async function submitForReview(visits, vi) {
-    const x = visits[vi];
-    if (!navigator.onLine) { alert("Connect to internet to submit for review."); return; }
-    const { error } = await sb.from("service_visits").update({ state: "review" }).eq("id", x.visit.id);
-    if (error) { alert(error.message); return; }
-    x.visit.state = "review";
-    await kvSet("visits", visits);
-    st.job = null;
+  const norm = (v) => (v === undefined || v === "" ? null : v);
+  const splitLines = (t) => String(t || "").split("\n").map((l) => l.trim()).filter(Boolean);
+
+  // Findings are saved as you type, as changes waiting to be sent (never lost if the signal drops).
+  let fdTimer = null;
+  function readFindings() {
+    const f = {};
+    page.querySelectorAll("[data-fd]").forEach((el) => { f[el.dataset.fd] = el.dataset.fd === "diagnosis" ? el.value : splitLines(el.value); });
+    return f;
+  }
+  async function flushFindings(visitId) {
+    clearTimeout(fdTimer); fdTimer = null;
+    if (!visitId || !page.querySelector("[data-fd]:not([readonly])")) return;
+    try { await air.saveFindings(visitId, readFindings()); } catch (e) { toast(e.message); }
+  }
+
+  function shrinkPhoto(file) {
+    return new Promise((res, rej) => {
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        res(c.toDataURL("image/jpeg", 0.8));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("Could not read that photo.")); };
+      img.src = url;
+    });
+  }
+
+  async function startJob(visitId) {
+    if (await air.startVisit(visitId)) toast("Job started. The start time will reach the website when synced.");
     render();
   }
 
-  async function approveJob(visitId, visits) {
-    if (!navigator.onLine) { alert("Connect to internet to approve."); return; }
-    const { error } = await sb.from("service_visits")
-      .update({ state: "approved", reviewed_by: st.user?.id, reviewed_at: new Date().toISOString() })
-      .eq("id", visitId);
+  async function submitForReview(visitId) {
+    await flushFindings(visitId);
+    const x = (await air.view()).find((v) => v.visit.id === visitId);
+    if (!x || isLocked(x.visit)) { toast("This visit can't be submitted."); render(); return; }
+    if (!x.jobs.length || !x.jobs.every(jobDone)) { alert("Finish every unit before submitting."); return; }
+    await air.submitVisit(visitId);
+    st.jobId = null;
+    toast(navigator.onLine ? "Submitted. Sending to the website…" : "Submitted on this phone. It will reach the website when you're online.");
+    render();
+  }
+
+  // Review actions change the shared status directly, so they need the server (and fail clearly if the report moved on).
+  async function reviewAction(visitId, patch, doneMsg) {
+    if (!navigator.onLine) { alert("Connect to the internet to do this."); return; }
+    const { data, error } = await sb.from("service_visits").update(patch).eq("id", visitId).eq("state", "review").select("id");
     if (error) { alert(error.message); return; }
-    const x = visits.find(v => v.visit.id === visitId);
-    if (x) x.visit.state = "approved";
-    await kvSet("visits", visits);
+    if (!data || !data.length) { alert("This report is no longer waiting for review (it was changed on the website). Refreshing."); }
+    else toast(doneMsg);
     st.reviewId = null;
+    await air.sync("review");
     render();
   }
+  const approveJob = (visitId) => reviewAction(visitId, { state: "approved", reviewed_by: st.user?.id, reviewed_at: new Date().toISOString() }, "Approved.");
+  const returnJob = (visitId, notes) => reviewAction(visitId, { state: "draft", review_notes: notes || null, reviewed_by: st.user?.id, reviewed_at: new Date().toISOString() }, "Returned to the technician.");
 
-  async function returnJob(visitId, notes, visits) {
-    if (!navigator.onLine) { alert("Connect to internet to return the report."); return; }
-    const { error } = await sb.from("service_visits")
-      .update({ state: "open", review_notes: notes || null, reviewed_by: st.user?.id, reviewed_at: new Date().toISOString() })
-      .eq("id", visitId);
-    if (error) { alert(error.message); return; }
-    const x = visits.find(v => v.visit.id === visitId);
-    if (x) { x.visit.state = "open"; x.visit.review_notes = notes; }
-    await kvSet("visits", visits);
-    st.reviewId = null;
-    render();
-  }
-
-  async function saveUnit(visits) {
+  async function saveUnit() {
     const msg = document.getElementById("msg");
-    const x = visits[st.visit];
-    const j = x.jobs[st.unit];
+    const x = (await air.view()).find((v) => v.visit.id === st.formVisit);
+    const j = x?.jobs.find((q) => q.id === st.formJob);
+    if (!j) { msg.style.color = "#b42318"; msg.textContent = "This unit is no longer on this phone. Go back and sync."; return; }
+    if (isLocked(x.visit)) { msg.style.color = "#b42318"; msg.textContent = "This visit is locked, so it can't be edited."; return; }
     let changed = 0;
     for (const el of document.querySelectorAll("[data-cid]")) {
-      const id = el.dataset.cid;
-      const val = el.value.trim() || null;
+      const id = el.dataset.cid, val = el.value.trim() || null;
       const row = (j.checklist_lines || []).find((c) => String(c.id) === id);
-      if (!row || (row.value ?? null) === val) continue;
-      row.value = val;
-      await outPut({ id, value: val });
-      changed++;
+      if (!row || norm(row.value) === val) continue;
+      if (await air.setLine(x.visit.id, id, val)) changed++;
     }
-    if (changed > 0 && x.visit.state === "open" && navigator.onLine) {
-      await sb.from("service_visits").update({ state: "in_progress" }).eq("id", x.visit.id);
-      x.visit.state = "in_progress";
-    }
-    await kvSet("visits", visits);
-    await sendQueue();
     if (!changed) { msg.style.color = "#6b7587"; msg.textContent = "No changes to save."; return; }
-    msg.style.color = "#1a7f4b";
-    msg.textContent = navigator.onLine ? "Inspection saved" : "Saved on this phone. It will sync when you're online.";
-    await showStatus();
+    await air.startVisit(x.visit.id);
+    msg.style.color = "#6b7587";
+    msg.textContent = navigator.onLine ? "Saved on this phone. Sending to the website…" : "Saved on this phone. It will sync when you're online.";
+    if (!navigator.onLine) return;
+    let s = await air.sync("save");
+    if (s.pending && s.code !== "failed") s = await air.sync("save");   // an edit made while a sync was running
+    if (!document.getElementById("msg")) return;
+    if (s.code === "synced") { msg.style.color = "#1a7f4b"; msg.textContent = "Saved and synced with the website."; }
+    else if (s.conflicts) { msg.style.color = "#b42318"; msg.textContent = "Saved here, but the website has a different value for some readings. Open More › Sync to choose."; }
+    else { msg.style.color = "#6b7587"; msg.textContent = "Saved on this phone. " + (s.detail || "It will be sent shortly."); }
   }
 
   // ---------- nav ----------
@@ -623,7 +746,7 @@
     nav.innerHTML = tabs.map(t => `<button data-tab="${t.id}">${t.svg}${esc(t.label)}</button>`).join("");
     nav.querySelectorAll("button").forEach((b) => b.onclick = () => {
       st.tab = b.dataset.tab;
-      st.unit = null; st.job = null; st.reviewId = null; st.visit = null;
+      st.formJob = null; st.jobId = null; st.reviewId = null; st.formVisit = null; st.equip = null;
       closeSheet(); render();
     });
   }
@@ -631,21 +754,26 @@
   // ---------- render ----------
   async function render() {
     const visits = await cachedVisits();
+    const byId = (id) => visits.find((v) => v.visit.id === id);
     hideSplash();
     setNav();
     saveBar.hidden = true;
     nav.hidden = false;
 
     // Unit form (highest priority — hides nav)
-    if (st.visit != null && st.unit != null && visits[st.visit] && visits[st.visit].jobs[st.unit]) {
+    const fx = st.formVisit != null ? byId(st.formVisit) : null, fj = fx && fx.jobs.find((q) => q.id === st.formJob);
+    if (fj) {
       nav.hidden = true; saveBar.hidden = false;
-      page.innerHTML = unitForm(visits);
-      saveBar.innerHTML = `<button class="btn" data-cancel>Cancel</button><button class="btn teal" id="save">Save</button>`;
-      saveBar.querySelector("[data-cancel]").onclick = () => { st.unit = null; st.visit = null; render(); };
-      document.getElementById("save").onclick = () => withBusy(document.getElementById("save"), "Saving…", () => saveUnit(visits));
-      page.querySelector("[data-back-unit]").onclick = () => { st.unit = null; st.visit = null; render(); };
+      page.innerHTML = unitForm(fx, fj);
+      const locked = isLocked(fx.visit);
+      saveBar.innerHTML = locked ? `<button class="btn" data-cancel style="width:100%">Close</button>` : `<button class="btn" data-cancel>Cancel</button><button class="btn teal" id="save">Save</button>`;
+      const back = () => { st.formJob = null; st.formVisit = null; render(); };
+      saveBar.querySelector("[data-cancel]").onclick = back;
+      if (!locked) document.getElementById("save").onclick = () => withBusy(document.getElementById("save"), "Saving…", () => saveUnit());
+      page.querySelector("[data-back-unit]").onclick = back;
       return;
     }
+    if (st.formVisit != null) { st.formJob = null; st.formVisit = null; }   // that unit is gone from this phone
 
     // Unit history (units tab + equip selected)
     if (st.tab === "units" && st.equip?.id) {
@@ -680,15 +808,15 @@
     }
 
     // Review detail (senior tech)
-    if (st.reviewId != null && visits[st.reviewId]) {
-      page.innerHTML = reviewDetailView(visits[st.reviewId], st.reviewId);
+    if (st.reviewId != null && byId(st.reviewId)) {
+      page.innerHTML = reviewDetailView(byId(st.reviewId));
       bindPage(visits);
       return;
     }
 
     // Job detail
-    if (st.job != null && visits[st.job]) {
-      page.innerHTML = jobDetailView(visits[st.job], st.job);
+    if (st.jobId != null && byId(st.jobId)) {
+      page.innerHTML = jobDetailView(byId(st.jobId));
       bindPage(visits);
       return;
     }
@@ -701,12 +829,12 @@
       page.innerHTML = historyView(visits, cached, registry);
       const ids = [...new Set(historyUnits(visits, registry).map((u) => u.eq.id))];
       fetchUnitVisitCounts(ids).then((c) => {
-        if (!c || st.tab !== "history" || st.unit != null) return;
+        if (!c || st.tab !== "history" || st.formJob != null) return;
         if (st.histClient == null) { page.innerHTML = historyView(visits, c, registry); bindPage(visits); return; }   // first time: open on a client that has history
         page.querySelectorAll("[data-cnt]").forEach((el) => { el.textContent = visitsLabel(c[el.dataset.cnt]) + " ↗"; });
       });
     }
-    else if (st.tab === "more") page.innerHTML = moreView();
+    else if (st.tab === "more") page.innerHTML = moreView(visits);
     else page.innerHTML = jobsView(visits);
 
     bindPage(visits);
@@ -714,28 +842,37 @@
 
   function bindPage(visits) {
     // Job card → job detail
-    page.querySelectorAll("[data-job]").forEach((b) => b.onclick = () => { st.job = Number(b.dataset.job); render(); });
+    page.querySelectorAll("[data-job]").forEach((b) => b.onclick = () => { st.jobId = b.dataset.job; render(); });
     // Back from job detail → always return to jobs list
     const backJob = page.querySelector("[data-back-job]");
-    if (backJob) backJob.onclick = () => { st.job = null; st.visit = null; st.tab = "jobs"; render(); };
-    // Start / Resume job → visit detail inside job
-    page.querySelectorAll("[data-startjob]").forEach((b) => b.onclick = () => {
-      st.visit = Number(b.dataset.startjob);
-      st.unit = null;
-      render();
-    });
+    if (backJob) backJob.onclick = async () => { await flushFindings(st.jobId); st.jobId = null; st.formVisit = null; st.tab = "jobs"; render(); };
+    // Start job: records the start time (sent to the website when online)
+    page.querySelectorAll("[data-startjob]").forEach((b) => b.onclick = () => startJob(b.dataset.startjob));
+    // Findings & work: saved as you type
+    page.querySelectorAll("[data-fd]:not([readonly])").forEach((el) => el.oninput = () => { clearTimeout(fdTimer); fdTimer = setTimeout(() => flushFindings(st.jobId), 600); });
+    // Photos
+    const addPh = page.querySelector("[data-add-photo]"), phIn = document.getElementById("ph-in");
+    if (addPh && phIn) {
+      addPh.onclick = () => phIn.click();
+      phIn.onchange = async () => {
+        const f = phIn.files && phIn.files[0]; if (!f) return;
+        try { await air.addPhoto(st.jobId, await shrinkPhoto(f)); toast("Photo saved on this phone."); } catch (e) { toast(e.message || "Could not add the photo."); }
+        render();
+      };
+    }
     // Submit for review
-    page.querySelectorAll("[data-submitjob]").forEach((b) => b.onclick = () => submitForReview(visits, Number(b.dataset.submitjob)));
+    page.querySelectorAll("[data-submitjob]").forEach((b) => b.onclick = () => withBusy(b, "Submitting…", () => submitForReview(b.dataset.submitjob)));
     // Equipment row in job detail / history → checklist entry or unit history
     page.querySelectorAll("[data-vunit]").forEach((b) => b.onclick = () => {
-      const [vi, ji] = b.dataset.vunit.split(":").map(Number);
+      const [vi, ji] = b.dataset.vunit.split(":");
       if (st.tab === "units" && b.dataset.equipId) {
         st.unitsScrollTop = page.scrollTop;
         st.equip = { id: b.dataset.equipId, name: b.dataset.equipName, serial: b.dataset.equipSerial, sub: b.dataset.equipSub };
         st.histSection = null;
       } else {
-        st.visit = vi; st.unit = ji;
-        st.job = vi;
+        flushFindings(st.jobId);
+        st.formVisit = vi; st.formJob = ji;
+        st.jobId = vi;
       }
       render();
     });
@@ -752,22 +889,32 @@
     // Job filter buttons
     page.querySelectorAll("[data-filter]").forEach((b) => b.onclick = () => { st.jobFilter = b.dataset.filter; render(); });
     // Review queue card → review detail
-    page.querySelectorAll("[data-review]").forEach((b) => b.onclick = () => { st.reviewId = Number(b.dataset.review); render(); });
+    page.querySelectorAll("[data-review]").forEach((b) => b.onclick = () => { st.reviewId = b.dataset.review; render(); });
     // Back from review detail → always return to review queue
     const backReview = page.querySelector("[data-back-review]");
     if (backReview) backReview.onclick = () => { st.reviewId = null; st.tab = "review"; render(); };
     // Approve / return
-    page.querySelectorAll("[data-approve-job]").forEach((b) => b.onclick = () => approveJob(b.dataset.approveJob, visits));
+    page.querySelectorAll("[data-approve-job]").forEach((b) => b.onclick = () => withBusy(b, "Approving…", () => approveJob(b.dataset.approveJob)));
     page.querySelectorAll("[data-return-job]").forEach((b) => b.onclick = () => {
       const notes = document.getElementById("rv-notes")?.value?.trim() || "";
-      returnJob(b.dataset.returnJob, notes, visits);
+      return withBusy(b, "Returning…", () => returnJob(b.dataset.returnJob, notes));
     });
+    // Sync panel: sync now, and decide on changes that clashed with the website
+    const syncBtn = document.getElementById("sync-now");
+    if (syncBtn) syncBtn.onclick = () => syncNow();
+    page.querySelectorAll("[data-resolve]").forEach((b) => b.onclick = async () => { await air.resolve(b.dataset.resolve, b.dataset.choice); await air.sync("resolve"); render(); });
     // Logout
     const logoutBtn = document.getElementById("logout-btn");
     if (logoutBtn) logoutBtn.onclick = async () => {
       if (!confirm("Sign out?")) return;
+      await flushFindings(st.jobId);
+      if (navigator.onLine) await air.sync("signout");
+      const s = air.status();
+      if ((s.pending || s.conflicts) && !confirm(`${s.pending + s.conflicts} change${s.pending + s.conflicts > 1 ? "s have" : " has"} not reached the website. Signing out will delete ${s.pending + s.conflicts > 1 ? "them" : "it"} from this phone. Sign out anyway?`)) return;
       await sb.auth.signOut();
-      st.user = null;
+      await air.reset();
+      st.user = null; st.tab = "jobs"; st.jobId = null; st.reviewId = null; st.formVisit = null; st.formJob = null; st.histClient = null;
+      nav.innerHTML = "";
       loginView();
     };
   }
@@ -794,37 +941,50 @@
     };
   }
 
-  async function downloadNow() {
-    if (!navigator.onLine) { alert("Connect to the internet to download."); return; }
-    syncEl.className = "sync wait"; syncEl.textContent = "Downloading…";
-    await withBusy(document.getElementById("dl"), "Syncing…", async () => {
-      try { await downloadAll(); await sendQueue(); } catch (e) { syncEl.className = "sync wait"; syncEl.textContent = "Download failed"; }
-    });
-    await showStatus();
+  // The Sync button: send what's waiting, bring in what changed on the website.
+  async function syncNow() {
+    if (!navigator.onLine) { toast("You're offline. Changes stay on this phone and send when you reconnect."); showStatus(); return; }
+    await flushFindings(st.jobId);
+    await withBusy(document.getElementById("dl"), "Syncing…", async () => { await air.sync("manual"); try { await downloadRegistry(); } catch (e) { /* History keeps its saved copy */ } });
+    const s = air.status();
+    toast(s.code === "synced" ? "Synced with the website." : s.code === "failed" ? "Sync failed. " + (s.detail || "") : "Not fully synced. " + (s.detail || ""));
     render();
   }
 
+  let started = false;
   async function start() {
     page.innerHTML = skeletonHTML;
     setTimeout(hideSplash, 8000);
     const { data: { session } } = await sb.auth.getSession();
-    const cached = await cachedVisits();
+    if (!started) { started = true; await migrateLegacy(); await air.init(); }
+    const hasData = ((await kvGet("server")) || { visits: [] }).visits.length > 0;
     if (!session && navigator.onLine) return loginView();
-    if (!session && !cached.length) {
+    if (!session && !hasData) {
       page.innerHTML = `<div class="notice">Connect to the internet once and sign in to download the visits. After that the app works offline.</div>`;
       return;
     }
-    if (session) st.user = await loadProfile();
+    st.user = (session ? await loadProfile() : null) || (await kvGet("profile"));
+    // One account's data per phone: a different account never sees (or sends) another's changes.
+    const owner = await kvGet("owner");
+    if (st.user && owner && owner !== st.user.id) {
+      const s = air.status();
+      if ((s.pending || s.conflicts) && !confirm("Another account has changes on this phone that were never sent. Delete them and continue?")) { await sb.auth.signOut(); st.user = null; return loginView(); }
+      await air.reset(); await kvSet("profile", st.user);
+    }
+    if (st.user) await kvSet("owner", st.user.id);
     buildNav();
-    if (navigator.onLine && session) { try { await downloadAll(); } catch (e) { /* keep the cached copy */ } }
-    await sendQueue();
-    await showStatus();
+    showStatus();
     render();
+    if (navigator.onLine && session) {
+      air.sync("start").then(() => downloadRegistry()).catch(() => {}).then(() => { showStatus(); softRender(); });
+    }
   }
 
-  document.getElementById("dl").onclick = downloadNow;
-  window.addEventListener("online", async () => { await sendQueue(); await showStatus(); });
-  window.addEventListener("offline", showStatus);
+  document.getElementById("dl").onclick = syncNow;
+  syncEl.onclick = () => { st.tab = "more"; st.jobId = null; st.reviewId = null; st.formVisit = null; st.formJob = null; st.equip = null; closeSheet(); if (st.user) { buildNav(); render(); } };
+  // Keep the phone current while it's open: look for website changes every minute.
+  setInterval(() => { if (st.user && document.visibilityState === "visible" && navigator.onLine) air.sync("poll").catch(() => {}); }, 60000);
+  window.addEventListener("beforeunload", () => { clearTimeout(fdTimer); });
 
   start();
 })();
