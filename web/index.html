@@ -333,6 +333,11 @@
     body.rpt-printing { background: #fff !important; }
   }
 
+
+  .rpt2.wide { grid-template-columns: minmax(0, 1fr); }
+  .rpt2-crumb a { color: #0f766e; text-decoration: none; } .rpt2-crumb a:hover { text-decoration: underline; }
+  .eqt-strip { display: flex; flex-wrap: wrap; gap: 8px 28px; align-items: center; padding: 10px 16px; font-size: 14px; margin-bottom: 10px; }
+  .eqt-strip b { font-weight: 700; }
   .rpt2-tabs { flex: none; align-self: flex-start; margin: 0 0 10px; }
   .eqt-filters select { min-width: 120px; }
   .eqt-filters { gap: 10px 14px; }
@@ -1830,6 +1835,14 @@
 
   const rptItems = (key, arr, label) => `<div class="rc-items" data-rlist="${key}">${arr.map((t, i) => `<div class="rc-item"><span class="dot"></span><input data-ritem="${key}" data-i="${i}" value="${esc(t)}" placeholder="${label}"><button type="button" class="rc-x" data-rdel="${key}" data-i="${i}" aria-label="Remove item" title="Remove">&times;</button></div>`).join("")}<button type="button" class="rc-add" data-radd="${key}">+ Add item</button></div>`;
 
+  const rptTabs = () => `<div class="rtabs rpt2-tabs"><button class="rtab ${rpt.tab === "info" ? "on" : ""}" data-rtab2="info">Report &amp; Info</button><button class="rtab ${rpt.tab === "equip" ? "on" : ""}" data-rtab2="equip">Equipment Data</button></div>`;
+  // Equipment Data header: no sidebar and no Edit/Print, just the report reference, client and visit date plus the tabs.
+  function rptEquipHead(v) {
+    return `<div class="rpt2-crumb"><a href="#" data-rtab2="info">Service Reports</a> &nbsp;/&nbsp; <b>${esc(v.reference || "")}</b></div>
+      <div class="rc eqt-strip"><span><b>Report Ref:</b> ${esc(v.reference || "—")}</span><span><b>Client:</b> ${esc(v.clients?.name || "")}</span><span><b>Visit Date:</b> ${v.visit_date ? esc(dspFmtDay(dspYmd(v.visit_date))) : "—"}</span></div>
+      ${rptTabs()}`;
+  }
+
   function rptHead(v, editing) {
     const [tone, stText] = rptStatus(v), canEdit = rptCanEdit(v);
     return `<div class="rpt2-crumb">Service Reports &nbsp;/&nbsp; <b>${esc(v.reference || "")}</b></div>
@@ -1840,7 +1853,7 @@
             : canEdit ? `<button class="btn ghost" id="rpt-edit">${rptIco.edit}Edit</button>` : ""}
           <button class="btn ${editing || canEdit ? "ghost" : "primary"}" id="rpt-print">${rptIco.print}Print</button>
         </div></div>
-      <div class="rtabs rpt2-tabs"><button class="rtab ${rpt.tab === "info" ? "on" : ""}" data-rtab2="info">Report &amp; Info</button><button class="rtab ${rpt.tab === "equip" ? "on" : ""}" data-rtab2="equip">Equipment Data</button></div>
+      ${rptTabs()}
       ${rpt.canSave ? "" : `<div class="notice" style="margin-bottom:10px">Report editing needs database migration 032. Until it is run, reports are read-only.</div>`}`;
   }
 
@@ -1881,8 +1894,8 @@
     if (rpt.loading || !d) return `<div class="rpt2-empty">Opening report…</div>`;
     const editing = rpt.editing && rptCanEdit(v);
     if (rpt.tab === "equip") {
-      if (!rpt.jobs || rpt.jobs.id !== v.id) return rptHead(v, editing) + `<div class="rpt2-empty">Loading equipment readings…</div>`;
-      return rptHead(v, editing) + `<div class="rpt2-scroll" id="rpt-scroll">${equipTab(rpt.jobs.list, v)}</div>`;
+      if (!rpt.jobs || rpt.jobs.id !== v.id) return rptEquipHead(v) + `<div class="rpt2-empty">Loading equipment readings…</div>`;
+      return rptEquipHead(v) + `<div class="rpt2-scroll" id="rpt-scroll">${equipTab(rpt.jobs.list, v)}</div>`;
     }
     if (!editing) return rptHead(v, false) + rptViewHtml(v, d);
     const ro = "";
@@ -1935,15 +1948,17 @@
   function rptRender() {
     const root = document.getElementById("rpt-root"); if (!root) return;
     const sc = document.getElementById("rpt-scroll")?.scrollTop || 0, ls = document.getElementById("rpt-list")?.scrollTop || 0;
+    const wide = rpt.tab === "equip" && Boolean(rptCur());
+    root.classList.toggle("wide", wide);
     root.innerHTML = `
-      <aside class="rpt2-side"><h1>Service Reports</h1>
+      ${wide ? "" : `<aside class="rpt2-side"><h1>Service Reports</h1>
         <label class="rpt2-search">${rptIco.search.replace("#0f766e", "#64748b")}<input id="rpt-q" type="search" placeholder="Search clients or reports…" value="${esc(rpt.q)}"></label>
-        <div class="rpt2-list" id="rpt-list">${rptSideHtml()}</div></aside>
+        <div class="rpt2-list" id="rpt-list">${rptSideHtml()}</div></aside>`}
       <section class="rpt2-main" id="rpt-main">${rptMainHtml()}</section>`;
     const s2 = document.getElementById("rpt-scroll"); if (s2) s2.scrollTop = sc;
-    document.getElementById("rpt-list").scrollTop = ls;
+    const lst = document.getElementById("rpt-list"); if (lst) lst.scrollTop = ls;
     if (rpt.tab === "equip" && rpt.jobs?.id === rpt.sel) bindEquip(document.getElementById("rpt-main"), rpt.sel, null, () => { rpt.jobs = null; rptRender(); rptLoadJobs(rpt.sel); });
-    const q2 = document.getElementById("rpt-q"); if (rpt.qFocus) { q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); }
+    const q2 = document.getElementById("rpt-q"); if (rpt.qFocus && q2) { q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); }
   }
 
   function rptSync() {}  // the form edits the draft directly; Save and Cancel stay available while editing
