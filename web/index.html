@@ -2024,7 +2024,7 @@
     if (!d.client_id) return toast("Choose the client.", "error");
     if (!d.tech) return toast("Choose the technician.", "error");
     if (!d.date) return toast("Set the visit date.", "error");
-    if (!d.concern.trim()) return toast("Describe the customer concern.", "error");
+    if (!d.concern.trim() && rpt.saved.concern.trim()) return toast("The customer concern can't be left empty once it has been filled in.", "error");   // older reports with no concern can still get photos and findings
     const clean = (a) => a.map((t) => t.trim()).filter(Boolean);
     const work = clean(d.work), recs = clean(d.recs);
     const time = v.visit_date ? new Date(v.visit_date).toLocaleTimeString("en-GB", { timeZone: "Asia/Manila", hour: "2-digit", minute: "2-digit" }) : "09:00";
