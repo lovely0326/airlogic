@@ -718,6 +718,8 @@
   /* Job Management: two panels that scroll on their own, same pattern as Equipment */
   #app-view > main#page.fixed-page > .page-hd { flex: none; }
   .dsp-new { margin-left: auto; }
+  .dsp-hd-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .dsp-hd-row .btn { flex: none; white-space: nowrap; }
   .page-hd.dsp-hd { flex-wrap: nowrap; justify-content: flex-start; gap: 16px; margin-bottom: 10px; }
   .dsp-hd h1 { margin: 0; }
   .dsp-hd .dsp-tabs { margin: 0; }
@@ -1151,7 +1153,7 @@
       if (dspUi.tab === "management") {
         const loadClients = () => db.from("clients").select(DSP_CLIENT_COLS).order("name");
         const loadVisits = (cols) => db.from("service_visits").select(cols).order("scheduled_at", { ascending: true, nullsFirst: false }).limit(2000);
-        let [cr, vr] = await Promise.all([loadClients(), dspTry([DSP_VISIT_COLS + ",scheduled_end_at" + DSP_VISIT_EXTRA, DSP_VISIT_COLS + ",scheduled_end_at", DSP_VISIT_COLS, DSP_VISIT_BASE], loadVisits)]);
+        let [cr, vr] = await Promise.all([loadClients(), dspTry([DSP_VISIT_COLS + ",scheduled_end_at" + DSP_VISIT_EXTRA + DSP_VISIT_LINK, DSP_VISIT_COLS + ",scheduled_end_at" + DSP_VISIT_EXTRA, DSP_VISIT_COLS + ",scheduled_end_at", DSP_VISIT_COLS, DSP_VISIT_BASE], loadVisits)]);
         if (dspMissingCol(cr.error)) cr = await db.from("clients").select(DSP_CLIENT_BASE).order("name");
         if (cr.error || vr.error) throw (cr.error || vr.error);
         body = dispatchManagementHtml(cr.data || [], dspVisits(vr.data));
@@ -2192,6 +2194,8 @@
   const DSP_VISIT_COLS = "id,reference,client_id,state,service_details,scheduled_at,dispatch_status,technician_id,senior_technician_id,tech:profiles!technician_id(full_name),senior:profiles!senior_technician_id(full_name)";
   // Columns added by migration 029: priority and the longer request text.
   const DSP_VISIT_EXTRA = ",priority,request_details";
+  // Added by migration 031: the AC unit and sublocation a concern is about.
+  const DSP_VISIT_LINK = ",equipment_id,sublocation_id,equipment(name,model,serial_number),sublocations(name)";
   const DSP_VISIT_BASE = "id,reference,client_id,state,service_details,scheduled_at,technician_id,tech:profiles!technician_id(full_name)";
   const DSP_CLIENT_COLS = "id,name,address,phone,contact_person,initial_visit_note";
   const DSP_CLIENT_BASE = "id,name,address,phone";
@@ -2222,6 +2226,8 @@
     person: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>`
   };
 
+  const dspUnit = (e) => (e ? [e.name, e.model, e.serial_number ? `SN ${e.serial_number}` : ""].filter(Boolean).join(" · ") : "");
+
   function dspConcernListHtml() {
     const { q: needle, concern, priority, status } = dspMgmt;
     const n = needle.trim().toLowerCase();
@@ -2236,7 +2242,7 @@
       const pri = dspPriority(v), wait = dspWaiting(v);
       return `<div class="dsp-item" tabindex="0" data-dsp-job="${v.id}" data-dsp-kind="concern">
         <span class="dsp-ico">${dspIcon(c.name)}</span>
-        <div class="dsp-who"><b>${esc(c.name)}</b><div class="dsp-site">${DSP_ICON.pin}<span>${esc(c.address || "No site address")}</span></div></div>
+        <div class="dsp-who"><b>${esc(c.name)}</b><div class="dsp-site">${DSP_ICON.pin}<span>${esc([v.sublocations?.name, c.address || "No site address"].filter(Boolean).join(" · "))}</span></div></div>
         <span class="dsp-badge ${dspBadgeCls(v.service_details)}">${esc(v.service_details || "—")}</span>
         <span class="dsp-pri ${pri}">${dspPriLabel(pri)}</span>
         <span class="dsp-wait ${wait}">${dspWaitLabel(wait)}</span>
@@ -2265,6 +2271,7 @@
 
   function dispatchManagementHtml(clients, visits) {
     const byId = new Map(clients.map((c) => [c.id, c]));
+    dspMgmt.clients = clients;
     dspMgmt.jobs = visits.filter(dspIsOpen).map((v) => ({ v, c: byId.get(v.client_id) })).filter((j) => j.c);
     const concerns = [...new Set([...DSP_CONCERNS, ...dspMgmt.jobs.map((j) => j.v.service_details).filter(Boolean)])];
     const nConcern = dspMgmt.jobs.filter((j) => !dspIsAssigned(j.v)).length, nAssigned = dspMgmt.jobs.length - nConcern;
@@ -2272,8 +2279,9 @@
     return `
       <div class="dsp-mgmt" id="dsp-mgmt">
         <section class="dsp-panel">
-          <div class="dsp-panel-hd"><h2>Existing Client Concerns <span class="dsp-count">${nConcern}</span></h2>
+          <div class="dsp-panel-hd dsp-hd-row"><div><h2>Existing Client Concerns <span class="dsp-count">${nConcern}</span></h2>
             <div class="muted">Clients with open service concerns that still need a technician or a schedule.</div></div>
+            <button type="button" class="btn primary small" data-dsp-concern>+ New Concern</button></div>
           <div class="dsp-tools">
             <label class="dsp-field dsp-msearch"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
               <input id="dsp-mq" type="search" placeholder="Search client, site, address, or concern" value="${esc(dspMgmt.q)}"></label>
@@ -2303,7 +2311,7 @@
         ${row("Request:", v.request_details || v.service_details)}
         ${v.request_details ? row("Concern:", v.service_details) : ""}
         ${row("Initial Visit Note:", c.initial_visit_note)}
-        ${row("Site:", c.address)}${row("Contact:", contact)}${row("Preferred time:", when)}${row("Reference:", v.reference)}`;
+        ${row("Site:", c.address)}${row("Location:", v.sublocations?.name)}${row("AC unit:", dspUnit(v.equipment))}${row("Contact:", contact)}${row("Preferred time:", when)}${row("Reference:", v.reference)}`;
     }
     return `<div class="dsp-tip-hd">${esc(c.name)}</div><div class="muted">Job details</div>
       ${row("Schedule:", when)}${row("Request:", v.request_details || v.service_details)}
@@ -2339,6 +2347,7 @@
     const bind = (id, key) => document.getElementById(id).addEventListener(key === "q" ? "input" : "change", (e) => { dspMgmt[key] = e.target.value; relist(); });
     bind("dsp-mq", "q"); bind("dsp-mconcern", "concern"); bind("dsp-mpri", "priority"); bind("dsp-mstat", "status");
     root.addEventListener("click", (e) => {
+      if (e.target.closest("[data-dsp-concern]")) { dspHideTip(); openConcernEditor(); return; }
       const edit = e.target.closest("[data-dsp-edit]"), assign = e.target.closest("[data-dsp-assign]");
       if (!edit && !assign) return;
       dspHideTip();
@@ -2562,6 +2571,8 @@
     const concerns = [...DSP_CONCERNS];
     if (job?.service_details && !concerns.includes(job.service_details)) concerns.unshift(job.service_details);
     const pri = job ? dspPriority(job) : "medium";
+    const mj = job && dspMgmt.jobs.find((x) => x.v.id === job.id)?.v;
+    const linked = mj ? [mj.sublocations?.name && `Location: ${mj.sublocations.name}`, mj.equipment && `AC unit: ${dspUnit(mj.equipment)}`].filter(Boolean).join("   ·   ") : "";
     openDialog(`
       <div class="dsp-dlg-hd">
         <div><h1>${creating ? "New Client" : "Edit Client"}</h1>
@@ -2585,6 +2596,7 @@
             <div><label>Priority</label>
               <div class="dsp-seg" role="radiogroup" aria-label="Priority">${DSP_PRIORITIES.map(([k, t]) => `<label class="${k}"><input type="radio" name="dsp-pri" value="${k}" ${k === pri ? "checked" : ""}><span>${t}</span></label>`).join("")}</div></div>
           </div>
+          ${linked ? `<div class="muted dsp-hint">${esc(linked)}</div>` : ""}
           <label>Request details <span class="muted">(optional)</span></label>
           <textarea id="dsp-req" rows="2" placeholder="What the client reported, e.g. units affected, where, since when">${esc(job?.request_details || "")}</textarea>
         </section>
@@ -2668,6 +2680,113 @@
       const r = await writeTry(fresh);
       // A client created a moment ago would be left with no job if the job failed, so take it back out.
       if (r.error && !clientId) await db.from("clients").delete().eq("id", id);
+      return r;
+    });
+    if (res.error) return fail(res.error.message);
+    closeDialog(); render("dispatch");
+  }
+
+  // New customer concern for an existing client. It is one open job (service_visits row) with no technician.
+  // Assign later edits this same row, so no duplicate is created. The Service Report is not involved.
+  async function openConcernEditor() {
+    const clients = dspMgmt.clients || [];
+    openDialog(`
+      <div class="dsp-dlg-hd">
+        <div><h1>New Concern</h1><div class="muted">Log a customer's issue. Assign a technician and schedule from the list afterwards.</div></div>
+        <button type="button" class="dsp-x" id="dsp-x" aria-label="Close">&times;</button>
+      </div>
+      <div class="dsp-dlg-body">
+        <section class="dsp-sec"><h3>Where</h3>
+          <label>Client *</label>
+          <select id="nc-client"><option value="">— Choose a client —</option>${clients.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}</select>
+          <div class="muted dsp-hint">New customer? Close this and use + New Client first, then add their concern.</div>
+          <div class="dsp-two">
+            <div><label>Site / sublocation</label><select id="nc-sub" disabled><option value="">— Choose a client first —</option></select></div>
+            <div><label>AC unit (Equipment Registry)</label><select id="nc-unit" disabled><option value="">— Choose a client first —</option></select></div>
+          </div>
+        </section>
+        <section class="dsp-sec"><h3>Issue</h3>
+          <div class="dsp-two">
+            <div><label>Concern *</label><select id="nc-concern">${DSP_CONCERNS.map((x) => `<option>${esc(x)}</option>`).join("")}</select></div>
+            <div><label>Priority</label>
+              <div class="dsp-seg" role="radiogroup" aria-label="Priority">${DSP_PRIORITIES.map(([k, t]) => `<label class="${k}"><input type="radio" name="dsp-pri" value="${k}" ${k === "medium" ? "checked" : ""}><span>${t}</span></label>`).join("")}</div></div>
+          </div>
+          <label>Issue description *</label>
+          <textarea id="nc-desc" rows="3" placeholder="What the customer reported, e.g. unit not cooling since Monday, water dripping from the indoor unit"></textarea>
+        </section>
+        <section class="dsp-sec"><h3>Preferred schedule <span class="muted">(optional)</span></h3>
+          <div class="dsp-two">
+            <div><label>Preferred date</label><input id="nc-date" type="date"></div>
+            <div><label>Preferred time</label><input id="nc-time" type="time"></div>
+          </div>
+          <div class="muted dsp-hint">With a date and time the concern shows as Needs Technician, otherwise Waiting to Schedule. Times are Manila time.</div>
+        </section>
+      </div>
+      <div class="dsp-dlg-ft">
+        <div class="err" id="dsp-err"></div>
+        <button class="btn ghost" id="dsp-cancel">Cancel</button>
+        <button class="btn primary" id="nc-save">Save Concern</button>
+      </div>`);
+    document.getElementById("dialog").classList.add("dsp-dlg");
+    document.getElementById("dsp-x").onclick = closeDialog;
+    document.getElementById("dsp-cancel").onclick = closeDialog;
+    const $c = (id) => document.getElementById(id);
+    let units = [];
+    const unitLabel = (e) => [e.name, e.equipment_brands?.name, e.model, e.serial_number ? `SN ${e.serial_number}` : ""].filter(Boolean).join(" · ");
+    const fillUnits = () => {
+      const sub = $c("nc-sub").value;
+      const list = units.filter((u) => !sub || u.sublocation_id === sub);
+      $c("nc-unit").innerHTML = `<option value="">${list.length ? "— Not sure / general —" : "No registered units here"}</option>` + list.map((u) => `<option value="${esc(u.id)}">${esc(unitLabel(u))}</option>`).join("");
+      $c("nc-unit").disabled = false;
+    };
+    $c("nc-client").addEventListener("change", async () => {
+      const id = $c("nc-client").value;
+      $c("nc-sub").disabled = $c("nc-unit").disabled = true;
+      if (!id) { $c("nc-sub").innerHTML = $c("nc-unit").innerHTML = `<option value="">— Choose a client first —</option>`; return; }
+      $c("nc-sub").innerHTML = $c("nc-unit").innerHTML = `<option value="">Loading…</option>`;
+      const [sr, er] = await Promise.all([
+        db.from("sublocations").select("id,name").eq("client_id", id).order("name"),
+        db.from("equipment").select("id,name,model,serial_number,sublocation_id,status,equipment_brands(name)").eq("client_id", id).neq("status", "decommissioned").order("name")
+      ]);
+      if ($c("nc-client").value !== id) return;  // the choice changed while loading
+      units = er.data || [];
+      $c("nc-sub").innerHTML = `<option value="">${(sr.data || []).length ? "— Whole site / not sure —" : "No sublocations recorded"}</option>` + (sr.data || []).map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("");
+      $c("nc-sub").disabled = false;
+      fillUnits();
+    });
+    $c("nc-sub").addEventListener("change", fillUnits);
+    $c("nc-save").onclick = (e) => saveConcern(e.currentTarget);
+  }
+
+  async function saveConcern(btn) {
+    const val = (id) => (document.getElementById(id)?.value || "").trim();
+    const fail = (m) => { document.getElementById("dsp-err").textContent = m; };
+    const clientId = val("nc-client"), desc = val("nc-desc"), date = val("nc-date"), time = val("nc-time");
+    if (!clientId) return fail("Choose the client this concern is for.");
+    if (!desc) return fail("Describe the customer's issue.");
+    if ((date && !time) || (time && !date)) return fail("Set both a preferred date and time, or leave both empty.");
+    const subEl = document.getElementById("nc-sub"), unitEl = document.getElementById("nc-unit");
+    const subId = subEl.value || null, unitId = unitEl.value || null;
+    const subName = subId ? subEl.selectedOptions[0].textContent : null, unitName = unitId ? unitEl.selectedOptions[0].textContent : null;
+    const scheduled_at = date && time ? `${date}T${time}:00+08:00` : null;
+    const priority = document.querySelector('input[name="dsp-pri"]:checked')?.value || "medium";
+    const base = {
+      client_id: clientId, service_details: val("nc-concern"), scheduled_at, dispatch_status: "unscheduled", state: "draft",
+      technician_id: null, senior_technician_id: null,
+      reference: "CP-" + new Date().toISOString().slice(2, 10).replace(/-/g, "") + "-" + Math.random().toString(36).slice(2, 6).toUpperCase(),
+      visit_date: scheduled_at || new Date().toISOString()
+    };
+    const withUnit = [unitName && `AC unit: ${unitName}`, subName && `Location: ${subName}`].filter(Boolean).join(" | ");
+    // Newest columns first so this still saves before migrations 029 and 031 are run.
+    const attempts = [
+      { ...base, sublocation_id: subId, equipment_id: unitId, priority, request_details: desc },
+      { ...base, sublocation_id: subId, priority, request_details: [withUnit, desc].filter(Boolean).join("\n") },
+      { ...base, priority, request_details: [withUnit, desc].filter(Boolean).join("\n") },
+      { ...base, service_details: [base.service_details, withUnit, desc].filter(Boolean).join(" - ") }
+    ];
+    const res = await withBusy(btn, "Saving…", async () => {
+      let r;
+      for (const f of attempts) { r = await db.from("service_visits").insert(f); if (!dspMissingCol(r.error)) break; }
       return r;
     });
     if (res.error) return fail(res.error.message);
