@@ -1836,11 +1836,9 @@
   const rptItems = (key, arr, label) => `<div class="rc-items" data-rlist="${key}">${arr.map((t, i) => `<div class="rc-item"><span class="dot"></span><input data-ritem="${key}" data-i="${i}" value="${esc(t)}" placeholder="${label}"><button type="button" class="rc-x" data-rdel="${key}" data-i="${i}" aria-label="Remove item" title="Remove">&times;</button></div>`).join("")}<button type="button" class="rc-add" data-radd="${key}">+ Add item</button></div>`;
 
   const rptTabs = () => `<div class="rtabs rpt2-tabs"><button class="rtab ${rpt.tab === "info" ? "on" : ""}" data-rtab2="info">Report &amp; Info</button><button class="rtab ${rpt.tab === "equip" ? "on" : ""}" data-rtab2="equip">Equipment Data</button></div>`;
-  // Equipment Data header: no sidebar and no Edit/Print, just the report reference, client and visit date plus the tabs.
+  // Equipment Data header: no sidebar, no Edit/Print and no reference strip, just the tabs.
   function rptEquipHead(v) {
-    return `<div class="rpt2-crumb"><a href="#" data-rtab2="info">Service Reports</a> &nbsp;/&nbsp; <b>${esc(v.reference || "")}</b></div>
-      <div class="rc eqt-strip"><span><b>Report Ref:</b> ${esc(v.reference || "—")}</span><span><b>Client:</b> ${esc(v.clients?.name || "")}</span><span><b>Visit Date:</b> ${v.visit_date ? esc(dspFmtDay(dspYmd(v.visit_date))) : "—"}</span></div>
-      ${rptTabs()}`;
+    return rptTabs();
   }
 
   function rptHead(v, editing) {
