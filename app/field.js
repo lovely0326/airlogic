@@ -601,10 +601,10 @@
       { id: "history", svg: svgHistory, label: "History" },
       { id: "more", svg: svgMore, label: "More" },
     ];
-    // Senior tech: Jobs | Review | Units | More
+    // Senior tech: Jobs | Review | Units | History | More
     // Others:      Jobs | Units | History | More
     const tabs = role === "senior_tech"
-      ? [all[0], all[1], all[2], all[4]]
+      ? [all[0], all[1], all[2], all[3], all[4]]
       : [all[0], all[2], all[3], all[4]];
     nav.innerHTML = tabs.map(t => `<button data-tab="${t.id}">${t.svg}${esc(t.label)}</button>`).join("");
     nav.querySelectorAll("button").forEach((b) => b.onclick = () => {
