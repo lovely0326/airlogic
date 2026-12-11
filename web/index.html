@@ -717,7 +717,7 @@
   .dsp-cli { display: flex; align-items: center; gap: 8px; }
   /* Job Management: two panels that scroll on their own, same pattern as Equipment */
   #app-view > main#page.fixed-page > .page-hd { flex: none; }
-  .dsp-new { margin-left: auto; }
+  .dsp-new { margin-left: auto; display: flex; gap: 8px; }
   .dsp-hd-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
   .dsp-hd-row .btn { flex: none; white-space: nowrap; }
   .page-hd.dsp-hd { flex-wrap: nowrap; justify-content: flex-start; gap: 16px; margin-bottom: 10px; }
@@ -1162,7 +1162,7 @@
         <div class="page-hd dsp-hd">
           <h1>Dispatch</h1>
           <div class="dsp-tabs">${tabs.map(([k, t]) => `<button data-dsp-tab="${k}" class="${dspUi.tab === k ? "active" : ""}">${t}</button>`).join("")}</div>
-          ${dspUi.tab === "management" ? `<button class="btn primary dsp-new" data-dsp-new>+ New Client</button>` : ""}
+          ${dspUi.tab === "management" ? `<div class="dsp-new"><button class="btn primary" data-dsp-concern>+ New Concern</button><button class="btn primary" data-dsp-new>+ New Client</button></div>` : ""}
         </div>
         ${body}`;
     },
@@ -2279,9 +2279,8 @@
     return `
       <div class="dsp-mgmt" id="dsp-mgmt">
         <section class="dsp-panel">
-          <div class="dsp-panel-hd dsp-hd-row"><div><h2>Existing Client Concerns <span class="dsp-count">${nConcern}</span></h2>
+          <div class="dsp-panel-hd"><h2>Existing Client Concerns <span class="dsp-count">${nConcern}</span></h2>
             <div class="muted">Clients with open service concerns that still need a technician or a schedule.</div></div>
-            <button type="button" class="btn primary small" data-dsp-concern>+ New Concern</button></div>
           <div class="dsp-tools">
             <label class="dsp-field dsp-msearch"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
               <input id="dsp-mq" type="search" placeholder="Search client, site, address, or concern" value="${esc(dspMgmt.q)}"></label>
@@ -2347,7 +2346,6 @@
     const bind = (id, key) => document.getElementById(id).addEventListener(key === "q" ? "input" : "change", (e) => { dspMgmt[key] = e.target.value; relist(); });
     bind("dsp-mq", "q"); bind("dsp-mconcern", "concern"); bind("dsp-mpri", "priority"); bind("dsp-mstat", "status");
     root.addEventListener("click", (e) => {
-      if (e.target.closest("[data-dsp-concern]")) { dspHideTip(); openConcernEditor(); return; }
       const edit = e.target.closest("[data-dsp-edit]"), assign = e.target.closest("[data-dsp-assign]");
       if (!edit && !assign) return;
       dspHideTip();
@@ -2797,6 +2795,7 @@
     const tabs = document.querySelectorAll("[data-dsp-tab]");
     if (!tabs.length) return;
     tabs.forEach((b) => b.addEventListener("click", () => { dspHideTip(); dspUi.tab = b.dataset.dspTab; render("dispatch"); }));
+    document.querySelectorAll("[data-dsp-concern]").forEach((b) => b.addEventListener("click", () => { dspHideTip(); openConcernEditor(); }));
     document.querySelectorAll("[data-dsp-new]").forEach((b) => b.addEventListener("click", () => openDispatchEditor(null)));
     if (dspUi.tab === "summary") renderDispatchSummary(); else wireDispatchMgmt();
   }
