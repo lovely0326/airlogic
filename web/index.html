@@ -226,6 +226,38 @@
   }
 
 
+
+  /* ---- Equipment Data tab: readings table ---- */
+  .eqt-sync { display: flex; align-items: center; gap: 14px; background: #fff; border: 1px solid #e3e8ef; border-radius: 12px; padding: 12px 16px; margin-bottom: 12px; }
+  .eqt-sync > div { flex: 1 1 auto; } .eqt-sync-t { font-weight: 800; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: #0f2a47; }
+  .eqt-sync .btn { flex: none; }
+  .eqt-card { background: #fff; border: 1px solid #e3e8ef; border-radius: 12px; padding: 14px 14px 10px; min-width: 0; }
+  .eqt-scope { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: #0f2a47; }
+  .eqt-pill { text-transform: none; letter-spacing: 0; font-weight: 600; font-size: 13px; background: #e6f4f1; color: #0f766e; border: 1px solid #b7ddd5; border-radius: 8px; padding: 5px 11px; }
+  .eqt-filters { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin: 12px 0; padding: 10px 0; border-top: 1px solid #eef1f6; border-bottom: 1px solid #eef1f6; }
+  .eqt-filters label { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; }
+  .eqt-filters select { font: inherit; font-weight: 400; min-width: 150px; width: auto; padding: 8px 10px; border: 1px solid #d5dce6; border-radius: 8px; background: #fff; }
+  .eqt-filters .btn { margin-left: auto; }
+  .eqt-wrap { --eqt-h1: 96px; overflow: auto; max-height: 58vh; border: 1px solid #e3e8ef; border-radius: 10px; scrollbar-width: auto; scrollbar-color: #9aa6b8 #eef2f7; }
+  .eqt-wrap::-webkit-scrollbar { display: block; width: 12px; height: 12px; } .eqt-wrap::-webkit-scrollbar-track { background: #eef2f7; } .eqt-wrap::-webkit-scrollbar-thumb { background: #9aa6b8; border-radius: 6px; }
+  .eqt { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: 13.5px; }
+  .eqt th { text-transform: none; letter-spacing: 0; font-size: 13.5px; }
+  .eqt .eqt-h2 { font-size: 12.5px; }
+  .eqt th, .eqt td { padding: 7px 10px; border-bottom: 1px solid #eef1f6; border-right: 1px solid #eef1f6; text-align: center; white-space: nowrap; }
+  .eqt thead th { position: sticky; top: 0; z-index: 3; background: #14253c; color: #fff; border-color: #2a3d57; font-weight: 700; }
+  .eqt thead tr:nth-child(2) th { top: var(--eqt-h1); background: #eef2f7; color: #1f2937; font-weight: 600; z-index: 3; }
+  .eqt .eqt-corner { position: sticky; left: 0; z-index: 5; text-align: left; min-width: 200px; vertical-align: middle; }
+  .eqt .eqt-unit { min-width: 220px; vertical-align: top; padding: 9px 10px; }
+  .eqt-model { text-transform: uppercase; font-size: 13px; letter-spacing: .02em; }
+  .eqt-chip { display: inline-block; margin: 4px 0; background: #fff; color: #14253c; border-radius: 999px; padding: 1px 10px; font-size: 12px; font-weight: 600; }
+  .eqt-id, .eqt-sub { font-weight: 400; font-size: 12.5px; color: #dbe5f1; }
+  .eqt .eqt-lbl { position: sticky; left: 0; z-index: 2; background: #fff; text-align: left; font-weight: 700; min-width: 200px; box-shadow: 1px 0 0 #e3e8ef; }
+  .eqt tbody tr:nth-child(even) th.eqt-lbl, .eqt tbody tr:nth-child(even) td { background: #fafbfd; }
+  .eqt tbody tr:nth-child(even) th.eqt-lbl { background: #fafbfd; }
+  .eqt td.eqt-act { font-weight: 700; color: #1d2433; min-width: 100px; } .eqt td.eqt-act.empty { color: #b7bec9; font-weight: 400; }
+  .eqt td.eqt-act.bad { color: #b42323; background: #fde8e8 !important; }
+  .eqt td.eqt-std { color: #64748b; min-width: 110px; }
+
   /* ---- Service Reports: client list + editable report + print preview ---- */
   #app-view > main#page.fixed-page:has(.rpt2) { padding: 10px 20px 14px; }
   .rpt2 { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 18px; }
@@ -2010,10 +2042,10 @@
     if (inspectIdx == null) inspState = { unit: null, page: 0 };
     if ($(target)) $(target).innerHTML = `<div class="pad">${skeleton()}</div>`;
     const { data: v, error } = await db.from("service_visits")
-      .select("id,reference,visit_date,state,sublocation,technician_name,clients(name,email)").eq("id", id).single();
+      .select("id,reference,client_id,visit_date,state,sublocation,technician_name,clients(name,email)").eq("id", id).single();
     if (error) { $(target).innerHTML = `<div class="notice"><b>Could not open visit.</b><div class="muted">${esc(error.message)}</div></div>`; return; }
     const { data: jobs } = await db.from("service_jobs")
-      .select("id, equipment(name, model, serial_number, sublocations(name), equipment_brands(name)), reading_lines(value, is_out_of_range, measurement_fields(name, unit, standard, section, sequence)), checklist_lines(id, phase, key, label, value, section, standard)")
+      .select("id, updated_at, equipment(client_id, name, model, serial_number, sublocations(name), equipment_brands(name), equipment_categories(name)), reading_lines(value, is_out_of_range, measurement_fields(name, unit, standard, section, sequence)), checklist_lines(id, phase, key, label, value, section, standard)")
       .eq("visit_id", id);
     const list = (jobs || []).slice().sort((x, y) =>
       (x.equipment?.sublocations?.name || "").localeCompare(y.equipment?.sublocations?.name || "") ||
@@ -2024,7 +2056,7 @@
     const rtab = (key, text) => `<button class="rtab ${tab === key ? "on" : ""}" data-rtab="${key}">${text}</button>`;
     let body;
     try {
-      if (tab === "equip") body = equipTab(list);
+      if (tab === "equip") body = equipTab(list, v);
       else if (tab === "report") {
         const scope = unitIdx != null && list[unitIdx] ? [list[unitIdx]] : list;
         body = `<div class="back-row"><button class="link big" data-back-list>← Back to equipment checks</button></div>${ownerReport(v, scope)}`;
@@ -2048,11 +2080,11 @@
 
     const back = host.querySelector("[data-back-visits]");
     if (back) back.onclick = () => render("visits");
-    host.querySelectorAll("[data-rtab]").forEach((b) => b.onclick = () => openReport(id, b.dataset.rtab, target));
+    host.querySelectorAll("[data-rtab]").forEach((b) => b.onclick = () => { eqSynced = false; openReport(id, b.dataset.rtab, target); });
     host.querySelectorAll("[data-log]").forEach((b) => b.onclick = () => openReport(id, "info", target, Number(b.dataset.log)));
     host.querySelectorAll("[data-gen-unit]").forEach((b) => b.onclick = () => openReport(id, "report", target, null, Number(b.dataset.genUnit)));
     host.querySelectorAll("[data-back-list]").forEach((b) => b.onclick = () => openReport(id, "info", target));
-    if (tab === "equip") bindEquip(host);
+    if (tab === "equip") bindEquip(host, id, target);
 
     const gen = host.querySelector("[data-generate]");
     if (gen) gen.onclick = () => openReport(id, "report", target);
@@ -2345,96 +2377,84 @@
       </article>`;
   }
 
-  function equipTab(list) {
-    if (!list.length) return `<div class="panel"><div class="empty">No equipment on this visit yet.</div></div>`;
-    const units = list.map((j, i) => ({
-      i, job: j,
-      name: j.equipment?.name || "Unit",
-      model: j.equipment?.model || "",
-      serial: j.equipment?.serial_number || "",
-      sub: j.equipment?.sublocations?.name || "—",
-      brand: j.equipment?.equipment_brands?.name || "—",
-      logged: (j.reading_lines || []).some((r) => r.value != null) || (j.checklist_lines || []).some((c) => c.value != null),
-    }));
-    const subs = [...new Set(units.map((u) => u.sub))];
-    const brands = [...new Set(units.map((u) => u.brand))];
+  // ---- Equipment Data tab: one readings table for the units on this visit, grouped by unit ----
+  let eqCtx = null, eqSynced = false;
+  const eqFmtWhen = (iso) => iso ? new Date(iso).toLocaleString("en-US", { timeZone: "Asia/Manila", year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "—";
 
-    // Every measurement used on this visit (all units)
-    const meas = new Map();
-    list.forEach((j) => (j.reading_lines || []).forEach((r) => {
-      const m = r.measurement_fields;
-      if (m && !meas.has(m.name)) meas.set(m.name, m);
-    }));
-    const measRows = [...meas.values()]
-      .sort((a, b) => (a.section || "").localeCompare(b.section || "") || (a.sequence ?? 0) - (b.sequence ?? 0));
-
-    // Every inspection item used on this visit (all units)
-    const chk = new Map();
-    list.forEach((j) => (j.checklist_lines || []).forEach((c) => { if (!chk.has(c.key)) chk.set(c.key, c); }));
-    const chkRows = [...chk.values()].sort((a, b) => (a.phase ?? 0) - (b.phase ?? 0) || String(a.key).localeCompare(String(b.key)));
-
-    const card = (u) => {
-      const j = u.job;
-      const measBody = measRows.map((m) => {
-        const r = (j.reading_lines || []).find((x) => x.measurement_fields?.name === m.name);
-        const st = !r ? "empty" : r.is_out_of_range ? "bad" : "ok";
-        return `<tr><td class="ri-name">${esc(m.name)}<small>${esc(m.unit)}</small></td>
-          <td class="std">${esc(m.standard) || "—"}</td>
-          <td class="act ${st}">${r ? `<span class="dot"></span>${esc(r.value)}` : "—"}</td></tr>`;
-      }).join("");
-      let lastSection = null;
-      const chkBody = chkRows.map((c) => {
-        const r = (j.checklist_lines || []).find((x) => x.key === c.key);
-        const v = r ? r.value : null;
-        const st = v == null ? "empty" : (/^normal$/i.test(v) || v === "—" ? "ok" : "bad");
-        const head = c.section !== lastSection ? `<tr class="u-sub"><td colspan="3">${esc(c.section)}</td></tr>` : "";
-        lastSection = c.section;
-        return `${head}<tr><td class="ri-name">${esc(c.label)}</td>
-          <td class="std">${esc(c.standard) || "—"}</td>
-          <td class="act ${st}">${v != null ? `<span class="dot"></span>${esc(v)}` : "—"}</td></tr>`;
-      }).join("");
-      return `<details class="u-card" data-u="${u.i}" data-sub="${esc(u.sub)}" data-brand="${esc(u.brand)}">
-        <summary class="u-head">
-          <div><div class="u-name">${esc(u.name)}</div>
-            <div class="u-meta">${esc(u.brand)} ${esc(u.model)} · ${esc(u.serial)} · ${esc(u.sub)}</div></div>
-          <span class="spill ${u.logged ? "s-ok" : "s-warn"}">${u.logged ? "Logged" : "Pending"}</span>
-        </summary>
-        <div class="u-body">
-          <table class="u-table">
-            <thead><tr><th>Item</th><th>Standard</th><th>Actual</th></tr></thead>
-            <tbody>
-              ${measBody ? `<tr class="u-sec"><td colspan="3">Measurements</td></tr>${measBody}` : ""}
-              ${chkBody ? `<tr class="u-sec"><td colspan="3">Inspection</td></tr>${chkBody}` : ""}
-            </tbody>
-          </table>
-        </div>
-      </details>`;
-    };
-
-    return `
-      <div class="eq-filters">
-        <label>Sublocation <select id="eq-sub"><option value="">All</option>${subs.map((x) => `<option>${esc(x)}</option>`).join("")}</select></label>
-        <label>Brand <select id="eq-brand"><option value="">All</option>${brands.map((x) => `<option>${esc(x)}</option>`).join("")}</select></label>
-        <button class="link" id="eq-clear" type="button">Clear</button>
-        <span class="eq-count">${units.length} units</span>
-      </div>
-      <div class="u-list-wrap"><div class="u-list">${units.map(card).join("")}</div></div>
-      <p class="legend"><span class="lg ok"></span>Within standard <span class="lg bad"></span>Outside standard <span class="lg"></span>Not recorded</p>`;
+  // Header cell group + two value columns (Actual, Mfr. Std.) for every unit, rows for every reading or inspection item.
+  function eqTableHtml() {
+    const { units, measRows, chkRows } = eqCtx;
+    if (!units.length) return `<div class="empty">No units match these filters.</div>`;
+    const head1 = units.map((u) => `<th colspan="2" class="eqt-unit">
+      <div class="eqt-model">${esc([u.brand !== "—" ? u.brand : "", u.model].filter(Boolean).join(" ") || u.name)}</div>
+      ${u.type || u.brand !== "—" ? `<span class="eqt-chip">${esc([u.brand !== "—" ? u.brand : "", u.type].filter(Boolean).join(" · "))}</span>` : ""}
+      <div class="eqt-id">${esc(u.name)}</div><div class="eqt-sub">${esc(u.sub)}</div></th>`).join("");
+    const head2 = units.map(() => `<th class="eqt-h2">Actual</th><th class="eqt-h2">Mfr. Std.</th>`).join("");
+    const cell = (val, bad) => `<td class="eqt-act${val == null || val === "" ? " empty" : ""}${bad ? " bad" : ""}">${val == null || val === "" ? "—" : esc(val)}</td>`;
+    const chkBody = chkRows.map((c) => `<tr><th scope="row" class="eqt-lbl">${esc(c.label || c.key)}</th>${units.map((u) => {
+      const r = (u.job.checklist_lines || []).find((x) => x.key === c.key), v = r ? r.value : null;
+      const std = (r && r.standard) || c.standard || "";
+      return cell(v, v != null && !(/^normal$/i.test(v) || v === "—" || (std && String(v).trim().toLowerCase() === String(std).trim().toLowerCase()))) + `<td class="eqt-std">${esc(std) || "—"}</td>`;
+    }).join("")}</tr>`).join("");
+    const measBody = measRows.map((m) => `<tr><th scope="row" class="eqt-lbl">${esc(m.name)}</th>${units.map((u) => {
+      const r = (u.job.reading_lines || []).find((x) => x.measurement_fields?.name === m.name);
+      return cell(r && r.value != null ? `${r.value}${m.unit ? " " + m.unit : ""}` : null, r && r.is_out_of_range) + `<td class="eqt-std">${esc(m.standard) || "—"}</td>`;
+    }).join("")}</tr>`).join("");
+    return `<table class="eqt"><thead><tr><th rowspan="2" class="eqt-corner">Inspection Component / Reading</th>${head1}</tr><tr>${head2}</tr></thead><tbody>${chkBody}${measBody}</tbody></table>`;
   }
 
-  function bindEquip(host) {
-    const sub = host.querySelector("#eq-sub");
-    const brand = host.querySelector("#eq-brand");
-    const clear = host.querySelector("#eq-clear");
-    if (!sub || !brand) return;
+  function equipTab(list, v) {
+    // Only units that belong to this visit's client.
+    const mine = list.filter((j) => !j.equipment?.client_id || !v?.client_id || j.equipment.client_id === v.client_id);
+    if (!mine.length) return `<div class="panel"><div class="empty">No equipment on this visit yet.</div></div>`;
+    const units = mine.map((j) => ({
+      job: j, name: j.equipment?.name || "Unit", model: j.equipment?.model || "", serial: j.equipment?.serial_number || "",
+      sub: j.equipment?.sublocations?.name || "—", brand: j.equipment?.equipment_brands?.name || "—", type: j.equipment?.equipment_categories?.name || "—"
+    }));
+    units.forEach((u) => { if (u.type === "—") u.type = ""; });
+    const meas = new Map();
+    mine.forEach((j) => (j.reading_lines || []).forEach((r) => { const m = r.measurement_fields; if (m && !meas.has(m.name)) meas.set(m.name, m); }));
+    const measRows = [...meas.values()].sort((a, b) => (a.section || "").localeCompare(b.section || "") || (a.sequence ?? 0) - (b.sequence ?? 0));
+    const chk = new Map();
+    mine.forEach((j) => (j.checklist_lines || []).forEach((c) => { if (!chk.has(c.key)) chk.set(c.key, c); }));
+    const chkRows = [...chk.values()].sort((a, b) => (a.phase ?? 0) - (b.phase ?? 0) || String(a.key).localeCompare(String(b.key)));
+    eqCtx = { all: units, units, measRows, chkRows };
+    const opt = (arr) => [...new Set(arr.filter((x) => x && x !== "—"))].sort((a, b) => a.localeCompare(b)).map((x) => `<option>${esc(x)}</option>`).join("");
+    const lines = mine.reduce((n, j) => n + (j.reading_lines || []).filter((r) => r.value != null).length + (j.checklist_lines || []).filter((c) => c.value != null).length, 0);
+    const last = mine.map((j) => j.updated_at).filter(Boolean).sort().pop();
+    return `
+      <div class="eqt-sync">
+        <span class="eqt-sync-ico"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="1.8"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></span>
+        <div><div class="eqt-sync-t">Recently logged — Field Entry App</div>
+          <div class="muted">Last sync: ${esc(eqFmtWhen(last))} · ${lines} reading${lines === 1 ? "" : "s"} logged</div></div>
+        ${eqSynced ? `<span class="spill s-ok eqt-insync">In Sync</span>` : ""}
+        <button class="btn ghost" id="eq-sync" type="button">&#8635; Sync</button>
+      </div>
+      <section class="eqt-card">
+        <div class="eqt-scope"><b>Equipment readings — all units this visit</b><span class="eqt-pill">${esc(v?.clients?.name || "")} · ${units.length} unit${units.length === 1 ? "" : "s"} included in this visit</span></div>
+        <div class="eqt-filters">
+          <label>Sublocation <select id="eq-sub"><option value="">All</option>${opt(units.map((u) => u.sub))}</select></label>
+          <label>Brand <select id="eq-brand"><option value="">All</option>${opt(units.map((u) => u.brand))}</select></label>
+          <label>Equipment Type <select id="eq-type"><option value="">All</option>${opt(units.map((u) => u.type))}</select></label>
+          <button class="btn ghost" id="eq-clear" type="button">&#8634; Reset</button>
+        </div>
+        <div class="eqt-wrap" id="eqt-wrap">${eqTableHtml()}</div>
+      </section>`;
+  }
+
+  function bindEquip(host, visitId, target) {
+    const sub = host.querySelector("#eq-sub"), brand = host.querySelector("#eq-brand"), type = host.querySelector("#eq-type"), clear = host.querySelector("#eq-clear");
+    if (!sub || !eqCtx) return;
+    const wrap = host.querySelector("#eqt-wrap");
+    const fixHead = () => { const h = wrap.querySelector("thead tr"); if (h) wrap.style.setProperty("--eqt-h1", `${h.getBoundingClientRect().height}px`); };
     const apply = () => {
-      host.querySelectorAll("[data-u]").forEach((el) => {
-        el.hidden = !((!sub.value || el.dataset.sub === sub.value) && (!brand.value || el.dataset.brand === brand.value));
-      });
+      eqCtx.units = eqCtx.all.filter((u) => (!sub.value || u.sub === sub.value) && (!brand.value || u.brand === brand.value) && (!type.value || u.type === type.value));
+      wrap.innerHTML = eqTableHtml(); wrap.scrollLeft = 0; fixHead();
     };
-    sub.addEventListener("change", apply);
-    brand.addEventListener("change", apply);
-    clear.addEventListener("click", () => { sub.value = ""; brand.value = ""; apply(); });
+    [sub, brand, type].forEach((el) => el.addEventListener("change", apply));
+    clear.addEventListener("click", () => { sub.value = brand.value = type.value = ""; apply(); });
+    fixHead();
+    host.querySelector("#eq-sync").addEventListener("click", () => { eqSynced = true; openReport(visitId, "equip", target); });
   }
   function closeDialog() { $("#dialog-back").classList.add("hidden"); }
   $("#dialog-back").addEventListener("click", (e) => { if (e.target.id === "dialog-back") closeDialog(); });
