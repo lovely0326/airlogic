@@ -894,7 +894,7 @@
               <td><div class="unit">${esc(v.clients?.name)}</div><div class="muted">${esc(v.sublocation)}</div></td>
               <td>${esc(v.technician_name)}</td>
               <td><span class="spill ${tone[v.state] || "s-off"}">${esc(label(v.state))}</span></td>
-              <td class="r"><button class="btn ghost small" ${["approved", "invoiced"].includes(v.state) ? `data-visit-invoice="${esc(v.id)}" data-state="${esc(v.state)}"` : ""}>${esc(action[v.state] || "View")} →</button></td>
+              <td class="r"><button class="btn ghost small" ${["approved", "invoiced"].includes(v.state) ? `data-visit-invoice="${esc(v.id)}" data-state="${esc(v.state)}" data-visit-ref="${esc(v.reference)}"` : ""}>${esc(action[v.state] || "View")} →</button></td>
             </tr>`).join("")}
           </tbody></table>` : `<div class="empty">No visits yet. Click + New visit to add one.</div>`}
         </div>`;
@@ -1042,13 +1042,11 @@
     const done = busy(btn, "Opening…");
     try {
       const visitId = btn.dataset.visitInvoice;
-      const { data: existing, error } = await db.from("invoices")
-        .select("id").eq("visit_id", visitId).order("created_at", { ascending: true }).limit(1).maybeSingle();
-      if (error) throw error;
-      let invoiceId = existing?.id;
+      const visitRef = btn.dataset.visitRef || "";
+      let invoiceId = await findVisitInvoice(visitId, visitRef);
       if (!invoiceId) {
         if (btn.dataset.state !== "approved") throw new Error("No invoice exists for this visit yet.");
-        invoiceId = await createInvoiceForVisit(visitId);
+        invoiceId = await createInvoiceForVisit(visitId, visitRef);
       }
       showInvoiceModal(invoiceId);
     } catch (err) {
@@ -1058,9 +1056,35 @@
     }
   }
 
+  // Invoice number candidates for a visit, e.g. SV-2026-0050 -> INV-2026-0050.
+  const invoiceNumbersFor = (ref) => [...new Set([`INV-${String(ref || "").replace(/^SV-/, "")}`, `INV-${ref}`])].filter((n) => n !== "INV-");
+
+  // Finds the one invoice for a visit: first by invoices.visit_id, then by its number.
+  // A number match with no visit link yet is linked to this visit so later lookups match directly.
+  async function findVisitInvoice(visitId, visitRef) {
+    const { data: byVisit, error } = await db.from("invoices")
+      .select("id").eq("visit_id", visitId).order("created_at", { ascending: true }).limit(1).maybeSingle();
+    if (error) throw error;
+    if (byVisit) return byVisit.id;
+    const numbers = invoiceNumbersFor(visitRef);
+    if (!numbers.length) return null;
+    const { data: byNumber, error: numErr } = await db.from("invoices")
+      .select("id,visit_id").in("number", numbers).limit(1).maybeSingle();
+    if (numErr) throw numErr;
+    if (!byNumber) return null;
+    if (!byNumber.visit_id) {
+      const { error: linkErr } = await db.from("invoices").update({ visit_id: visitId }).eq("id", byNumber.id).is("visit_id", null);
+      if (linkErr) throw linkErr;
+    }
+    return byNumber.id;
+  }
+
   // Creates the invoice for an approved visit: one line per unit serviced.
   // There is no price source in the schema yet, so unit rates start at 0 and must be set.
-  async function createInvoiceForVisit(visitId) {
+  async function createInvoiceForVisit(visitId, visitRef) {
+    const numbers = invoiceNumbersFor(visitRef);
+    const { data: sameNumber } = await db.from("invoices").select("id,visit_id").in("number", numbers).limit(1).maybeSingle();
+    if (sameNumber) throw new Error(`Invoice ${numbers[0]} exists but is linked to a different visit. Fix the link before opening it here.`);
     const { data: v, error: vErr } = await db.from("service_visits")
       .select("id,reference,visit_date,client_id").eq("id", visitId).single();
     if (vErr) throw vErr;
@@ -1083,8 +1107,8 @@
     if (insErr) {
       // Another click or tab created it first: open that one instead of making a duplicate.
       if (insErr.code === "23505") {
-        const { data: again } = await db.from("invoices").select("id").eq("visit_id", visitId).limit(1).maybeSingle();
-        if (again) return again.id;
+        const again = await findVisitInvoice(visitId, visitRef);
+        if (again) return again;
       }
       throw insErr;
     }
