@@ -1843,7 +1843,6 @@
     const [tone, stText] = rptStatus(v), canEdit = rptCanEdit(v), info = rpt.tab === "info";
     return `<div class="rpt2-top"><h1>Service Report</h1>
         ${editing ? `<span class="rpt2-badge edit" id="rpt-badge">Editing report</span>` : `<span class="rpt2-badge ${tone}">${esc(stText)}</span>`}</div>
-      <div class="rc eqt-strip"><span><b>Service Report:</b> ${esc(v.reference || "—")}</span><span><b>Client:</b> ${esc(v.clients?.name || "")}</span><span><b>Visit Date:</b> ${v.visit_date ? esc(dspFmtDay(dspYmd(v.visit_date))) : "—"}</span></div>
       <div class="rpt2-tabrow">${rptTabs()}${info ? `<div class="rpt2-acts">
           ${editing ? `<button class="btn ghost" id="rpt-cancel">Cancel</button><button class="btn primary" id="rpt-save">${rptIco.save}Save Changes</button>`
             : canEdit ? `<button class="btn ghost" id="rpt-edit">${rptIco.edit}Edit</button>` : ""}
