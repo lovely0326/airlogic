@@ -1840,9 +1840,9 @@
   const rptTabs = () => `<div class="rtabs rpt2-tabs"><button class="rtab ${rpt.tab === "info" ? "on" : ""}" data-rtab2="info">Report &amp; Info</button><button class="rtab ${rpt.tab === "equip" ? "on" : ""}" data-rtab2="equip">Equipment Data</button></div>`;
   // One header for both tabs: title and status, the report reference strip, then the tabs. Edit and Print show on Report & Info only.
   function rptHead(v, editing) {
-    const [tone, stText] = rptStatus(v), canEdit = rptCanEdit(v), info = rpt.tab === "info";
+    const canEdit = rptCanEdit(v), info = rpt.tab === "info";
     return `<div class="rpt2-top"><h1>Service Report</h1>
-        ${editing ? `<span class="rpt2-badge edit" id="rpt-badge">Editing report</span>` : `<span class="rpt2-badge ${tone}">${esc(stText)}</span>`}</div>
+        ${editing ? `<span class="rpt2-badge edit" id="rpt-badge">Editing report</span>` : ""}</div>
       <div class="rpt2-tabrow">${rptTabs()}${info ? `<div class="rpt2-acts">
           ${editing ? `<button class="btn ghost" id="rpt-cancel">Cancel</button><button class="btn primary" id="rpt-save">${rptIco.save}Save Changes</button>`
             : canEdit ? `<button class="btn ghost" id="rpt-edit">${rptIco.edit}Edit</button>` : ""}
