@@ -659,9 +659,13 @@
   .dsp-tabs { display: inline-flex; gap: 4px; background: #eef2f7; padding: 4px; border-radius: 10px; margin: 12px 0; }
   .dsp-tabs button { border: 0; background: none; padding: 8px 16px; border-radius: 8px; font: inherit; font-size: 14px; color: #4a5a73; cursor: pointer; }
   .dsp-tabs button.active { background: #fff; color: #0f766e; font-weight: 600; box-shadow: 0 1px 2px rgba(15,23,42,.08); }
-  .dsp-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: #fff; border: 1px solid #e3e8ef; border-radius: 12px; padding: 12px; }
-  .dsp-bar input, .dsp-bar select { padding: 8px 10px; border: 1px solid #d5dce6; border-radius: 8px; font: inherit; font-size: 13.5px; background: #fff; }
-  .dsp-bar .dsp-search { flex: 1 1 260px; min-width: 220px; }
+  .dsp-bar { display: flex; flex-wrap: nowrap; gap: 8px; align-items: center; background: #fff; border: 1px solid #e3e8ef; border-radius: 12px; padding: 12px; overflow-x: auto; }
+  .dsp-bar input, .dsp-bar select { padding: 8px 10px; border: 1px solid #d5dce6; border-radius: 8px; font: inherit; font-size: 13.5px; background: #fff; flex: 0 0 auto; }
+  .dsp-bar .dsp-search { flex: 1 1 220px; min-width: 200px; }
+  .dsp-bar select { min-width: 150px; }
+  .dsp-bar .btn { flex: 0 0 auto; white-space: nowrap; }
+  .dsp-stat-sched { display: inline-flex; align-items: center; gap: 4px; color: #0f766e; font-size: 13px; font-weight: 600; }
+  .dsp-stat-done { display: inline-flex; align-items: center; gap: 4px; color: #15803d; font-size: 13px; font-weight: 600; }
   .dsp-quick { display: inline-flex; }
   .dsp-quick button { border: 1px solid #d5dce6; background: #fff; padding: 7px 12px; margin-left: -1px; font: inherit; font-size: 13px; cursor: pointer; }
   .dsp-quick button:first-child { border-radius: 8px 0 0 8px; }
@@ -1041,12 +1045,13 @@
       const tabs = [["summary", "Job Summary"], ["management", "Job Management"]];
       let body = `<div id="dsp-body"></div>`;
       if (dspUi.tab === "management") {
-        const [{ data: clients, error: ce }, { data: visits, error: ve }] = await Promise.all([
-          db.from("clients").select("id,name,address,phone,contact_person,initial_visit_note").order("name"),
-          db.from("service_visits").select("id,reference,client_id,state,service_details,scheduled_at,dispatch_status,technician_id,senior_technician_id,tech:profiles!technician_id(full_name),senior:profiles!senior_technician_id(full_name)").order("scheduled_at", { ascending: true, nullsFirst: false }).limit(2000)
-        ]);
-        if (ce || ve) throw (ce || ve);
-        body = dispatchManagementHtml(clients || [], visits || []);
+        const loadClients = () => db.from("clients").select(DSP_CLIENT_COLS).order("name");
+        const loadVisits = (cols) => db.from("service_visits").select(cols).order("scheduled_at", { ascending: true, nullsFirst: false }).limit(2000);
+        let [cr, vr] = await Promise.all([loadClients(), loadVisits(DSP_VISIT_COLS)]);
+        if (dspMissingCol(cr.error)) cr = await db.from("clients").select(DSP_CLIENT_BASE).order("name");
+        if (dspMissingCol(vr.error)) vr = await loadVisits(DSP_VISIT_BASE);
+        if (cr.error || vr.error) throw (cr.error || vr.error);
+        body = dispatchManagementHtml(cr.data || [], dspVisits(vr.data));
       }
       return `
         <div class="page-hd">
@@ -2031,11 +2036,22 @@
   const dspIsOpen = (v) => !dspIsDone(v) && v.state !== "cancelled" && v.dispatch_status !== "cancelled" && DSP_OPEN.includes(v.dispatch_status);
   const dspWhen = (iso) => new Date(iso).toLocaleDateString("en-US", { timeZone: "Asia/Manila", weekday: "short", month: "short", day: "numeric", year: "numeric" });
   const dspTime = (iso) => new Date(iso).toLocaleTimeString("en-US", { timeZone: "Asia/Manila", hour: "numeric", minute: "2-digit" });
+  // Reference styling: completed = green check, scheduled = teal calendar icon. Other states keep the app's pills.
   const dspStatus = (s) => {
-    const map = { completed: ["s-ok", "✓ Completed"], scheduled: ["s-info", "Scheduled"], in_progress: ["s-warn", "In progress"], unscheduled: ["s-off", "Unscheduled"], cancelled: ["s-off", "Cancelled"] };
+    if (s === "completed") return `<span class="dsp-stat-done"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>Completed</span>`;
+    if (s === "scheduled") return `<span class="dsp-stat-sched"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>Scheduled</span>`;
+    const map = { in_progress: ["s-warn", "In progress"], unscheduled: ["s-off", "Unscheduled"], cancelled: ["s-off", "Cancelled"] };
     const [cls, text] = map[s] || ["s-off", s || "—"];
     return `<span class="spill ${cls}">${esc(text)}</span>`;
   };
+  // Column lists. Full lists need migrations 023 and 025; the base lists work on the original schema.
+  const DSP_VISIT_COLS = "id,reference,client_id,state,service_details,scheduled_at,dispatch_status,technician_id,senior_technician_id,tech:profiles!technician_id(full_name),senior:profiles!senior_technician_id(full_name)";
+  const DSP_VISIT_BASE = "id,reference,client_id,state,service_details,scheduled_at,technician_id,tech:profiles!technician_id(full_name)";
+  const DSP_CLIENT_COLS = "id,name,address,phone,contact_person,initial_visit_note";
+  const DSP_CLIENT_BASE = "id,name,address,phone";
+  const dspMissingCol = (e) => Boolean(e) && (e.code === "42703" || e.code === "PGRST204" || /does not exist|schema cache/i.test(e.message || ""));
+  // Visits from the base schema have no dispatch_status column, so treat them as unscheduled.
+  const dspVisits = (rows) => (rows || []).map((v) => ({ dispatch_status: "unscheduled", ...v }));
   const dspIcon = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/></svg>`;
   const dspOpts = (list, selected, placeholder) => `<option value="">${placeholder}</option>` + (list || []).map((t) => `<option value="${t.id}" ${t.id === selected ? "selected" : ""}>${esc(t.full_name)}</option>`).join("");
 
@@ -2096,15 +2112,18 @@
     if (!body) return;
     if (!dspUi.from) { const [f, t] = dspPreset("last7"); dspUi.from = f; dspUi.to = t; }
     body.innerHTML = `<div class="empty">Loading assignments…</div>`;
-    const [{ data, error }, { data: techs }] = await Promise.all([
-      db.from("service_visits").select("id,reference,service_details,sublocation,scheduled_at,dispatch_status,technician_id,senior_technician_id,clients(name,address),tech:profiles!technician_id(full_name),senior:profiles!senior_technician_id(full_name)")
-        .gte("scheduled_at", dspDayStart(dspUi.from)).lt("scheduled_at", dspDayStart(dspAddDays(dspUi.to, 1)))
-        .order("scheduled_at", { ascending: true }).limit(1000),
+    const loadSummary = (cols) => db.from("service_visits").select(cols)
+      .gte("scheduled_at", dspDayStart(dspUi.from)).lt("scheduled_at", dspDayStart(dspAddDays(dspUi.to, 1)))
+      .order("scheduled_at", { ascending: true }).limit(1000);
+    let [sr, { data: techs }] = await Promise.all([
+      loadSummary("id,reference,service_details,scheduled_at,dispatch_status,technician_id,senior_technician_id,clients(name,address),tech:profiles!technician_id(full_name),senior:profiles!senior_technician_id(full_name)"),
       q.techs()
     ]);
+    if (dspMissingCol(sr.error)) sr = await loadSummary("id,reference,service_details,scheduled_at,technician_id,clients(name,address),tech:profiles!technician_id(full_name)");
+    const { data, error } = sr;
     if (error) { body.innerHTML = `<div class="notice">Could not load assignments: ${esc(error.message)}</div>`; return; }
     const term = dspUi.q.trim().toLowerCase();
-    const shown = (data || []).filter((r) =>
+    const shown = dspVisits(data).filter((r) =>
       (!dspUi.tech || r.technician_id === dspUi.tech) &&
       (!dspUi.status || r.dispatch_status === dspUi.status) &&
       (!term || [r.clients?.name, r.tech?.full_name, r.senior?.full_name, r.service_details, r.reference, r.sublocation].filter(Boolean).join(" ").toLowerCase().includes(term)));
@@ -2178,11 +2197,12 @@
   async function openDispatchEditor(clientId = null) {
     const creating = !clientId;
     const [{ data: client }, { data: techs }, { data: cv }] = await Promise.all([
-      creating ? Promise.resolve({ data: {} }) : db.from("clients").select("id,name,address,phone,contact_person,initial_visit_note").eq("id", clientId).single(),
+      creating ? Promise.resolve({ data: {} }) : db.from("clients").select(DSP_CLIENT_COLS).eq("id", clientId).single()
+        .then((r) => (dspMissingCol(r.error) ? db.from("clients").select(DSP_CLIENT_BASE).eq("id", clientId).single() : r)),
       q.techs(),
       creating ? Promise.resolve({ data: [] }) : db.from("service_visits").select("id,reference,state,service_details,scheduled_at,dispatch_status,technician_id,senior_technician_id").eq("client_id", clientId).order("scheduled_at", { ascending: true, nullsFirst: false })
     ]);
-    const visits = cv || [];
+    const visits = dspVisits(cv);
     const job = visits.filter(dspIsOpen).pop() || null;
     const firstVisit = creating || !visits.some(dspIsDone);
     const c = client || {};
