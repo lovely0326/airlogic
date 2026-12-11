@@ -260,7 +260,9 @@
 
   /* ---- Service Reports: client list + editable report + print preview ---- */
   #app-view > main#page.fixed-page:has(.rpt2) { padding: 10px 20px 14px; }
-  .rpt2 { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 18px; }
+  .rpt2 { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .rpt2-body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 18px; }
+  .rpt2-tabrow { flex: none; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
   .rpt2-side { display: flex; flex-direction: column; min-height: 0; background: #fff; border: 1px solid #e3e8ef; border-radius: 12px; padding: 14px 12px 8px; }
   .rpt2-side h1 { margin: 0 0 10px 4px; font-size: 22px; }
   .rpt2-search { flex: none; display: flex; align-items: center; gap: 8px; border: 1px solid #d5dce6; border-radius: 10px; padding: 0 10px; height: 38px; margin-bottom: 10px; }
@@ -334,11 +336,11 @@
   }
 
 
-  .rpt2.wide { grid-template-columns: minmax(0, 1fr); }
+  .rpt2-body.wide { grid-template-columns: minmax(0, 1fr); }
   .rpt2-crumb a { color: #0f766e; text-decoration: none; } .rpt2-crumb a:hover { text-decoration: underline; }
   .eqt-strip { display: flex; flex-wrap: wrap; gap: 8px 28px; align-items: center; padding: 10px 16px; font-size: 14px; margin-bottom: 10px; }
   .eqt-strip b { font-weight: 700; }
-  .rpt2-tabs { flex: none; align-self: flex-start; margin: 0 0 10px; }
+  .rpt2-tabs { flex: none; align-self: flex-start; margin: 0; }
   .eqt-filters select { min-width: 120px; }
   .eqt-filters { gap: 10px 14px; }
   .rc-sum { display: grid; grid-template-columns: 1.6fr 1fr 1fr auto; gap: 0; padding: 10px 4px; align-items: center; }
@@ -353,7 +355,7 @@
   .rpt-paper .pp-note { background: #fdf3d8; color: #6b4f00; border: 1px solid #f1d98a; border-radius: 4px; padding: 6px 10px; margin-bottom: 12px; }
   .rpt-paper .pp-status.open { color: #8a5d00; }
   @media (max-width: 900px) { .rc-grid2 { grid-template-columns: 1fr; } .rc-sum { grid-template-columns: 1fr 1fr; gap: 8px 0; } }
-  @media (max-width: 900px) { .rpt2 { display: flex; flex-direction: column; overflow-y: auto; } .rpt2-side { max-height: 260px; flex: none; } .rc-row { grid-template-columns: 1fr; } .rc-info { grid-template-columns: 1fr; } .rc-info > div { border-left: 0; padding: 6px 4px; } }
+  @media (max-width: 900px) { .rpt2 { overflow-y: auto; } .rpt2-body { display: flex; flex-direction: column; } .rpt2-side { max-height: 260px; flex: none; } .rc-row { grid-template-columns: 1fr; } .rc-info { grid-template-columns: 1fr; } .rc-info > div { border-left: 0; padding: 6px 4px; } }
 
   /* ---- Service Report (modern) ---- */
   .rpt-hd { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 4px; }
@@ -1836,22 +1838,17 @@
   const rptItems = (key, arr, label) => `<div class="rc-items" data-rlist="${key}">${arr.map((t, i) => `<div class="rc-item"><span class="dot"></span><input data-ritem="${key}" data-i="${i}" value="${esc(t)}" placeholder="${label}"><button type="button" class="rc-x" data-rdel="${key}" data-i="${i}" aria-label="Remove item" title="Remove">&times;</button></div>`).join("")}<button type="button" class="rc-add" data-radd="${key}">+ Add item</button></div>`;
 
   const rptTabs = () => `<div class="rtabs rpt2-tabs"><button class="rtab ${rpt.tab === "info" ? "on" : ""}" data-rtab2="info">Report &amp; Info</button><button class="rtab ${rpt.tab === "equip" ? "on" : ""}" data-rtab2="equip">Equipment Data</button></div>`;
-  // Equipment Data header: no sidebar, no Edit/Print and no reference strip, just the tabs.
-  function rptEquipHead(v) {
-    return rptTabs();
-  }
-
+  // One header for both tabs: title and status, the report reference strip, then the tabs. Edit and Print show on Report & Info only.
   function rptHead(v, editing) {
-    const [tone, stText] = rptStatus(v), canEdit = rptCanEdit(v);
-    return `<div class="rpt2-crumb">Service Reports &nbsp;/&nbsp; <b>${esc(v.reference || "")}</b></div>
-      <div class="rpt2-top"><h1>Service Report</h1>
-        ${editing ? `<span class="rpt2-badge edit" id="rpt-badge">Editing report</span>` : ""}
-        <div class="rpt2-acts">
+    const [tone, stText] = rptStatus(v), canEdit = rptCanEdit(v), info = rpt.tab === "info";
+    return `<div class="rpt2-top"><h1>Service Report</h1>
+        ${editing ? `<span class="rpt2-badge edit" id="rpt-badge">Editing report</span>` : `<span class="rpt2-badge ${tone}">${esc(stText)}</span>`}</div>
+      <div class="rc eqt-strip"><span><b>Service Report:</b> ${esc(v.reference || "—")}</span><span><b>Client:</b> ${esc(v.clients?.name || "")}</span><span><b>Visit Date:</b> ${v.visit_date ? esc(dspFmtDay(dspYmd(v.visit_date))) : "—"}</span></div>
+      <div class="rpt2-tabrow">${rptTabs()}${info ? `<div class="rpt2-acts">
           ${editing ? `<button class="btn ghost" id="rpt-cancel">Cancel</button><button class="btn primary" id="rpt-save">${rptIco.save}Save Changes</button>`
             : canEdit ? `<button class="btn ghost" id="rpt-edit">${rptIco.edit}Edit</button>` : ""}
           <button class="btn ${editing || canEdit ? "ghost" : "primary"}" id="rpt-print">${rptIco.print}Print</button>
-        </div></div>
-      ${rptTabs()}
+        </div>` : ""}</div>
       ${rpt.canSave ? "" : `<div class="notice" style="margin-bottom:10px">Report editing needs database migration 032. Until it is run, reports are read-only.</div>`}`;
   }
 
@@ -1892,13 +1889,13 @@
     if (rpt.loading || !d) return `<div class="rpt2-empty">Opening report…</div>`;
     const editing = rpt.editing && rptCanEdit(v);
     if (rpt.tab === "equip") {
-      if (!rpt.jobs || rpt.jobs.id !== v.id) return rptEquipHead(v) + `<div class="rpt2-empty">Loading equipment readings…</div>`;
-      return rptEquipHead(v) + `<div class="rpt2-scroll" id="rpt-scroll">${equipTab(rpt.jobs.list, v)}</div>`;
+      if (!rpt.jobs || rpt.jobs.id !== v.id) return `<div class="rpt2-empty">Loading equipment readings…</div>`;
+      return `<div class="rpt2-scroll" id="rpt-scroll">${equipTab(rpt.jobs.list, v)}</div>`;
     }
-    if (!editing) return rptHead(v, false) + rptViewHtml(v, d);
+    if (!editing) return rptViewHtml(v, d);
     const ro = "";
     const legacy = v.technician_name && !v.technician_id ? `<option value="__legacy" ${d.tech === "__legacy" ? "selected" : ""}>${esc(v.technician_name)}</option>` : "";
-    return rptHead(v, true) + `
+    return `
       <div class="rpt2-scroll" id="rpt-scroll">
         <div class="rc rc-info">
           <div><label>Client / Site <i>*</i></label>
@@ -1946,13 +1943,13 @@
   function rptRender() {
     const root = document.getElementById("rpt-root"); if (!root) return;
     const sc = document.getElementById("rpt-scroll")?.scrollTop || 0, ls = document.getElementById("rpt-list")?.scrollTop || 0;
-    const wide = rpt.tab === "equip" && Boolean(rptCur());
-    root.classList.toggle("wide", wide);
-    root.innerHTML = `
+    const cur = rptCur(), wide = rpt.tab === "equip" && Boolean(cur);
+    root.innerHTML = `${cur ? rptHead(cur, rpt.editing && rptCanEdit(cur)) : ""}
+      <div class="rpt2-body ${wide ? "wide" : ""}">
       ${wide ? "" : `<aside class="rpt2-side"><h1>Service Reports</h1>
         <label class="rpt2-search">${rptIco.search.replace("#0f766e", "#64748b")}<input id="rpt-q" type="search" placeholder="Search clients or reports…" value="${esc(rpt.q)}"></label>
         <div class="rpt2-list" id="rpt-list">${rptSideHtml()}</div></aside>`}
-      <section class="rpt2-main" id="rpt-main">${rptMainHtml()}</section>`;
+      <section class="rpt2-main" id="rpt-main">${rptMainHtml()}</section></div>`;
     const s2 = document.getElementById("rpt-scroll"); if (s2) s2.scrollTop = sc;
     const lst = document.getElementById("rpt-list"); if (lst) lst.scrollTop = ls;
     if (rpt.tab === "equip" && rpt.jobs?.id === rpt.sel) bindEquip(document.getElementById("rpt-main"), rpt.sel, null, () => { rpt.jobs = null; rptRender(); rptLoadJobs(rpt.sel); });
