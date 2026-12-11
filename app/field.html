@@ -62,8 +62,8 @@
   .item small { color: var(--muted); font-size: 12px; display: block; margin-bottom: 6px; }
   .item input { width: 100%; min-height: 46px; font: inherit; font-size: 16px; padding: 8px 12px; border: 1px solid #d5dce6; border-radius: 10px; background: #fff; }
   .msg { font-weight: 700; padding: 8px 4px; min-height: 22px; color: var(--bad); }
-  .bottom { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, 1fr); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); }
-  .bottom button { background: none; border: 0; font: inherit; font-size: 11px; font-weight: 700; color: var(--muted); padding: 6px 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 52px; }
+  .bottom { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); display: flex; flex-wrap: nowrap; padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); }
+  .bottom button { flex: 1 1 0; min-width: 0; background: none; border: 0; font: inherit; font-size: 11px; font-weight: 700; color: var(--muted); padding: 6px 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 52px; }
   .bottom button .ic { font-size: 18px; }
   .bottom button.on { color: var(--teal); }
   .save-bar { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr 2fr; gap: 10px; }
