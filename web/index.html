@@ -698,7 +698,18 @@
   .dsp-quick button:last-child { border-radius: 0 8px 8px 0; }
   .dsp-quick button.active { background: #e6f4f1; color: #0f766e; font-weight: 600; }
   .dsp-h { margin: 18px 0 2px; font-size: 18px; }
-  .dsp-group { background: #fff; border: 1px solid #e3e8ef; border-radius: 12px; overflow: hidden; margin-top: 12px; }
+  .dsp-group { background: #fff; border: 1px solid #e3e8ef; border-radius: 12px; overflow: clip; margin-top: 12px; }
+  .dsp-group:first-child { margin-top: 0; }
+  /* Job Summary: only the results scroll; heading, tabs and filters stay put. */
+  #app-view > main#page.fixed-page:has(.dsp-results) { padding: 10px 20px 14px; }
+  #app-view > main#page.fixed-page > #dsp-body:has(.dsp-results) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  #dsp-body:has(.dsp-results) > * { flex: none; }
+  #dsp-body:has(.dsp-results) > .dsp-results { flex: 1 1 auto; min-height: 0; overflow-y: scroll; overscroll-behavior: contain; margin-top: 10px; padding-right: 2px; scrollbar-width: auto; scrollbar-color: #9aa6b8 #eef2f7; }
+  .dsp-results::-webkit-scrollbar { display: block; width: 12px; }
+  .dsp-results::-webkit-scrollbar-track { background: #eef2f7; border-radius: 6px; }
+  .dsp-results::-webkit-scrollbar-thumb { background: #9aa6b8; border-radius: 6px; }
+  .dsp-group th { position: sticky; top: 0; z-index: 2; }
+  .dsp-h { margin-top: 14px; }
   .dsp-group-hd { display: flex; justify-content: space-between; padding: 10px 14px; background: #e9f5f2; }
   .dsp-group table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
   .dsp-group th { text-align: left; font-size: 12px; color: #64748b; font-weight: 600; padding: 8px 14px; background: #f8fafc; }
@@ -1422,7 +1433,7 @@
     $("#page").innerHTML = `<div class="pad">${skeleton()}</div>`;
     routeBar(true);
     try {
-      $("#page").classList.toggle("fixed-page", ["equipment", "visits"].includes(route) || (route === "dispatch" && dspUi.tab === "management"));
+      $("#page").classList.toggle("fixed-page", ["equipment", "visits"].includes(route) || route === "dispatch");
       $("#page").innerHTML = await pages[route]();
       wirePage();
     } catch (err) {
@@ -2427,7 +2438,7 @@
       </div>
       <h2 class="dsp-h">${byDone ? `Completed Jobs: ${esc(dspCLabel(dspUi.cfrom, dspUi.cto))}` : `Assignment Results: ${esc(label)}`}${clientName ? ` · ${esc(clientName)}` : ""}</h2>
       <div class="muted">Historical dispatch records for the selected date range (${shown.length} jobs)</div>
-      ${groups.size ? [...groups.values()].map((g) => `
+      <div class="dsp-results" id="dsp-results">${groups.size ? [...groups.values()].map((g) => `
         <div class="dsp-group">
           <div class="dsp-group-hd"><b>${esc(g.name)}</b><span class="muted">${g.rows.length} jobs (${esc(label)})</span></div>
           <table>
@@ -2441,7 +2452,7 @@
               <td>${dspStatus(r.dispatch_status)}</td>
             </tr>`).join("")}</tbody>
           </table>
-        </div>`).join("") : `<div class="empty">No jobs match these filters.</div>`}`;
+        </div>`).join("") : `<div class="empty">No jobs match these filters.</div>`}</div>`;
     const readControls = () => {
       dspUi.q = document.getElementById("dsp-q").value;
       dspUi.tech = document.getElementById("dsp-tech").value;
