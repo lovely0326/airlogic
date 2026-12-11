@@ -333,6 +333,9 @@
     body.rpt-printing { background: #fff !important; }
   }
 
+  .rpt2-tabs { flex: none; align-self: flex-start; margin: 0 0 10px; }
+  .eqt-filters select { min-width: 120px; }
+  .eqt-filters { gap: 10px 14px; }
   .rc-sum { display: grid; grid-template-columns: 1.6fr 1fr 1fr auto; gap: 0; padding: 10px 4px; align-items: center; }
   .rc-sum > div { padding: 0 14px; border-left: 1px solid #e3e8ef; min-width: 0; } .rc-sum > div:first-child { border-left: 0; }
   .rc-sum label { margin: 0 0 2px; } .rc-sum b { font-size: 14px; display: block; }
@@ -1741,7 +1744,7 @@
   }
   // ---------- Service Reports page: client list, editable report, print preview ----------
   // One report = one service visit. Edits save back to that same visit row (migration 032 adds the report columns).
-  const rpt = { visits: [], clients: [], techs: [], sel: null, saved: null, draft: null, editing: false, q: "", open: new Set(), canSave: true, loading: false };
+  const rpt = { visits: [], clients: [], techs: [], sel: null, saved: null, draft: null, editing: false, tab: "info", jobs: null, q: "", open: new Set(), canSave: true, loading: false };
   const RPT_BASE = "id,reference,client_id,visit_date,state,dispatch_status,sublocation,technician_id,technician_name,service_details,clients(name,address)";
   const RPT_EQ = "name,model,serial_number,sublocations(name),equipment_brands(name),equipment_categories(name)";
   const RPT_FULL = RPT_BASE + ",request_details,customer_concern,diagnosis,work_performed,recommendations,report_equipment,work_done,equipment_id,equipment(" + RPT_EQ + ")";
@@ -1787,7 +1790,7 @@
   async function rptSelect(id) {
     if (rpt.editing && rpt.draft && rptSig(rpt.draft) !== rptSig(rpt.saved) && !confirm("Discard your unsaved changes to this report?")) return;
     const v = rpt.visits.find((x) => x.id === id); if (!v) return;
-    rpt.sel = id; rpt.editing = false; rpt.open.add(v.client_id); rpt.loading = true; rptRender();
+    rpt.sel = id; rpt.editing = false; rpt.tab = "info"; rpt.jobs = null; eqSynced = false; rpt.open.add(v.client_id); rpt.loading = true; rptRender();
     const [pr, jr] = await Promise.all([
       db.from("service_report_photos").select("id,image").eq("visit_id", id).order("created_at"),
       v.report_equipment || v.equipment ? Promise.resolve({ data: [] }) : db.from("service_jobs").select("equipment(" + RPT_EQ + ")").eq("visit_id", id).limit(1)
@@ -1837,6 +1840,7 @@
             : canEdit ? `<button class="btn ghost" id="rpt-edit">${rptIco.edit}Edit</button>` : ""}
           <button class="btn ${editing || canEdit ? "ghost" : "primary"}" id="rpt-print">${rptIco.print}Print</button>
         </div></div>
+      <div class="rtabs rpt2-tabs"><button class="rtab ${rpt.tab === "info" ? "on" : ""}" data-rtab2="info">Report &amp; Info</button><button class="rtab ${rpt.tab === "equip" ? "on" : ""}" data-rtab2="equip">Equipment Data</button></div>
       ${rpt.canSave ? "" : `<div class="notice" style="margin-bottom:10px">Report editing needs database migration 032. Until it is run, reports are read-only.</div>`}`;
   }
 
@@ -1876,6 +1880,10 @@
     if (!v) return `<div class="rpt2-empty"><h1>Service Reports</h1>${rpt.visits.length ? "Choose a client and a report on the left." : "No service reports yet. Reports appear once a visit has been assigned to a technician."}</div>`;
     if (rpt.loading || !d) return `<div class="rpt2-empty">Opening report…</div>`;
     const editing = rpt.editing && rptCanEdit(v);
+    if (rpt.tab === "equip") {
+      if (!rpt.jobs || rpt.jobs.id !== v.id) return rptHead(v, editing) + `<div class="rpt2-empty">Loading equipment readings…</div>`;
+      return rptHead(v, editing) + `<div class="rpt2-scroll" id="rpt-scroll">${equipTab(rpt.jobs.list, v)}</div>`;
+    }
     if (!editing) return rptHead(v, false) + rptViewHtml(v, d);
     const ro = "";
     const legacy = v.technician_name && !v.technician_id ? `<option value="__legacy" ${d.tech === "__legacy" ? "selected" : ""}>${esc(v.technician_name)}</option>` : "";
@@ -1910,6 +1918,17 @@
       </div>`;
   }
 
+  // Equipment readings for the selected report: the units on this visit, with their readings and inspection lines.
+  async function rptLoadJobs(id) {
+    const { data } = await db.from("service_jobs")
+      .select("id, updated_at, equipment(client_id, name, model, serial_number, sublocations(name), equipment_brands(name), equipment_categories(name)), reading_lines(value, is_out_of_range, measurement_fields(name, unit, standard, section, sequence)), checklist_lines(id, phase, key, label, value, section, standard)")
+      .eq("visit_id", id);
+    if (rpt.sel !== id) return;
+    const list = (data || []).slice().sort((x, y) => (x.equipment?.sublocations?.name || "").localeCompare(y.equipment?.sublocations?.name || "") || (x.equipment?.name || "").localeCompare(y.equipment?.name || ""));
+    rpt.jobs = { id, list };
+    if (rpt.tab === "equip") rptRender();
+  }
+
   function rptRender() {
     const root = document.getElementById("rpt-root"); if (!root) return;
     const sc = document.getElementById("rpt-scroll")?.scrollTop || 0, ls = document.getElementById("rpt-list")?.scrollTop || 0;
@@ -1920,6 +1939,7 @@
       <section class="rpt2-main" id="rpt-main">${rptMainHtml()}</section>`;
     const s2 = document.getElementById("rpt-scroll"); if (s2) s2.scrollTop = sc;
     document.getElementById("rpt-list").scrollTop = ls;
+    if (rpt.tab === "equip" && rpt.jobs?.id === rpt.sel) bindEquip(document.getElementById("rpt-main"), rpt.sel, null, () => { rpt.jobs = null; rptRender(); rptLoadJobs(rpt.sel); });
     const q2 = document.getElementById("rpt-q"); if (rpt.qFocus) { q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); }
   }
 
@@ -2047,7 +2067,9 @@
       if (add && d) { d[add.dataset.radd].push(""); rptRender(); const inputs = document.querySelectorAll(`[data-ritem="${add.dataset.radd}"]`); inputs[inputs.length - 1]?.focus(); return; }
       if (del && d) { d[del.dataset.rdel].splice(Number(del.dataset.i), 1); rptRender(); return; }
       if (delph && d) { d.photos.splice(Number(delph.dataset.rdelph), 1); rptRender(); return; }
-      if (t.closest("#rpt-edit")) { rpt.editing = true; rptRender(); return; }
+      const tab = t.closest("[data-rtab2]");
+      if (tab) { if (rpt.tab !== tab.dataset.rtab2) { rpt.tab = tab.dataset.rtab2; if (rpt.tab !== "equip") eqSynced = false; rptRender(); if (rpt.tab === "equip" && rpt.jobs?.id !== rpt.sel) rptLoadJobs(rpt.sel); } return; }
+      if (t.closest("#rpt-edit")) { rpt.tab = "info"; rpt.editing = true; rptRender(); return; }
       if (t.closest("#rpt-cancel")) { rpt.draft = JSON.parse(JSON.stringify(rpt.saved)); rpt.editing = false; rptRender(); return; }
       if (t.closest("#rpt-save")) { rptSave(t.closest("#rpt-save")); return; }
       if (t.closest("#rpt-print")) rptPreview();
@@ -2464,7 +2486,7 @@
       </section>`;
   }
 
-  function bindEquip(host, visitId, target) {
+  function bindEquip(host, visitId, target, onSync) {
     const sub = host.querySelector("#eq-sub"), brand = host.querySelector("#eq-brand"), type = host.querySelector("#eq-type"), clear = host.querySelector("#eq-clear");
     if (!sub || !eqCtx) return;
     const wrap = host.querySelector("#eqt-wrap");
@@ -2476,7 +2498,7 @@
     [sub, brand, type].forEach((el) => el.addEventListener("change", apply));
     clear.addEventListener("click", () => { sub.value = brand.value = type.value = ""; apply(); });
     fixHead();
-    host.querySelector("#eq-sync").addEventListener("click", () => { eqSynced = true; openReport(visitId, "equip", target); });
+    host.querySelector("#eq-sync").addEventListener("click", () => { eqSynced = true; if (onSync) onSync(); else openReport(visitId, "equip", target); });
   }
   function closeDialog() { $("#dialog-back").classList.add("hidden"); }
   $("#dialog-back").addEventListener("click", (e) => { if (e.target.id === "dialog-back") closeDialog(); });
