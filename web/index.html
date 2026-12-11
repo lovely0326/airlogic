@@ -2329,6 +2329,8 @@
       const fresh = { ...jobFields, reference, visit_date: scheduled_at || new Date().toISOString(), state: "draft" };
       let r = await write({ ...fresh, scheduled_end_at });
       if (dspMissingCol(r.error)) r = await write(fresh);
+      // A client created a moment ago would be left with no job if the job failed, so take it back out.
+      if (r.error && !clientId) await db.from("clients").delete().eq("id", id);
       return r;
     });
     if (res.error) return fail(res.error.message);
