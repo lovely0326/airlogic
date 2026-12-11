@@ -343,7 +343,7 @@
   .rpt2-tabs { flex: none; align-self: flex-start; margin: 0; }
   .eqt-filters select { min-width: 120px; }
   .eqt-filters { gap: 10px 14px; }
-  .rc-sum { display: grid; grid-template-columns: 1.6fr 1fr 1fr auto; gap: 0; padding: 10px 4px; align-items: center; }
+  .rc-sum { display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 0; padding: 10px 4px; align-items: center; }
   .rc-sum > div { padding: 0 14px; border-left: 1px solid #e3e8ef; min-width: 0; } .rc-sum > div:first-child { border-left: 0; }
   .rc-sum label { margin: 0 0 2px; } .rc-sum b { font-size: 14px; display: block; }
   .rc-grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-bottom: 10px; }
@@ -1860,7 +1860,6 @@
   // Default view: the saved report as plain text. Edit swaps in the form below, on the same page.
   function rptViewHtml(v, d) {
     const client = rpt.clients.find((c) => c.id === d.client_id)?.name || v.clients?.name || "";
-    const [tone, stText] = rptStatus(v);
     const txt = (x, what) => (x && x.trim() ? `<div class="rc-val">${esc(x)}</div>` : `<div class="rc-val muted">${esc(rptEmpty(v, what))}</div>`);
     const list = (a, what) => { const items = a.map((t) => t.trim()).filter(Boolean); return items.length ? `<ul class="rc-list">${items.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : `<div class="rc-val muted">${esc(rptEmpty(v, what))}</div>`; };
     const card = (ico, title, body) => `<div class="rc rc-s"><div class="rc-h"><span class="rc-ico">${ico}</span>${title}</div>${body}</div>`;
@@ -1869,8 +1868,7 @@
       <div class="rc rc-sum">
         <div><label>Client / Site</label><b>${esc(client)}${d.site ? " – " + esc(d.site) : ""}</b></div>
         <div><label>Technician</label><b>${esc(rptTechName(d) || "Not assigned")}</b></div>
-        <div><label>Visit Date</label><b>${d.date ? esc(dspFmtDay(d.date)) : "Not set"}</b></div>
-        <div><label>Status</label><span class="rpt2-badge ${tone}">${esc(stText)}</span></div></div>
+        <div><label>Visit Date</label><b>${d.date ? esc(dspFmtDay(d.date)) : "Not set"}</b></div></div>
       <div class="rc-grid2">
         ${card(rptIco.chat, "Customer concern", txt(d.concern, "concern"))}
         ${card(rptIco.search, "Diagnosis", txt(d.diagnosis, "diagnosis"))}
