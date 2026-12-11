@@ -659,15 +659,22 @@
   .dsp-tabs { display: inline-flex; gap: 4px; background: #eef2f7; padding: 4px; border-radius: 10px; margin: 12px 0; }
   .dsp-tabs button { border: 0; background: none; padding: 8px 16px; border-radius: 8px; font: inherit; font-size: 14px; color: #4a5a73; cursor: pointer; }
   .dsp-tabs button.active { background: #fff; color: #0f766e; font-weight: 600; box-shadow: 0 1px 2px rgba(15,23,42,.08); }
-  .dsp-bar { display: flex; flex-wrap: nowrap; gap: 8px; align-items: center; background: #fff; border: 1px solid #e3e8ef; border-radius: 12px; padding: 12px; overflow-x: auto; }
-  .dsp-bar input, .dsp-bar select { padding: 8px 10px; border: 1px solid #d5dce6; border-radius: 8px; font: inherit; font-size: 13.5px; background: #fff; flex: 0 0 auto; }
-  .dsp-bar .dsp-search { flex: 1 1 220px; min-width: 200px; }
-  .dsp-bar select { min-width: 150px; }
-  .dsp-bar .btn { flex: 0 0 auto; white-space: nowrap; }
+  .dsp-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: #fff; border: 1px solid #e3e8ef; border-radius: 12px; padding: 12px; }
+  .dsp-bar input, .dsp-bar select { width: auto; }
+  .dsp-field { display: flex; align-items: center; gap: 8px; border: 1px solid #d5dce6; border-radius: 10px; padding: 0 12px; background: #fff; height: 40px; }
+  .dsp-field input { border: 0; padding: 0; width: 100%; outline: none; background: transparent; font-size: 13.5px; }
+  .dsp-bar .dsp-search { flex: 1 1 200px; min-width: 190px; }
+  .dsp-datewrap { position: relative; flex: 0 0 auto; }
+  .dsp-datebtn { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 9px; border: 1px solid #d5dce6; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+  .dsp-datepop { position: absolute; top: 46px; left: 0; z-index: 20; background: #fff; border: 1px solid #d5dce6; border-radius: 12px; padding: 12px; box-shadow: 0 8px 24px rgba(15,23,42,.14); display: grid; gap: 6px; min-width: 210px; }
+  .dsp-datepop.hidden { display: none; }
+  .dsp-bar select.dsp-sel { height: 40px; min-width: 0; width: 142px; padding: 0 26px 0 10px; font-size: 13.5px; border: 1px solid #d5dce6; border-radius: 10px; font-size: 14px; appearance: none; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center; }
+  .dsp-bar .dsp-apply { display: inline-flex; align-items: center; gap: 8px; height: 40px; white-space: nowrap; }
+  .dsp-bar #dsp-clear { height: 40px; white-space: nowrap; }
   .dsp-stat-sched { display: inline-flex; align-items: center; gap: 4px; color: #0f766e; font-size: 13px; font-weight: 600; }
   .dsp-stat-done { display: inline-flex; align-items: center; gap: 4px; color: #15803d; font-size: 13px; font-weight: 600; }
   .dsp-quick { display: inline-flex; }
-  .dsp-quick button { border: 1px solid #d5dce6; background: #fff; padding: 7px 12px; margin-left: -1px; font: inherit; font-size: 13px; cursor: pointer; }
+  .dsp-quick button { border: 1px solid #d5dce6; background: #fff; height: 40px; padding: 0 9px; font-size: 12.5px; margin-left: -1px; font: inherit; font-size: 13px; cursor: pointer; }
   .dsp-quick button:first-child { border-radius: 8px 0 0 8px; }
   .dsp-quick button:last-child { border-radius: 0 8px 8px 0; }
   .dsp-quick button.active { background: #e6f4f1; color: #0f766e; font-weight: 600; }
@@ -2168,18 +2175,28 @@
       groups.get(key).rows.push(r);
     }
     for (const g of groups.values()) g.rows.sort((a, b) => (dspSortVal(a, dspSort.key) > dspSortVal(b, dspSort.key) ? 1 : dspSortVal(a, dspSort.key) < dspSortVal(b, dspSort.key) ? -1 : 0) * dspSort.dir);
-    const label = dspUi.from === dspUi.to ? dspFmtDay(dspUi.from) : `${dspFmtDay(dspUi.from)} – ${dspFmtDay(dspUi.to)}`;
-    const statusOpts = [["", "All statuses"], ["scheduled", "Scheduled"], ["in_progress", "In progress"], ["completed", "Completed"], ["unscheduled", "Unscheduled"], ["cancelled", "Cancelled"]];
+    // "Nov 24 – Nov 30, 2025": the year is written once when both dates share it.
+    const label = dspUi.from === dspUi.to ? dspFmtDay(dspUi.to)
+      : dspUi.from.slice(0, 4) === dspUi.to.slice(0, 4) ? `${dspFmtDay(dspUi.from).replace(/,\s*\d{4}$/, "")} – ${dspFmtDay(dspUi.to)}` : `${dspFmtDay(dspUi.from)} – ${dspFmtDay(dspUi.to)}`;
+    const statusOpts = [["", "All Statuses"], ["scheduled", "Scheduled"], ["in_progress", "In progress"], ["completed", "Completed"], ["unscheduled", "Unscheduled"], ["cancelled", "Cancelled"]];
     body.innerHTML = `
       <div class="dsp-bar">
-        <input id="dsp-q" type="search" placeholder="Search client, technician, or job" value="${esc(dspUi.q)}" class="dsp-search">
-        <input id="dsp-from" type="date" value="${dspUi.from}"><span class="muted">to</span><input id="dsp-to" type="date" value="${dspUi.to}">
+        <label class="dsp-field dsp-search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+          <input id="dsp-q" type="search" placeholder="Search client, tech, job" value="${esc(dspUi.q)}"></label>
+        <div class="dsp-datewrap">
+          <button type="button" class="dsp-datebtn" id="dsp-datebtn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg><span>${esc(label)}</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2.5" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          <div class="dsp-datepop hidden" id="dsp-datepop">
+            <label>From</label><input id="dsp-from" type="date" value="${dspUi.from}">
+            <label>To</label><input id="dsp-to" type="date" value="${dspUi.to}">
+            <button type="button" class="btn primary small" id="dsp-dateok">Done</button>
+          </div>
+        </div>
         <div class="dsp-quick">
           <button data-dsp-range="today" class="${dspUi.range === "today" ? "active" : ""}">Today</button><button data-dsp-range="last7" class="${dspUi.range === "last7" ? "active" : ""}">Last 7 days</button><button data-dsp-range="custom" class="${dspUi.range === "custom" ? "active" : ""}">Custom</button>
         </div>
-        <select id="dsp-tech"><option value="">All technicians</option>${(techs || []).map((t) => `<option value="${t.id}" ${t.id === dspUi.tech ? "selected" : ""}>${esc(t.full_name)}</option>`).join("")}</select>
-        <select id="dsp-status">${statusOpts.map(([v, t]) => `<option value="${v}" ${v === dspUi.status ? "selected" : ""}>${t}</option>`).join("")}</select>
-        <button class="btn primary" id="dsp-apply">Apply filters</button>
+        <select id="dsp-tech" class="dsp-sel"><option value="">All Technicians</option>${(techs || []).map((t) => `<option value="${t.id}" ${t.id === dspUi.tech ? "selected" : ""}>${esc(t.full_name)}</option>`).join("")}</select>
+        <select id="dsp-status" class="dsp-sel">${statusOpts.map(([v, t]) => `<option value="${v}" ${v === dspUi.status ? "selected" : ""}>${t}</option>`).join("")}</select>
+        <button class="btn primary dsp-apply" id="dsp-apply"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 4h18l-7 8v6l-4 2v-8z"/></svg>Apply filters</button>
         <button class="btn ghost" id="dsp-clear">Clear</button>
       </div>
       <h2 class="dsp-h">Assignment Results: ${esc(label)}</h2>
@@ -2210,8 +2227,12 @@
       dspSort.key = th.dataset.dspSort;
       renderDispatchSummary();
     }));
+    const pop = document.getElementById("dsp-datepop");
+    document.getElementById("dsp-datebtn").addEventListener("click", () => pop.classList.toggle("hidden"));
+    document.getElementById("dsp-dateok").addEventListener("click", () => document.getElementById("dsp-apply").click());
     body.querySelectorAll("[data-dsp-range]").forEach((b) => b.addEventListener("click", () => {
       readControls();
+      if (b.dataset.dspRange === "custom") { dspUi.range = "custom"; pop.classList.remove("hidden"); body.querySelectorAll("[data-dsp-range]").forEach((x) => x.classList.toggle("active", x === b)); return; }
       dspUi.range = b.dataset.dspRange;
       if (dspUi.range !== "custom") { const [f, t] = dspPreset(dspUi.range); dspUi.from = f; dspUi.to = t; }
       renderDispatchSummary();
