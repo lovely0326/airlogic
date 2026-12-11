@@ -506,6 +506,86 @@
   #app-view > main#page.fixed-page > .reg-card::-webkit-scrollbar-track { background: #eef2f7; border-radius: 6px; }
   #app-view > main#page.fixed-page > .reg-card::-webkit-scrollbar-thumb { background: #9aa6b8; border-radius: 6px; }
   #app-view > main#page.fixed-page > .reg-card thead th { position: sticky; top: 0; z-index: 2; }
+  /* ---- Equipment Registry (redesign): All Equipment, Waiting for Approval, Activity Log panel ---- */
+  .eqr { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 1fr); gap: 14px; }
+  .eqr [hidden] { display: none !important; }
+  .eqr-main, .eqr-side { min-height: 0; display: flex; flex-direction: column; background: #fff; border: 1px solid #e3e8ef; border-radius: 14px; box-shadow: 0 1px 2px rgba(15,23,42,.04); overflow: hidden; }
+  .eqr-tabs { display: flex; gap: 4px; padding: 0 10px; border-bottom: 1px solid #eef1f6; flex: none; }
+  .eqr-tab { white-space: nowrap; font: inherit; font-size: 13.5px; font-weight: 600; color: #6b7587; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 12px 10px; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+  .eqr-tab.on { color: #0f2a47; border-bottom-color: var(--teal); }
+  .eqr-tab span { font-size: 11.5px; background: #eef2f7; color: #374151; border-radius: 999px; padding: 1px 8px; }
+  .eqr-tab span.warn { background: #fdf3d8; color: #8a5d00; }
+  .eqr-pane { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .eqr-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 14px; border-bottom: 1px solid #eef1f6; flex: none; }
+  .eqr-input { font: inherit; font-size: 13px; padding: 8px 12px; border: 1px solid #dfe4ec; border-radius: 10px; background: #fff; min-width: 0; color: #0f2a47; }
+  .eqr-search { flex: 1 1 240px; border-radius: 999px; }
+  .eqr-tools select.eqr-input { flex: 0 1 170px; }
+  .eqr-tools .link { background: none; border: 0; color: #b42323; font-weight: 600; cursor: pointer; font-size: 13px; }
+  .eqr-count { margin-left: auto; font-size: 12px; color: #6b7587; white-space: nowrap; }
+  .eqr-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #9aa6b8 #eef2f7; }
+  .eqr-list::-webkit-scrollbar { display: block; width: 10px; }
+  .eqr-list::-webkit-scrollbar-track { background: #eef2f7; border-radius: 6px; }
+  .eqr-list::-webkit-scrollbar-thumb { background: #9aa6b8; border-radius: 6px; }
+  .eqr-col-hd, .eqr-row { display: grid; grid-template-columns: minmax(170px, 2.2fr) 0.9fr 0.6fr 1fr 1.1fr 1.3fr auto; gap: 10px; align-items: center; padding: 10px 16px; }
+  .eqr-col-hd { position: sticky; top: 0; z-index: 1; background: #f8fafc; border-bottom: 1px solid #eef1f6; font-size: 10.5px; font-weight: 700; letter-spacing: .07em; color: #6b7587; text-transform: uppercase; }
+  .eqr-group { border-bottom: 1px solid #e3e8ef; }
+  .eqr-client-hd { padding: 9px 16px; font-weight: 700; font-size: 12px; letter-spacing: .04em; background: #f1f5f9; color: #0f2a47; text-transform: uppercase; }
+  .eqr-sub-hd { padding: 7px 16px 7px 24px; font-size: 12px; font-weight: 600; color: #1b4f8a; background: #fbfcfe; border-bottom: 1px solid #f0f4f8; display: flex; gap: 10px; align-items: baseline; }
+  .eqr-sub-hd .muted { font-size: 11.5px; font-weight: 400; }
+  .eqr-row { border-bottom: 1px solid #f0f4f8; }
+  .eqr-row:hover { background: #f7fbfb; }
+  .eqr-cell { font-size: 13px; color: #374151; min-width: 0; }
+  .eqr-unit b { display: block; color: #0f2a47; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .eqr-unit .muted { font-size: 12px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .eqr-actions { display: flex; gap: 6px; justify-content: flex-end; align-items: center; flex-wrap: nowrap; }
+  .eqr-actions .btn { white-space: nowrap; }
+  .eqr-col-hd .eqr-actions { justify-content: flex-end; }
+  .eqr-row .eq-decom-panel { grid-column: 1 / -1; margin: 8px 0 4px; }
+  .eqr-empty { padding: 28px 16px; text-align: center; color: #6b7587; font-size: 13px; }
+  /* Waiting for Approval */
+  .eqr-wait-row { display: flex; justify-content: space-between; gap: 14px; padding: 14px 16px; border-bottom: 1px solid #f0f4f8; align-items: flex-start; }
+  .eqr-wait-info { min-width: 0; flex: 1 1 auto; font-size: 13px; }
+  .eqr-wait-title { font-weight: 600; color: #0f2a47; margin-bottom: 2px; }
+  .eqr-wait-reason { margin: 6px 0 4px; color: #374151; }
+  .eqr-wait-act { display: flex; gap: 8px; flex: none; align-items: center; }
+  /* Activity Log side panel */
+  .eqr-side-hd { padding: 14px 16px; border-bottom: 1px solid #eef1f6; flex: none; }
+  .eqr-side-hd b { color: #0f2a47; font-size: 14px; }
+  .eqr-side-hd .muted { font-size: 12px; margin-top: 2px; }
+  .eqr-side-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  .eqr-act-item { padding: 12px 16px; border-bottom: 1px solid #f0f4f8; font-size: 13px; }
+  .eqr-act-unit { font-weight: 600; color: #0f2a47; margin-top: 6px; }
+  .eqr-act-meta { font-size: 12px; color: #6b7587; margin-top: 3px; }
+  .eqr-side-ft { padding: 12px 16px; border-top: 1px solid #eef1f6; flex: none; }
+  .eqr-side-ft .btn { width: 100%; }
+  .eqr-dlg-list { margin-top: 14px; max-height: 60vh; overflow-y: auto; border: 1px solid #eef1f6; border-radius: 10px; }
+  .eqr-kvs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; margin-top: 14px; }
+  .eqr-kv span { display: block; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: #6b7587; font-weight: 700; margin-bottom: 3px; }
+  .eqr-kv b { font-size: 13.5px; color: #0f2a47; font-weight: 600; }
+  .eqr-kv.wide { grid-column: 1 / -1; }
+  @media (max-width: 1200px) {
+    .eqr { grid-template-columns: minmax(0, 1fr) 260px; }
+    .eqr-c-year { display: none; }
+    .eqr-col-hd, .eqr-row { grid-template-columns: minmax(150px, 2fr) 0.9fr 1fr 1fr 1.3fr auto; }
+  }
+  @media (max-width: 900px) {
+    .eqr { display: flex; flex-direction: column; overflow-y: auto; }
+    .eqr-main, .eqr-side { flex: none; overflow: visible; }
+    .eqr-list { max-height: 62vh; }
+    .eqr-side-list { max-height: 320px; }
+    .eqr-col-hd { display: none; }
+    .eqr-c-year { display: block; }
+    .eqr-row { grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 12px 14px; }
+    .eqr-row .eqr-cell::before { content: attr(data-label); display: block; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: #6b7587; font-weight: 700; margin-bottom: 2px; }
+    .eqr-unit { grid-column: 1 / -1; }
+    .eqr-row .eqr-unit::before { content: none; }
+    .eqr-actions { grid-column: 1 / -1; justify-content: flex-start; }
+    .eqr-tab { font-size: 12.5px; padding: 12px 6px; gap: 6px; }
+    .eqr-tools select.eqr-input { flex: 1 1 140px; }
+    .eqr-count { margin-left: 0; width: 100%; }
+    .eqr-wait-row { flex-direction: column; }
+    .eqr-kvs { grid-template-columns: 1fr; }
+  }
   /* ---- loading states ---- */
   .route-bar { position: fixed; top: 0; left: 0; height: 3px; width: 0; background: var(--teal); z-index: 999; pointer-events: none; transition: width .35s ease, opacity .35s ease; }
   .route-bar.on { width: 70%; }
@@ -662,7 +742,7 @@
   // ---------- data access (Supabase tables) ----------
   const q = {
     clients: () => db.from("clients").select("id,name,address,email,phone").order("name"),
-    equipment: () => db.from("equipment").select("id,name,model,serial_number,install_year,status,client_id,sublocation_id,clients(name),sublocations(name),equipment_brands(name),decommission_reason,decommission_requested_by,decommission_reviewer_id,reviewer:profiles!decommission_reviewer_id(full_name)").order("name"),
+    equipment: () => db.from("equipment").select("id,name,model,serial_number,install_year,status,client_id,sublocation_id,clients(name),sublocations(name),equipment_brands(name),decommission_reason,decommission_requested_by,decommission_requested_at,decommission_decided_at,decommission_reviewer_id,reviewer:profiles!decommission_reviewer_id(full_name),requester:profiles!decommission_requested_by(full_name)").order("name"),
     // Decommission workflow (migration 020)
     seniors: () => db.from("profiles").select("id,full_name").eq("role", "senior_tech").order("full_name"),
     decomDetail: (id) => db.from("equipment").select("id,name,model,serial_number,install_year,status,decommission_reason,decommission_requested_at,decommission_reviewer_id,clients(name),sublocations(name),equipment_brands(name),requester:profiles!decommission_requested_by(full_name)").eq("id", id).maybeSingle(),
@@ -698,6 +778,31 @@
   }
 
   // ---------- pages ----------
+  // ---------- Equipment Registry helpers ----------
+  let eqRows = [];        // equipment rows for the current Equipment Registry render
+  let eqTab = "all";      // "all" | "wait"
+  let eqFullLogHtml = ""; // full Activity Log list, shown in a dialog
+  const eqSn4 = (s) => s ? `···${String(s).slice(-4)}` : "—";
+  const eqWhen = (d) => d ? new Date(d).toLocaleString() : "—";
+  const eqClient = (e) => e.clients?.name || "Unknown Client";
+  const eqSub = (e) => e.sublocations?.name || "Unassigned";
+  const eqBrandModel = (e) => `${esc(e.equipment_brands?.name || "")} ${esc(e.model || "")}`.trim() || "—";
+  const eqStatusPill = (st) => {
+    const map = { active: ["s-ok", "Active"], pending_decommission: ["s-warn", "Waiting for Approval"], decommissioned: ["s-off", "Decommissioned"] };
+    const [cls, text] = map[st] || ["s-off", esc(st)];
+    return `<span class="spill ${cls}">${text}</span>`;
+  };
+  // One Activity Log entry. Approved = unit decommissioned; Rejected = unit stays active.
+  const eqLogItem = (e) => {
+    const approved = e.status === "decommissioned";
+    return `<div class="eqr-act-item">
+      <span class="spill ${approved ? "s-ok" : "s-warn"}">${approved ? "Approved" : "Rejected"}</span>
+      <div class="eqr-act-unit">${eqBrandModel(e)} · ${esc(e.name)}</div>
+      <div class="muted">${esc(eqClient(e))} — ${esc(eqSub(e))}</div>
+      <div class="eqr-act-meta">by ${esc(e.reviewer?.full_name || "—")} · ${eqWhen(e.decommission_decided_at)}</div>
+    </div>`;
+  };
+
   const pages = {
     async report() {
       const { data, error } = await q.visits();
@@ -719,106 +824,55 @@
           "No clients yet. Add your first client.")}</div>`;
     },
 
-    // Senior Technician: decommission requests assigned to me (migration 020)
+    // Equipment Registry: All Equipment (grouped, filterable), Waiting for Approval, Activity Log side panel
     async equipment() {
-      const { data, error } = await q.equipment();
-      if (error) throw error;
-      const all = data || [];
-      const count = (st) => all.filter((e) => e.status === st).length;
-      const sn4 = (s) => s ? `···${String(s).slice(-4)}` : "—";
-      const statusPill = (st) => {
-        const map = { active: ["s-ok", "Active"], pending_decommission: ["s-warn", "Waiting for Approval"], decommissioned: ["s-off", "Decommissioned"] };
-        const [cls, text] = map[st] || ["s-off", esc(st)];
-        return `<span class="spill ${cls}">${text}</span>`;
-      };
-      const unitLabel = (e) => `${esc(e.equipment_brands?.name || "")} ${esc(e.model || "")} · ${esc(e.name)} · S/N ${sn4(e.serial_number)}`;
-      const when = (d) => d ? new Date(d).toLocaleString() : "—";
-      let pendingCards = "";
-      let seniors = [];
-      if (!isSeniorTech()) {
-        // Regular Technician (and others who can request): reviewer list + status of my requests
-        const [{ data: sData }, { data: rData }] = await Promise.all([q.seniors(), me?.id ? q.myRequests() : Promise.resolve({ data: [] })]);
-        seniors = sData || [];
-        const reqs = (rData || []).filter((e) => e.decommission_requested_at);
-        const result = (e) => e.status === "pending_decommission"
-          ? `<span class="spill s-warn">Waiting for Approval</span><div class="eq-wait-for">Reviewer: ${esc(e.reviewer?.full_name || "—")}</div>`
-          : e.status === "decommissioned"
-            ? `<span class="spill s-off">Approved</span><div class="eq-wait-for">by ${esc(e.reviewer?.full_name || "—")} · ${when(e.decommission_decided_at)}</div>`
-            : e.decommission_decided_at
-              ? `<span class="spill s-ok">Rejected · stays active</span><div class="eq-wait-for">by ${esc(e.reviewer?.full_name || "—")} · ${when(e.decommission_decided_at)}</div>`
-              : `<span class="spill s-ok">${esc(e.status)}</span>`;
-        pendingCards = reqs.length ? `
-        <section class="decom">
-          <div class="decom-hd"><span class="dot-warn"></span>My decommission requests</div>
-          ${reqs.slice(0, 6).map((e) => `<div class="decom-row">
-            <div class="decom-info">
-              <div class="decom-title">${unitLabel(e)}</div>
-              <div class="muted">${esc(e.clients?.name)} — ${esc(e.sublocations?.name)} · Requested ${when(e.decommission_requested_at)}</div>
-              ${e.decommission_reason ? `<div class="muted">Reason: ${esc(e.decommission_reason)}</div>` : ""}
-            </div>
-            <div class="decom-act" style="flex-direction:column;align-items:flex-end;gap:2px">${result(e)}</div></div>`).join("")}
-        </section>` : "";
-      }
-      let reviewCards = "";
-      if (isSeniorTech() && me?.id) {
-        const { data: rv } = await db.from("equipment")
-          .select("id,name,model,serial_number,install_year,decommission_reason,decommission_requested_at,clients(name),sublocations(name),equipment_brands(name),requester:profiles!decommission_requested_by(full_name)")
-          .eq("status", "pending_decommission").eq("decommission_reviewer_id", me.id)
-          .order("decommission_requested_at", { ascending: false });
-        const reviews = rv || [];
-        const rwhen = (d) => d ? new Date(d).toLocaleString() : "—";
-        const rsn = (s) => s ? `···${String(s).slice(-4)}` : "—";
-        reviewCards = `
-        <section class="decom decom-review">
-          <div class="decom-hd">Decommission Review · ${reviews.length} assigned to you</div>
-          ${reviews.length ? reviews.map((e) => `<details class="decom-item">
-            <summary class="decom-row" style="list-style:none;cursor:pointer">
-              <span class="decom-info"><span class="decom-title">${esc(e.equipment_brands?.name || "")} ${esc(e.model || "")} · ${esc(e.name)}</span><br>
-              <span class="muted">${esc(e.clients?.name || "—")} · Requested ${rwhen(e.decommission_requested_at)}</span></span>
-              <span class="spill s-warn">Waiting for Approval</span>
-            </summary>
-            <div class="decom-info" style="padding:0 18px 14px">
-              <div class="muted">Client: ${esc(e.clients?.name || "—")}</div>
-              <div class="muted">Sublocation: ${esc(e.sublocations?.name || "—")}</div>
-              <div class="muted">Unit: ${esc(e.equipment_brands?.name || "")} ${esc(e.model || "")} · ${esc(e.name)} · S/N ${rsn(e.serial_number)} · Install year ${esc(e.install_year || "—")}</div>
-              <div class="muted">Requested by ${esc(e.requester?.full_name || "—")} on ${rwhen(e.decommission_requested_at)}</div>
-              <div style="margin-top:8px"><b>Reason:</b> ${esc(e.decommission_reason || "—")}</div>
-              <div class="decom-act" style="justify-content:flex-end;margin-top:12px">
-                <button class="btn reject" data-decom-review="reject" data-review-eq="${esc(e.id)}">✕ Reject</button>
-                <button class="btn approve" data-decom-review="approve" data-review-eq="${esc(e.id)}">✓ Approve</button>
-              </div>
-            </div>
-          </details>`).join("") : `<div class="decom-row muted">No decommission requests are waiting for you.</div>`}
-        </section>`;
-      }
+      const [eqRes, jobRes, sRes] = await Promise.all([
+        q.equipment(),
+        db.from("service_jobs").select("equipment_id,service_visits(visit_date,technician_name,state)").limit(5000),
+        canRequestDecom() ? q.seniors() : Promise.resolve({ data: [] }),
+      ]);
+      if (eqRes.error) throw eqRes.error;
+      const all = eqRes.data || [];
+      const seniors = sRes.data || [];
+
+      // Last service and technician per unit, from its most recent non-draft, non-cancelled visit
+      const lastSvc = new Map();
+      (jobRes.data || []).forEach((j) => {
+        const v = Array.isArray(j.service_visits) ? j.service_visits[0] : j.service_visits;
+        if (!v?.visit_date || ["draft", "cancelled"].includes(v.state)) return;
+        const cur = lastSvc.get(j.equipment_id);
+        if (!cur || new Date(v.visit_date) > new Date(cur.date)) lastSvc.set(j.equipment_id, { date: v.visit_date, tech: v.technician_name });
+      });
+      all.forEach((e) => { e._last = lastSvc.get(e.id) || null; });
+      eqRows = all;
+
+      const waiting = all.filter((e) => e.status === "pending_decommission")
+        .sort((a, b) => new Date(a.decommission_requested_at || 0) - new Date(b.decommission_requested_at || 0));
+      const log = all.filter((e) => e.decommission_decided_at && e.status !== "pending_decommission")
+        .sort((a, b) => new Date(b.decommission_decided_at) - new Date(a.decommission_decided_at));
+      const emptyLog = `<div class="eqr-empty">No approvals or rejections yet.</div>`;
+      eqFullLogHtml = log.length ? log.map(eqLogItem).join("") : emptyLog;
+      const sideLogHtml = log.length ? log.slice(0, 8).map(eqLogItem).join("") : emptyLog;
+
+      // Group by client, then sublocation
       const byClient = new Map();
       all.forEach((e) => {
-        const client = e.clients?.name || "Unknown Client";
-        const sub = e.sublocations?.name || "Unassigned";
-        if (!byClient.has(client)) byClient.set(client, new Map());
-        if (!byClient.get(client).has(sub)) byClient.get(client).set(sub, []);
-        byClient.get(client).get(sub).push(e);
+        const c = eqClient(e), s = eqSub(e);
+        if (!byClient.has(c)) byClient.set(c, new Map());
+        if (!byClient.get(c).has(s)) byClient.get(c).set(s, []);
+        byClient.get(c).get(s).push(e);
       });
-      const groupedHtml = [...byClient.entries()].map(([client, subs]) => `
-        <div class="eq-client-hd">${esc(client)}</div>
-        ${[...subs.entries()].map(([sub, units]) => `
-          <div class="eq-sub-hd">↓ ${esc(sub)}</div>
-          ${units.map((e) => `
-            <div class="eq-row" data-filter="${esc(e.name)} ${esc(e.model)} ${esc(e.serial_number)} ${esc(e.clients?.name)}">
-              <div class="eq-cell eq-brand"><b>${esc(e.equipment_brands?.name || "")} ${esc(e.model || "")}</b><br><span class="muted">${esc(e.name)}</span></div>
-              <div class="eq-cell">${sn4(e.serial_number)}</div>
-              <div class="eq-cell">${esc(e.install_year) || "—"}</div>
-              <div class="eq-cell">—</div>
-              <div class="eq-cell">—</div>
-              <div class="eq-cell">${statusPill(e.status)}${e.status === "pending_decommission" ? `<div class="eq-wait-for">Reviewer: ${esc(e.reviewer?.full_name || "—")}</div>` : ""}</div>
-              <div class="eq-cell eq-actions">
-                <button class="btn btn-sm" data-add="equipment" data-eq-id="${esc(e.id)}">Edit</button>
-                ${e.status === "active" && canRequestDecom() ? `<button class="btn btn-sm eq-decom-btn" data-open-decom="${esc(e.id)}">Decommission</button>` : ""}
-              </div>
-            </div>
-            ${e.status === "active" && canRequestDecom() ? `<div class="eq-decom-panel" id="eq-decom-${esc(e.id)}" style="display:none">
+      const groups = [...byClient.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+      const clientNames = groups.map(([c]) => c);
+      const subNames = [...new Set(all.map(eqSub))].sort((a, b) => a.localeCompare(b));
+
+      const unitRow = (e) => {
+        const l = e._last;
+        const canDecom = canRequestDecom() && e.status === "active";
+        const decomBtn = canDecom ? `<button class="btn btn-sm eq-decom-btn" data-open-decom="${esc(e.id)}">Decommission</button>` : "";
+        const decomPanel = canDecom ? `<div class="eq-decom-panel" id="eq-decom-${esc(e.id)}" style="display:none">
               <div class="eq-decom-label">REQUEST DECOMMISSION — SENIOR TECH APPROVAL REQUIRED</div>
-              <div class="eq-decom-unit">${esc(e.equipment_brands?.name || "")} ${esc(e.model)} · ${sn4(e.serial_number)} · ${esc(e.clients?.name)} — ${esc(e.sublocations?.name)}</div>
+              <div class="eq-decom-unit">${esc(e.equipment_brands?.name || "")} ${esc(e.model)} · ${eqSn4(e.serial_number)} · ${esc(eqClient(e))} — ${esc(eqSub(e))}</div>
               <div class="eq-decom-field">SENIOR TECHNICIAN WHO WILL REVIEW</div>
               <select class="eq-decom-reviewer" id="reviewer-${esc(e.id)}"><option value="">Select Senior Technician…</option>${seniors.map((s) => `<option value="${esc(s.id)}">${esc(s.full_name)}</option>`).join("")}</select>
               <div class="eq-decom-field">REASON FOR DECOMMISSION</div>
@@ -827,38 +881,86 @@
                 <button class="btn" data-submit-decom="${esc(e.id)}">Submit Request</button>
                 <button class="btn" data-cancel-decom="${esc(e.id)}">Cancel</button>
               </div>
-            </div>` : ""}`).join("")}
-        `).join("")}
-      `).join("");
+            </div>` : "";
+        return `<div class="eqr-row" data-client="${esc(eqClient(e))}" data-sub="${esc(eqSub(e))}" data-status="${esc(e.status)}" data-filter="${esc(`${e.equipment_brands?.name || ""} ${e.model || ""} ${e.name} ${e.serial_number || ""} ${eqClient(e)} ${eqSub(e)} ${l?.tech || ""}`)}">
+          <div class="eqr-cell eqr-unit" data-label="Unit"><b>${eqBrandModel(e)}</b><span class="muted">${esc(e.name)}</span></div>
+          <div class="eqr-cell" data-label="Serial">${eqSn4(e.serial_number)}</div>
+          <div class="eqr-cell eqr-c-year" data-label="Year">${esc(e.install_year || "—")}</div>
+          <div class="eqr-cell" data-label="Last service">${l ? esc(fmtDate(l.date)) : "—"}</div>
+          <div class="eqr-cell" data-label="Technician">${esc(l?.tech || "—")}</div>
+          <div class="eqr-cell" data-label="Status">${eqStatusPill(e.status)}${e.status === "pending_decommission" ? `<div class="eq-wait-for">Reviewer: ${esc(e.reviewer?.full_name || "—")}</div>` : ""}</div>
+          <div class="eqr-actions">
+            <button class="btn btn-sm" data-eq-view="${esc(e.id)}">View Details</button>
+            <button class="btn btn-sm" data-add="equipment" data-eq-id="${esc(e.id)}">Edit</button>
+            ${decomBtn}
+          </div>
+          ${decomPanel}
+        </div>`;
+      };
+
+      const groupedHtml = groups.map(([client, subMap]) => `
+        <section class="eqr-group" data-group="${esc(client)}">
+          <div class="eqr-client-hd">${esc(client)}</div>
+          ${[...subMap.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([sub, units]) => `
+            <div class="eqr-sub">
+              <div class="eqr-sub-hd">${esc(sub)}<span class="muted">${units.length} unit${units.length === 1 ? "" : "s"}</span></div>
+              ${units.map(unitRow).join("")}
+            </div>`).join("")}
+        </section>`).join("");
+
+      const waitHtml = waiting.length ? waiting.map((e) => {
+        const mine = isSeniorTech() && me?.id && e.decommission_reviewer_id === me.id;
+        return `<div class="eqr-wait-row">
+          <div class="eqr-wait-info">
+            <div class="eqr-wait-title">${eqBrandModel(e)} · ${esc(e.name)} <span class="muted">S/N ${eqSn4(e.serial_number)}</span></div>
+            <div class="muted">${esc(eqClient(e))} — ${esc(eqSub(e))}</div>
+            <div class="eqr-wait-reason"><b>Reason:</b> ${esc(e.decommission_reason || "—")}</div>
+            <div class="muted">Requested by ${esc(e.requester?.full_name || "—")} · ${eqWhen(e.decommission_requested_at)} · Reviewer: ${esc(e.reviewer?.full_name || "—")}</div>
+          </div>
+          <div class="eqr-wait-act">${mine
+            ? `<button class="btn reject btn-sm" data-decom-review="reject" data-review-eq="${esc(e.id)}">✕ Reject</button><button class="btn approve btn-sm" data-decom-review="approve" data-review-eq="${esc(e.id)}">✓ Approve</button>`
+            : `<span class="muted">Awaiting ${esc(e.reviewer?.full_name || "reviewer")}</span>`}</div>
+        </div>`;
+      }).join("") : `<div class="eqr-empty">No requests are waiting for approval.</div>`;
+
       return `
         <div class="page-hd">
-          <div><h1>Equipment Registry</h1><div class="sub">All client equipment, per sublocation. Decommission needs Senior Technician approval.</div></div>
+          <div><h1>Equipment Registry</h1><div class="sub">Client equipment by client and sublocation. Decommission needs Senior Technician approval.</div></div>
           ${isSeniorOrAbove() ? `<button class="btn primary" data-add="equipment">+ Register equipment</button>` : ""}
         </div>
-        <div class="kpi-row">
-          <div class="kpi-card"><span>Total equipment</span><b>${all.length}</b></div>
-          <div class="kpi-card k-ok"><span>Active</span><b>${count("active")}</b></div>
-          <div class="kpi-card k-warn"><span>Pending decommission</span><b>${count("pending_decommission")}</b></div>
-          <div class="kpi-card k-off"><span>Decommissioned</span><b>${count("decommissioned")}</b></div>
-        </div>
-        ${pendingCards}
-        ${reviewCards}
-        <div class="list-tools">
-          <input class="search" id="filter" placeholder="Search unit, model, serial or client">
-          <span class="muted">${all.length} units</span>
-        </div>
-        <div class="reg-card" id="list">
-          <div class="eq-table-hd">ALL EQUIPMENT BY CLIENT &amp; SUBLOCATION</div>
-          <div class="eq-col-hd">
-            <div class="eq-cell eq-brand">BRAND / MODEL</div>
-            <div class="eq-cell">LAST 4 SERIAL</div>
-            <div class="eq-cell">YEAR</div>
-            <div class="eq-cell">LAST SERVICE</div>
-            <div class="eq-cell">TECHNICIAN</div>
-            <div class="eq-cell">STATUS</div>
-            <div class="eq-cell eq-actions">ACTIONS</div>
+        <div class="eqr" id="eq-root">
+          <div class="eqr-main">
+            <div class="eqr-tabs" role="tablist">
+              <button class="eqr-tab" data-eqtab="all" role="tab">All Equipment <span>${all.length}</span></button>
+              <button class="eqr-tab" data-eqtab="wait" role="tab">Waiting for Approval <span class="${waiting.length ? "warn" : ""}">${waiting.length}</span></button>
+            </div>
+            <div class="eqr-pane" id="eqr-pane-all">
+              <div class="eqr-tools">
+                <input class="eqr-input eqr-search" id="eq-search" placeholder="Search unit, model, serial or client" autocomplete="off">
+                <select class="eqr-input" id="eq-f-client" aria-label="Client"><option value="">All clients</option>${clientNames.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}</select>
+                <select class="eqr-input" id="eq-f-sub" aria-label="Sublocation"><option value="">All sublocations</option>${subNames.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join("")}</select>
+                <select class="eqr-input" id="eq-f-status" aria-label="Status"><option value="">All statuses</option><option value="active">Active</option><option value="pending_decommission">Waiting for Approval</option><option value="decommissioned">Decommissioned</option></select>
+                <button class="link" id="eq-clear" type="button">Clear</button>
+                <span class="eqr-count" id="eq-count">${all.length} units</span>
+              </div>
+              <div class="eqr-list">
+                ${all.length ? `
+                <div class="eqr-col-hd">
+                  <div>Brand / model</div><div>Serial</div><div class="eqr-c-year">Year</div><div>Last service</div><div>Technician</div><div>Status</div><div class="eqr-actions">Actions</div>
+                </div>
+                ${groupedHtml}
+                <div class="eqr-empty" id="eq-empty" hidden>No equipment matches these filters.</div>` : `<div class="eqr-empty">No equipment yet.</div>`}
+              </div>
+            </div>
+            <div class="eqr-pane" id="eqr-pane-wait" hidden>
+              <div class="eqr-list">${waitHtml}</div>
+            </div>
           </div>
-          ${all.length ? groupedHtml : `<div class="pad muted">No equipment yet.</div>`}
+          <aside class="eqr-side">
+            <div class="eqr-side-hd"><b>Activity Log</b><div class="muted">Recent approvals and rejections</div></div>
+            <div class="eqr-side-list">${sideLogHtml}</div>
+            <div class="eqr-side-ft"><button class="btn" id="eq-full-log" type="button">View Full Activity Log</button></div>
+          </aside>
         </div>`;
     },
 
@@ -1245,8 +1347,85 @@
     }
   }
 
+  function openEquipmentDetails(id) {
+    const e = eqRows.find((x) => x.id === id);
+    if (!e) return;
+    const last = e._last;
+    const kv = (k, v, wide = false) => `<div class="eqr-kv${wide ? " wide" : ""}"><span>${k}</span><b>${v}</b></div>`;
+    openDialog(`<h1>${eqBrandModel(e)}</h1>
+      <div class="sub">${esc(e.name)} · ${esc(eqClient(e))} — ${esc(eqSub(e))}</div>
+      <div class="eqr-kvs">
+        ${kv("Serial (last 4)", eqSn4(e.serial_number))}
+        ${kv("Install year", esc(e.install_year || "—"))}
+        ${kv("Last service", last ? esc(fmtDate(last.date)) : "—")}
+        ${kv("Technician", esc(last?.tech || "—"))}
+        ${kv("Status", eqStatusPill(e.status), true)}
+        ${e.decommission_reason ? kv("Decommission reason", esc(e.decommission_reason), true) : ""}
+        ${e.decommission_decided_at ? kv("Last decision", `${esc(e.reviewer?.full_name || "—")} · ${eqWhen(e.decommission_decided_at)}`, true) : ""}
+      </div>
+      <div class="row" style="margin-top:18px"><button class="btn primary" id="eq-d-close">Close</button></div>`);
+    $("#eq-d-close").onclick = closeDialog;
+  }
+
+  function setEqTab(tab) {
+    eqTab = tab;
+    document.querySelectorAll("[data-eqtab]").forEach((b) => b.classList.toggle("on", b.dataset.eqtab === tab));
+    const allPane = document.getElementById("eqr-pane-all");
+    const waitPane = document.getElementById("eqr-pane-wait");
+    if (allPane) allPane.hidden = tab !== "all";
+    if (waitPane) waitPane.hidden = tab !== "wait";
+  }
+
+  function applyEqFilters() {
+    const term = (document.getElementById("eq-search").value || "").trim().toLowerCase();
+    const client = document.getElementById("eq-f-client").value;
+    const sub = document.getElementById("eq-f-sub").value;
+    const status = document.getElementById("eq-f-status").value;
+    const rows = document.querySelectorAll("#eqr-pane-all .eqr-row");
+    let shown = 0;
+    rows.forEach((r) => {
+      const ok = (!term || r.dataset.filter.toLowerCase().includes(term))
+        && (!client || r.dataset.client === client)
+        && (!sub || r.dataset.sub === sub)
+        && (!status || r.dataset.status === status);
+      r.hidden = !ok;
+      if (ok) shown++;
+    });
+    document.querySelectorAll("#eqr-pane-all .eqr-sub").forEach((s) => { s.hidden = !s.querySelector(".eqr-row:not([hidden])"); });
+    document.querySelectorAll("#eqr-pane-all .eqr-group").forEach((g) => { g.hidden = !g.querySelector(".eqr-row:not([hidden])"); });
+    document.getElementById("eq-count").textContent = `${shown} of ${rows.length} units`;
+    const empty = document.getElementById("eq-empty");
+    if (empty) empty.hidden = shown > 0;
+  }
+
+  function wireEquipment() {
+    if (!document.getElementById("eq-root")) return;
+    document.querySelectorAll("[data-eqtab]").forEach((b) => b.addEventListener("click", () => setEqTab(b.dataset.eqtab)));
+    const filterIds = ["eq-search", "eq-f-client", "eq-f-sub", "eq-f-status"];
+    filterIds.forEach((id) => {
+      const el = document.getElementById(id);
+      el.addEventListener("input", applyEqFilters);
+      el.addEventListener("change", applyEqFilters);
+    });
+    document.getElementById("eq-clear").addEventListener("click", () => {
+      filterIds.forEach((id) => { document.getElementById(id).value = ""; });
+      applyEqFilters();
+    });
+    document.querySelectorAll("[data-eq-view]").forEach((b) => b.addEventListener("click", () => openEquipmentDetails(b.dataset.eqView)));
+    document.getElementById("eq-full-log").addEventListener("click", () => {
+      openDialog(`<h1>Activity Log</h1>
+        <div class="sub">Every approved and rejected decommission request, newest first</div>
+        <div class="eqr-dlg-list">${eqFullLogHtml}</div>
+        <div class="row" style="margin-top:14px"><button class="btn primary" id="eq-log-close">Close</button></div>`, true);
+      $("#eq-log-close").onclick = closeDialog;
+    });
+    setEqTab(eqTab);
+    applyEqFilters();
+  }
+
   function wirePage() {
     const f = $("#filter");
+    wireEquipment();
     if (f) f.addEventListener("input", () => {
       const term = f.value.toLowerCase();
       document.querySelectorAll("#list tr[data-filter], #list .eq-row[data-filter]").forEach((r) => {
