@@ -1004,7 +1004,7 @@
 
   async function invoiceDetail(id) {
     const [{ data: inv, error }, { data: lines }] = await Promise.all([
-      db.from("invoices").select("id,number,issue_date,due_date,period_start,period_end,status,from_name,from_address,vat_reg,view_token,clients(name,address,email)").eq("id", id).single(),
+      db.from("invoices").select("id,number,issue_date,due_date,period_start,period_end,status,from_name,from_address,vat_reg,view_token,clients(name,address,email),service_visits(reference,visit_date,sublocation)").eq("id", id).single(),
       db.from("invoice_lines").select("*").eq("invoice_id", id).order("id")
     ]);
     if (error) throw error;
@@ -1014,7 +1014,7 @@
     return `
       <a class="back" data-back-invoice>← Back to all invoices</a>
       <div class="head">
-        <div><h1>Invoice #${esc(inv.number)}</h1><div class="sub">${esc(inv.clients?.name)}${period ? " · " + esc(period) : ""}</div></div>
+        <div><h1>Invoice #${esc(inv.number)}</h1><div class="sub">${esc(inv.clients?.name)}${period ? " · " + esc(period) : ""}${inv.service_visits ? " · Visit " + esc(inv.service_visits.reference) + (inv.service_visits.sublocation ? " (" + esc(inv.service_visits.sublocation) + ")" : "") : ""}</div></div>
         <div class="actions"><button class="btn ghost" data-inv-print>↓ Download PDF</button> <button class="btn primary" data-inv-send data-inv-id="${esc(inv.id)}" data-inv-token="${esc(inv.view_token)}" data-inv-number="${esc(inv.number)}" data-inv-email="${esc(inv.clients?.email)}" data-inv-client="${esc(inv.clients?.name)}" data-inv-due="${esc(fmtDate(inv.due_date))}">✉ Send to client</button> <button class="btn ghost" data-inv-paid="${esc(inv.id)}" ${inv.status === "paid" ? "disabled" : ""}>✔ Mark as paid</button></div>
       </div>
       <div class="inv card">
@@ -1028,8 +1028,8 @@
           <div><label>Bill to</label><b>${esc(inv.clients?.name)}</b><div class="muted">${esc(inv.clients?.address)}</div><div class="muted">${esc(inv.clients?.email)}</div></div>
         </div>
         <div style="overflow-x:auto"><table>
-          <thead><tr><th>Service type</th><th>Equipment</th><th class="r">Visits</th><th class="r">Unit rate</th><th class="r">Subtotal (₱)</th></tr></thead>
-          <tbody>${(lines || []).map((l) => `<tr><td>${esc(l.service_type)}</td><td>${esc(l.equipment_label)}</td><td class="r">${esc(l.visits)}</td><td class="r">${money(l.unit_rate)}</td><td class="r">${money(l.amount)}</td></tr>`).join("")}</tbody>
+          <thead><tr><th>Service type</th><th>Equipment</th><th class="r">Qty</th><th class="r">Unit rate</th><th class="r">Subtotal (₱)</th></tr></thead>
+          <tbody>${(lines || []).map((l) => `<tr><td>${esc(l.service_type)}</td><td>${esc(l.equipment_label)}</td><td class="r">${esc(l.quantity ?? l.visits)}</td><td class="r">${money(l.unit_rate)}</td><td class="r">${money(l.amount)}</td></tr>`).join("")}</tbody>
         </table></div>
         <div class="inv-total"><span>Total due</span><b>₱ ${money(total)}</b></div>
       </div>`;
