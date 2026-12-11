@@ -1160,7 +1160,7 @@
         <div class="page-hd dsp-hd">
           <h1>Dispatch</h1>
           <div class="dsp-tabs">${tabs.map(([k, t]) => `<button data-dsp-tab="${k}" class="${dspUi.tab === k ? "active" : ""}">${t}</button>`).join("")}</div>
-          <button class="btn primary dsp-new" data-dsp-new>+ New Client</button>
+          ${dspUi.tab === "management" ? `<button class="btn primary dsp-new" data-dsp-new>+ New Client</button>` : ""}
         </div>
         ${body}`;
     },
