@@ -691,7 +691,14 @@
   .dsp-row { display: flex; align-items: center; gap: 14px; padding: 12px; border: 1px solid #e3e8ef; border-radius: 12px; margin-top: 10px; }
   .dsp-main { flex: 1; min-width: 0; }
   .dsp-assign { min-width: 150px; font-size: 13px; }
-  .dsp-badge { background: #fde8e8; color: #b42318; border-radius: 999px; padding: 3px 10px; font-size: 12.5px; font-weight: 600; }
+  .dsp-badge { background: #fde8e8; color: #b42318; border-radius: 999px; padding: 3px 10px; font-size: 12.5px; font-weight: 600; text-align: center; display: inline-block; }
+  .dsp-badge.b-red { background: #fde8e8; color: #b42318; }
+  .dsp-badge.b-blue { background: #dbeafe; color: #1d4ed8; }
+  .dsp-badge.b-green { background: #dcfce7; color: #15803d; }
+  .dsp-badge.b-amber { background: #fef3c7; color: #92400e; }
+  .dsp-badge.b-done { background: #ecfdf3; color: #15803d; }
+  .dsp-sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+  .dsp-arrows { color: #94a3b8; font-size: 10px; margin-left: 2px; }
   .dsp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .dsp-hint { font-size: 12.5px; margin: 10px 0; }
 </style>
@@ -1047,9 +1054,8 @@
       if (dspUi.tab === "management") {
         const loadClients = () => db.from("clients").select(DSP_CLIENT_COLS).order("name");
         const loadVisits = (cols) => db.from("service_visits").select(cols).order("scheduled_at", { ascending: true, nullsFirst: false }).limit(2000);
-        let [cr, vr] = await Promise.all([loadClients(), loadVisits(DSP_VISIT_COLS)]);
+        let [cr, vr] = await Promise.all([loadClients(), dspTry([DSP_VISIT_COLS + ",scheduled_end_at", DSP_VISIT_COLS, DSP_VISIT_BASE], loadVisits)]);
         if (dspMissingCol(cr.error)) cr = await db.from("clients").select(DSP_CLIENT_BASE).order("name");
-        if (dspMissingCol(vr.error)) vr = await loadVisits(DSP_VISIT_BASE);
         if (cr.error || vr.error) throw (cr.error || vr.error);
         body = dispatchManagementHtml(cr.data || [], dspVisits(vr.data));
       }
@@ -2036,6 +2042,25 @@
   const dspIsOpen = (v) => !dspIsDone(v) && v.state !== "cancelled" && v.dispatch_status !== "cancelled" && DSP_OPEN.includes(v.dispatch_status);
   const dspWhen = (iso) => new Date(iso).toLocaleDateString("en-US", { timeZone: "Asia/Manila", weekday: "short", month: "short", day: "numeric", year: "numeric" });
   const dspTime = (iso) => new Date(iso).toLocaleTimeString("en-US", { timeZone: "Asia/Manila", hour: "numeric", minute: "2-digit" });
+  // Shows "9:00 AM – 11:00 AM" when the job has an end time (migration 026), otherwise just the start.
+  const dspRange = (v) => !v?.scheduled_at ? "—" : v.scheduled_end_at ? `${dspTime(v.scheduled_at)} – ${dspTime(v.scheduled_end_at)}` : dspTime(v.scheduled_at);
+  // Tries each column list in turn so the page still works before newer migrations are run.
+  async function dspTry(colLists, run) {
+    let r;
+    for (const cols of colLists) { r = await run(cols); if (!dspMissingCol(r.error)) return r; }
+    return r;
+  }
+  const dspSort = { key: "date", dir: 1 };
+  const dspSortVal = (r, key) => ({
+    date: () => r.scheduled_at || "",
+    time: () => new Date(r.scheduled_at || 0).toLocaleTimeString("en-GB", { timeZone: "Asia/Manila", hour: "2-digit", minute: "2-digit" }),
+    client: () => (r.clients?.name || "").toLowerCase(),
+    concern: () => (r.service_details || "").toLowerCase(),
+    tech: () => (r.tech?.full_name || "").toLowerCase(),
+    status: () => r.dispatch_status || ""
+  }[key] || (() => ""))();
+  // Concern badge colours follow the reference: red = not cooling, blue = leak, green = routine.
+  const dspBadgeCls = (c) => /cool/i.test(c || "") ? "b-red" : /leak|water/i.test(c || "") ? "b-blue" : /routine|maint|clean/i.test(c || "") ? "b-green" : "b-amber";
   // Reference styling: completed = green check, scheduled = teal calendar icon. Other states keep the app's pills.
   const dspStatus = (s) => {
     if (s === "completed") return `<span class="dsp-stat-done"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>Completed</span>`;
@@ -2052,7 +2077,10 @@
   const dspMissingCol = (e) => Boolean(e) && (e.code === "42703" || e.code === "PGRST204" || /does not exist|schema cache/i.test(e.message || ""));
   // Visits from the base schema have no dispatch_status column, so treat them as unscheduled.
   const dspVisits = (rows) => (rows || []).map((v) => ({ dispatch_status: "unscheduled", ...v }));
-  const dspIcon = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/></svg>`;
+  const dspBuildingIcon = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/></svg>`;
+  const dspHouseIcon = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2" aria-hidden="true"><path d="M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6"/></svg>`;
+  // There is no client type column, so homes are recognised by name (condominium, residences, village, HOA...).
+  const dspIcon = (name) => /condo|residen|village|hoa\b|homes?\b|subdivision|apartment/i.test(name || "") ? dspHouseIcon : dspBuildingIcon;
   const dspOpts = (list, selected, placeholder) => `<option value="">${placeholder}</option>` + (list || []).map((t) => `<option value="${t.id}" ${t.id === selected ? "selected" : ""}>${esc(t.full_name)}</option>`).join("");
 
   function dispatchManagementHtml(clients, visits) {
@@ -2061,14 +2089,15 @@
     const fresh = [], existing = [];
     for (const c of clients) {
       const cv = byClient.get(c.id) || [];
-      const entry = { c, open: cv.filter(dspIsOpen).pop() || null };
+      const last = cv.filter((v) => v.technician_id).pop() || null;
+      const entry = { c, open: cv.filter(dspIsOpen).pop() || null, last, lastDone: cv.filter(dspIsDone).pop() || null };
       (cv.some(dspIsDone) ? existing : fresh).push(entry);
     }
     const newCards = fresh.map(({ c, open }) => {
       const scheduled = open && open.scheduled_at && open.dispatch_status === "scheduled";
-      const status = !open ? "Not assigned" : scheduled ? `Scheduled ${dspWhen(open.scheduled_at)}` : "Assigned, not scheduled";
+      const status = !open ? "Not assigned" : scheduled ? `Scheduled: ${dspWhen(open.scheduled_at)}, ${dspRange(open)}` : "Assigned, not scheduled";
       return `<div class="dsp-card">
-        <div class="dsp-cli">${dspIcon}<b>${esc(c.name)}</b></div>
+        <div class="dsp-cli">${dspIcon(c.name)}<b>${esc(c.name)}</b></div>
         <div class="dsp-line">${esc(c.address || "No location yet")}</div>
         <div class="dsp-line">${esc(c.phone || "No number")}${c.contact_person ? ` (${esc(c.contact_person)})` : ""}</div>
         <div class="dsp-grid2">
@@ -2081,16 +2110,21 @@
         <div class="dsp-foot"><span class="muted">${esc(status)}</span><button class="btn ghost small" data-dsp-client="${c.id}">Assign</button></div>
       </div>`;
     }).join("");
-    const oldRows = existing.map(({ c, open }) => `
+    const oldRows = existing.map(({ c, open, last, lastDone }) => {
+      const badge = open?.service_details ? `<span class="dsp-badge ${dspBadgeCls(open.service_details)}">${esc(open.service_details)}</span>`
+        : lastDone?.dispatch_status === "completed" ? `<span class="dsp-badge b-done">&#10003; Completed visit</span>` : `<span class="muted">No open request</span>`;
+      const who = open ? (open.tech?.full_name || "Unassigned") : (last?.tech?.full_name || "Unassigned");
+      return `
       <div class="dsp-row">
         <div class="dsp-main">
-          <div class="dsp-cli">${dspIcon}<b>${esc(c.name)}</b></div>
+          <div class="dsp-cli">${dspIcon(c.name)}<b>${esc(c.name)}</b></div>
           <div class="muted">${esc(c.address || "")}</div>
         </div>
-        <div>${open?.service_details ? `<span class="dsp-badge">${esc(open.service_details)}</span>` : `<span class="muted">No open request</span>`}</div>
-        <div class="dsp-assign"><div class="dsp-sub">Assigned Technician</div><div>${esc(open?.tech?.full_name || "Unassigned")}</div></div>
+        <div>${badge}</div>
+        <div class="dsp-assign"><div class="dsp-sub">Assigned Technician</div><div>${esc(who)}</div></div>
         <button class="btn ghost small" data-dsp-client="${c.id}">Edit</button>
-      </div>`).join("");
+      </div>`;
+    }).join("");
     return `
       <div class="dsp-cols">
         <section class="dsp-col">
@@ -2115,11 +2149,11 @@
     const loadSummary = (cols) => db.from("service_visits").select(cols)
       .gte("scheduled_at", dspDayStart(dspUi.from)).lt("scheduled_at", dspDayStart(dspAddDays(dspUi.to, 1)))
       .order("scheduled_at", { ascending: true }).limit(1000);
-    let [sr, { data: techs }] = await Promise.all([
-      loadSummary("id,reference,service_details,scheduled_at,dispatch_status,technician_id,senior_technician_id,clients(name,address),tech:profiles!technician_id(full_name),senior:profiles!senior_technician_id(full_name)"),
+    const SUM = "id,reference,service_details,scheduled_at,dispatch_status,technician_id,senior_technician_id,clients(name,address),tech:profiles!technician_id(full_name),senior:profiles!senior_technician_id(full_name)";
+    const [sr, { data: techs }] = await Promise.all([
+      dspTry([SUM + ",scheduled_end_at", SUM, "id,reference,service_details,scheduled_at,technician_id,clients(name,address),tech:profiles!technician_id(full_name)"], loadSummary),
       q.techs()
     ]);
-    if (dspMissingCol(sr.error)) sr = await loadSummary("id,reference,service_details,scheduled_at,technician_id,clients(name,address),tech:profiles!technician_id(full_name)");
     const { data, error } = sr;
     if (error) { body.innerHTML = `<div class="notice">Could not load assignments: ${esc(error.message)}</div>`; return; }
     const term = dspUi.q.trim().toLowerCase();
@@ -2133,6 +2167,7 @@
       if (!groups.has(key)) groups.set(key, { name: r.tech?.full_name || "Unassigned", rows: [] });
       groups.get(key).rows.push(r);
     }
+    for (const g of groups.values()) g.rows.sort((a, b) => (dspSortVal(a, dspSort.key) > dspSortVal(b, dspSort.key) ? 1 : dspSortVal(a, dspSort.key) < dspSortVal(b, dspSort.key) ? -1 : 0) * dspSort.dir);
     const label = dspUi.from === dspUi.to ? dspFmtDay(dspUi.from) : `${dspFmtDay(dspUi.from)} – ${dspFmtDay(dspUi.to)}`;
     const statusOpts = [["", "All statuses"], ["scheduled", "Scheduled"], ["in_progress", "In progress"], ["completed", "Completed"], ["unscheduled", "Unscheduled"], ["cancelled", "Cancelled"]];
     body.innerHTML = `
@@ -2153,11 +2188,11 @@
         <div class="dsp-group">
           <div class="dsp-group-hd"><b>${esc(g.name)}</b><span class="muted">${g.rows.length} jobs (${esc(label)})</span></div>
           <table>
-            <thead><tr><th>Date</th><th>Time</th><th>Client</th><th>Service / Concern</th><th>Assigned Technician</th><th>Job Status</th></tr></thead>
+            <thead><tr>${[["date", "Date"], ["time", "Time"], ["client", "Client"], ["concern", "Service / Concern"], ["tech", "Assigned Technician"], ["status", "Job Status"]].map(([k, t]) => `<th data-dsp-sort="${k}" class="dsp-sortable">${t} <span class="dsp-arrows">${dspSort.key === k ? (dspSort.dir > 0 ? "&#9650;" : "&#9660;") : "&#8645;"}</span></th>`).join("")}</tr></thead>
             <tbody>${g.rows.map((r) => `<tr>
               <td>${esc(dspWhen(r.scheduled_at))}</td>
-              <td>${esc(dspTime(r.scheduled_at))}</td>
-              <td><span class="dsp-cli">${dspIcon}<b>${esc(r.clients?.name || "—")}</b></span></td>
+              <td>${esc(dspRange(r))}</td>
+              <td><span class="dsp-cli">${dspIcon(r.clients?.name)}<b>${esc(r.clients?.name || "—")}</b></span></td>
               <td>${esc(r.service_details || "—")}</td>
               <td>${esc(r.tech?.full_name || "Unassigned")}${r.senior?.full_name ? `<div class="muted">Senior: ${esc(r.senior.full_name)}</div>` : ""}</td>
               <td>${dspStatus(r.dispatch_status)}</td>
@@ -2169,6 +2204,12 @@
       dspUi.tech = document.getElementById("dsp-tech").value;
       dspUi.status = document.getElementById("dsp-status").value;
     };
+    body.querySelectorAll("[data-dsp-sort]").forEach((th) => th.addEventListener("click", () => {
+      readControls();
+      dspSort.dir = dspSort.key === th.dataset.dspSort ? -dspSort.dir : 1;
+      dspSort.key = th.dataset.dspSort;
+      renderDispatchSummary();
+    }));
     body.querySelectorAll("[data-dsp-range]").forEach((b) => b.addEventListener("click", () => {
       readControls();
       dspUi.range = b.dataset.dspRange;
@@ -2200,7 +2241,7 @@
       creating ? Promise.resolve({ data: {} }) : db.from("clients").select(DSP_CLIENT_COLS).eq("id", clientId).single()
         .then((r) => (dspMissingCol(r.error) ? db.from("clients").select(DSP_CLIENT_BASE).eq("id", clientId).single() : r)),
       q.techs(),
-      creating ? Promise.resolve({ data: [] }) : db.from("service_visits").select("id,reference,state,service_details,scheduled_at,dispatch_status,technician_id,senior_technician_id").eq("client_id", clientId).order("scheduled_at", { ascending: true, nullsFirst: false })
+      creating ? Promise.resolve({ data: [] }) : dspTry(["id,reference,state,service_details,scheduled_at,scheduled_end_at,dispatch_status,technician_id,senior_technician_id", "id,reference,state,service_details,scheduled_at,dispatch_status,technician_id,senior_technician_id"], (cols) => db.from("service_visits").select(cols).eq("client_id", clientId).order("scheduled_at", { ascending: true, nullsFirst: false }))
     ]);
     const visits = dspVisits(cv);
     const job = visits.filter(dspIsOpen).pop() || null;
@@ -2209,6 +2250,7 @@
     const seniors = (techs || []).filter((t) => t.role === "senior_tech");
     const date = job?.scheduled_at ? dspYmd(job.scheduled_at) : "";
     const time = job?.scheduled_at ? new Date(job.scheduled_at).toLocaleTimeString("en-GB", { timeZone: "Asia/Manila", hour: "2-digit", minute: "2-digit" }) : "";
+    const endTime = job?.scheduled_end_at ? new Date(job.scheduled_end_at).toLocaleTimeString("en-GB", { timeZone: "Asia/Manila", hour: "2-digit", minute: "2-digit" }) : "";
     const concerns = [...DSP_CONCERNS];
     if (job?.service_details && !concerns.includes(job.service_details)) concerns.unshift(job.service_details);
     openDialog(`<h1>${creating ? "New client" : "Edit Client: " + esc(c.name)}</h1>
@@ -2226,7 +2268,10 @@
       </div>
       <div class="dsp-two">
         <div><label>Visit date</label><input id="dsp-date" type="date" value="${date}"></div>
-        <div><label>Visit time (Manila)</label><input id="dsp-time" type="time" value="${time}"></div>
+        <div><label>Start time (Manila)</label><input id="dsp-time" type="time" value="${time}"></div>
+      </div>
+      <div class="dsp-two">
+        <div><label>End time (optional, default 2 hours)</label><input id="dsp-end" type="time" value="${endTime}"></div><div></div>
       </div>
       <div class="muted dsp-hint">An assignment appears in the technician's Visits tab on the mobile app once a date and time are set.</div>
       ${firstVisit ? `<label>Initial Visit Note</label><textarea id="dsp-note" rows="3" placeholder="e.g. Inspect building AC systems, assess overall condition">${esc(c.initial_visit_note || "")}</textarea>` : ""}
@@ -2247,6 +2292,12 @@
     if ((date && !time) || (time && !date)) return fail("Set both a date and a time, or leave both empty.");
     if ((fieldId || seniorId) && !(date && time)) return fail("Set a visit date and time so the assignment shows in the technician's app.");
     const scheduled_at = date && time ? `${date}T${time}:00+08:00` : null;
+    const endVal = val("dsp-end");
+    let scheduled_end_at = null;
+    if (scheduled_at) {
+      scheduled_end_at = endVal ? new Date(`${date}T${endVal}:00+08:00`).toISOString() : new Date(new Date(scheduled_at).getTime() + 2 * 3600 * 1000).toISOString();
+      if (new Date(scheduled_end_at) <= new Date(scheduled_at)) return fail("End time must be after the start time.");
+    }
     const assigned = Boolean(fieldId || seniorId) && Boolean(scheduled_at);
     const status = job?.dispatch_status === "in_progress" ? "in_progress" : assigned ? "scheduled" : "unscheduled";
     const fieldName = fieldId ? document.getElementById("dsp-field").selectedOptions[0].textContent : null;
@@ -2268,9 +2319,17 @@
         senior_technician_id: seniorId, scheduled_at, dispatch_status: status,
         assigned_by: touched ? me.id : null, assigned_at: touched ? new Date().toISOString() : null
       };
-      if (job) return db.from("service_visits").update(jobFields).eq("id", job.id);
+      const write = (f) => job ? db.from("service_visits").update(f).eq("id", job.id) : db.from("service_visits").insert(f);
+      if (job) {
+        let r = await write({ ...jobFields, scheduled_end_at });
+        if (dspMissingCol(r.error)) r = await write(jobFields);
+        return r;
+      }
       const reference = "CP-" + new Date().toISOString().slice(2, 10).replace(/-/g, "") + "-" + Math.random().toString(36).slice(2, 6).toUpperCase();
-      return db.from("service_visits").insert({ ...jobFields, reference, visit_date: scheduled_at || new Date().toISOString(), state: "draft" });
+      const fresh = { ...jobFields, reference, visit_date: scheduled_at || new Date().toISOString(), state: "draft" };
+      let r = await write({ ...fresh, scheduled_end_at });
+      if (dspMissingCol(r.error)) r = await write(fresh);
+      return r;
     });
     if (res.error) return fail(res.error.message);
     closeDialog(); render("dispatch");
