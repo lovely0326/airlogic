@@ -334,6 +334,17 @@
   }
 
   .rpt2-tabs { flex: none; align-self: flex-start; margin: 0 0 10px; }
+  /* Equipment Data tab: no client list, the readings use the full width */
+  .rpt2.rpt2-full { grid-template-columns: minmax(0, 1fr); }
+  #app-view > main#page.fixed-page:has(.rpt2-full) { max-width: none !important; }
+  .rpt2-meta { flex: none; display: flex; flex-wrap: wrap; align-items: center; background: #fff; border: 1px solid #e3e8ef; border-radius: 12px; padding: 10px 6px; margin-bottom: 12px; font-size: 14px; }
+  .rpt2-meta-i { display: flex; align-items: center; gap: 8px; padding: 2px 18px; border-left: 1px solid #e3e8ef; min-width: 0; }
+  .rpt2-meta-i:first-child { border-left: 0; } .rpt2-meta-i span { font-weight: 700; color: #1f2937; } .rpt2-meta-i b { font-weight: 500; color: #334155; }
+  .rpt2-meta-i svg { flex: none; }
+  .rpt2-full .eqt-wrap { max-height: calc(100vh - 380px); min-height: 220px; }
+  .eqt-none { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; background: #fff; border: 1px dashed #cbd5e1; border-radius: 12px; padding: 44px 20px; color: #334155; }
+  .eqt-none b { font-size: 15px; } .eqt-none .muted { font-size: 13px; max-width: 460px; }
+  @media (max-width: 900px) { .rpt2-meta-i { border-left: 0; padding: 4px 10px; } }
   .eqt-filters select { min-width: 120px; }
   .eqt-filters { gap: 10px 14px; }
   .rc-sum { display: grid; grid-template-columns: 1.6fr 1fr 1fr auto; gap: 0; padding: 10px 4px; align-items: center; }
@@ -1830,6 +1841,23 @@
 
   const rptItems = (key, arr, label) => `<div class="rc-items" data-rlist="${key}">${arr.map((t, i) => `<div class="rc-item"><span class="dot"></span><input data-ritem="${key}" data-i="${i}" value="${esc(t)}" placeholder="${label}"><button type="button" class="rc-x" data-rdel="${key}" data-i="${i}" aria-label="Remove item" title="Remove">&times;</button></div>`).join("")}<button type="button" class="rc-add" data-radd="${key}">+ Add item</button></div>`;
 
+  const rptTabsHtml = () => `<div class="rtabs rpt2-tabs"><button class="rtab ${rpt.tab === "info" ? "on" : ""}" data-rtab2="info">Report &amp; Info</button><button class="rtab ${rpt.tab === "equip" ? "on" : ""}" data-rtab2="equip">Equipment Data</button></div>`;
+
+  // Equipment Data header: report reference, client and visit date in one bar, then the tabs. No Edit / Print here.
+  function rptEquipHead(v) {
+    const d = rpt.draft || {};
+    const client = rpt.clients.find((c) => c.id === d.client_id)?.name || v.clients?.name || "";
+    const site = d.site || v.sublocation || "";
+    const date = d.date || (v.visit_date ? dspYmd(v.visit_date) : "");
+    return `<div class="rpt2-crumb">Service Reports &nbsp;/&nbsp; <b>${esc(v.reference || "")}</b></div>
+      <div class="rpt2-meta">
+        <div class="rpt2-meta-i">${rptIco.doc}<span>Report Ref:</span><b>${esc(v.reference || "—")}</b></div>
+        <div class="rpt2-meta-i"><span>Client:</span><b>${esc(client || "—")}${site ? " – " + esc(site) : ""}</b></div>
+        <div class="rpt2-meta-i"><span>Visit Date:</span><b>${date ? esc(dspFmtDay(date)) : "Not set"}</b></div>
+      </div>
+      ${rptTabsHtml()}`;
+  }
+
   function rptHead(v, editing) {
     const [tone, stText] = rptStatus(v), canEdit = rptCanEdit(v);
     return `<div class="rpt2-crumb">Service Reports &nbsp;/&nbsp; <b>${esc(v.reference || "")}</b></div>
@@ -1840,7 +1868,7 @@
             : canEdit ? `<button class="btn ghost" id="rpt-edit">${rptIco.edit}Edit</button>` : ""}
           <button class="btn ${editing || canEdit ? "ghost" : "primary"}" id="rpt-print">${rptIco.print}Print</button>
         </div></div>
-      <div class="rtabs rpt2-tabs"><button class="rtab ${rpt.tab === "info" ? "on" : ""}" data-rtab2="info">Report &amp; Info</button><button class="rtab ${rpt.tab === "equip" ? "on" : ""}" data-rtab2="equip">Equipment Data</button></div>
+      ${rptTabsHtml()}
       ${rpt.canSave ? "" : `<div class="notice" style="margin-bottom:10px">Report editing needs database migration 032. Until it is run, reports are read-only.</div>`}`;
   }
 
@@ -1881,8 +1909,8 @@
     if (rpt.loading || !d) return `<div class="rpt2-empty">Opening report…</div>`;
     const editing = rpt.editing && rptCanEdit(v);
     if (rpt.tab === "equip") {
-      if (!rpt.jobs || rpt.jobs.id !== v.id) return rptHead(v, editing) + `<div class="rpt2-empty">Loading equipment readings…</div>`;
-      return rptHead(v, editing) + `<div class="rpt2-scroll" id="rpt-scroll">${equipTab(rpt.jobs.list, v)}</div>`;
+      if (!rpt.jobs || rpt.jobs.id !== v.id) return rptEquipHead(v) + `<div class="rpt2-empty">Loading equipment readings…</div>`;
+      return rptEquipHead(v) + `<div class="rpt2-scroll" id="rpt-scroll">${equipTab(rpt.jobs.list, v)}</div>`;
     }
     if (!editing) return rptHead(v, false) + rptViewHtml(v, d);
     const ro = "";
@@ -1934,16 +1962,20 @@
 
   function rptRender() {
     const root = document.getElementById("rpt-root"); if (!root) return;
-    const sc = document.getElementById("rpt-scroll")?.scrollTop || 0, ls = document.getElementById("rpt-list")?.scrollTop || 0;
-    root.innerHTML = `
+    const sc = document.getElementById("rpt-scroll")?.scrollTop || 0, list0 = document.getElementById("rpt-list");
+    if (list0) rpt.listTop = list0.scrollTop;
+    // Equipment Data uses the full width: no client/report list beside it. The selected report stays the same.
+    const full = rpt.tab === "equip" && Boolean(rptCur());
+    root.classList.toggle("rpt2-full", full);
+    root.innerHTML = (full ? "" : `
       <aside class="rpt2-side"><h1>Service Reports</h1>
         <label class="rpt2-search">${rptIco.search.replace("#0f766e", "#64748b")}<input id="rpt-q" type="search" placeholder="Search clients or reports…" value="${esc(rpt.q)}"></label>
-        <div class="rpt2-list" id="rpt-list">${rptSideHtml()}</div></aside>
-      <section class="rpt2-main" id="rpt-main">${rptMainHtml()}</section>`;
+        <div class="rpt2-list" id="rpt-list">${rptSideHtml()}</div></aside>`) +
+      `<section class="rpt2-main" id="rpt-main">${rptMainHtml()}</section>`;
     const s2 = document.getElementById("rpt-scroll"); if (s2) s2.scrollTop = sc;
-    document.getElementById("rpt-list").scrollTop = ls;
+    const list1 = document.getElementById("rpt-list"); if (list1) list1.scrollTop = rpt.listTop || 0;
     if (rpt.tab === "equip" && rpt.jobs?.id === rpt.sel) bindEquip(document.getElementById("rpt-main"), rpt.sel, null, () => { rpt.jobs = null; rptRender(); rptLoadJobs(rpt.sel); });
-    const q2 = document.getElementById("rpt-q"); if (rpt.qFocus) { q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); }
+    const q2 = document.getElementById("rpt-q"); if (q2 && rpt.qFocus) { q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); }
   }
 
   function rptSync() {}  // the form edits the draft directly; Save and Cancel stay available while editing
@@ -2453,7 +2485,9 @@
   function equipTab(list, v) {
     // Only units that belong to this visit's client.
     const mine = list.filter((j) => !j.equipment?.client_id || !v?.client_id || j.equipment.client_id === v.client_id);
-    if (!mine.length) return `<div class="panel"><div class="empty">No equipment added to this visit yet.</div></div>`;
+    if (!mine.length) return `<div class="eqt-none"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.6"><rect x="3" y="5" width="18" height="10" rx="2"/><path d="M7 19h10M9 15v4M15 15v4M7 10h10"/></svg>
+      <b>No equipment linked to this visit</b>
+      <span class="muted">Units show here once they are added to this visit, from the visit's concern or logged in the Field Entry app.</span></div>`;
     const units = mine.map((j) => ({
       job: j, name: j.equipment?.name || "Unit", model: j.equipment?.model || "", serial: j.equipment?.serial_number || "",
       sub: j.equipment?.sublocations?.name || "—", brand: j.equipment?.equipment_brands?.name || "—", type: j.equipment?.equipment_categories?.name || "—"
@@ -2467,13 +2501,12 @@
     const chkRows = [...chk.values()].sort((a, b) => (a.phase ?? 0) - (b.phase ?? 0) || String(a.key).localeCompare(String(b.key)));
     eqCtx = { all: units, units, measRows, chkRows };
     const opt = (arr) => [...new Set(arr.filter((x) => x && x !== "—"))].sort((a, b) => a.localeCompare(b)).map((x) => `<option>${esc(x)}</option>`).join("");
-    const lines = mine.reduce((n, j) => n + (j.reading_lines || []).filter((r) => r.value != null).length + (j.checklist_lines || []).filter((c) => c.value != null).length, 0);
     const last = mine.map((j) => j.updated_at).filter(Boolean).sort().pop();
     return `
       <div class="eqt-sync">
         <span class="eqt-sync-ico"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="1.8"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></span>
         <div><div class="eqt-sync-t">Recently logged — Field Entry App</div>
-          <div class="muted">Last sync: ${esc(eqFmtWhen(last))} · ${lines} reading${lines === 1 ? "" : "s"} logged</div></div>
+          <div class="muted">Last sync: ${esc(eqFmtWhen(last))}</div></div>
         ${eqSynced ? `<span class="spill s-ok eqt-insync">In Sync</span>` : ""}
         <button class="btn ghost" id="eq-sync" type="button">&#8635; Sync</button>
       </div>
