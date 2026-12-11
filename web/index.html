@@ -1921,10 +1921,13 @@
   // Equipment readings for the selected report: the units on this visit, with their readings and inspection lines.
   async function rptLoadJobs(id) {
     const { data } = await db.from("service_jobs")
-      .select("id, updated_at, equipment(client_id, name, model, serial_number, sublocations(name), equipment_brands(name), equipment_categories(name)), reading_lines(value, is_out_of_range, measurement_fields(name, unit, standard, section, sequence)), checklist_lines(id, phase, key, label, value, section, standard)")
+      .select("id, updated_at, equipment_id, equipment(client_id, name, model, serial_number, sublocations(name), equipment_brands(name), equipment_categories(name)), reading_lines(value, is_out_of_range, measurement_fields(name, unit, standard, section, sequence)), checklist_lines(id, phase, key, label, value, section, standard)")
       .eq("visit_id", id);
     if (rpt.sel !== id) return;
-    const list = (data || []).slice().sort((x, y) => (x.equipment?.sublocations?.name || "").localeCompare(y.equipment?.sublocations?.name || "") || (x.equipment?.name || "").localeCompare(y.equipment?.name || ""));
+    const v = rptCur(), jobs = data || [];
+    // A unit linked to the visit from its concern (migration 031) but not logged yet still belongs in the table, with no readings.
+    if (v?.equipment_id && v.equipment && !jobs.some((j) => j.equipment_id === v.equipment_id)) jobs.push({ id: "linked-" + v.equipment_id, equipment_id: v.equipment_id, equipment: { ...v.equipment, client_id: v.client_id }, reading_lines: [], checklist_lines: [] });
+    const list = jobs.slice().sort((x, y) => (x.equipment?.sublocations?.name || "").localeCompare(y.equipment?.sublocations?.name || "") || (x.equipment?.name || "").localeCompare(y.equipment?.name || ""));
     rpt.jobs = { id, list };
     if (rpt.tab === "equip") rptRender();
   }
@@ -2450,7 +2453,7 @@
   function equipTab(list, v) {
     // Only units that belong to this visit's client.
     const mine = list.filter((j) => !j.equipment?.client_id || !v?.client_id || j.equipment.client_id === v.client_id);
-    if (!mine.length) return `<div class="panel"><div class="empty">No equipment on this visit yet.</div></div>`;
+    if (!mine.length) return `<div class="panel"><div class="empty">No equipment added to this visit yet.</div></div>`;
     const units = mine.map((j) => ({
       job: j, name: j.equipment?.name || "Unit", model: j.equipment?.model || "", serial: j.equipment?.serial_number || "",
       sub: j.equipment?.sublocations?.name || "—", brand: j.equipment?.equipment_brands?.name || "—", type: j.equipment?.equipment_categories?.name || "—"
