@@ -883,6 +883,7 @@
   .dsp-wait.wait { background: #fff1df; color: #b45309; } .dsp-wait.needs { background: #e0ecff; color: #1d4ed8; }
   .dsp-acts { flex: none; display: flex; gap: 6px; }
   .dsp-acts .btn { padding: 6px 11px; }
+  .dsp-acts .dsp-del { padding: 6px 9px; color: #b42318; display: inline-flex; align-items: center; } .dsp-acts .dsp-del:hover { background: #fdecea; border-color: #f3b7b0; }
   .dsp-aj { display: grid; grid-template-columns: 98px minmax(0, 1fr) auto; gap: 10px; align-items: start; border: 1px solid #e3e8ef; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; background: #fff; outline: none; }
   .dsp-aj-when { font-size: 12.5px; } .dsp-aj-when > div { display: flex; align-items: center; gap: 4px; margin-bottom: 3px; } .dsp-aj-when .muted { font-size: 12px; }
   .dsp-aj-main { min-width: 0; } .dsp-aj-main .dsp-badge { margin: 3px 0; font-size: 12px; padding: 1px 8px; }
@@ -2704,7 +2705,7 @@
         <span class="dsp-badge ${dspBadgeCls(v.service_details)}">${esc(v.service_details || "—")}</span>
         <span class="dsp-pri ${pri}">${dspPriLabel(pri)}</span>
         <span class="dsp-wait ${wait}">${dspWaitLabel(wait)}</span>
-        <span class="dsp-acts"><button class="btn ghost small" data-dsp-edit="${v.id}">Edit</button><button class="btn primary small" data-dsp-assign="${v.id}">Assign</button></span>
+        <span class="dsp-acts"><button class="btn ghost small" data-dsp-edit="${v.id}">Edit</button><button class="btn primary small" data-dsp-assign="${v.id}">Assign</button><button class="btn ghost small dsp-del" data-dsp-del="${v.id}" title="Remove concern" aria-label="Remove concern for ${esc(c.name)}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg></button></span>
       </div>`;
     }).join("");
   }
@@ -2803,7 +2804,22 @@
     const relist = () => { document.getElementById("dsp-clist").innerHTML = dspConcernListHtml(); };
     const bind = (id, key) => document.getElementById(id).addEventListener(key === "q" ? "input" : "change", (e) => { dspMgmt[key] = e.target.value; relist(); });
     bind("dsp-mq", "q"); bind("dsp-mconcern", "concern"); bind("dsp-mpri", "priority"); bind("dsp-mstat", "status");
-    root.addEventListener("click", (e) => {
+    root.addEventListener("click", async (e) => {
+      const del = e.target.closest("[data-dsp-del]");
+      if (del) {
+        dspHideTip();
+        const j = dspMgmt.jobs.find((x) => x.v.id === del.dataset.dspDel);
+        if (!j || dspIsAssigned(j.v)) return;  // only unassigned concerns can be removed here
+        if (!confirm(`Remove this concern for ${j.c.name}${j.v.service_details ? " (" + j.v.service_details + ")" : ""}? This cannot be undone.`)) return;
+        del.disabled = true;
+        const { error } = await db.from("service_visits").delete().eq("id", j.v.id);
+        if (error) { del.disabled = false; toast(error.message, "error"); return; }
+        dspMgmt.jobs = dspMgmt.jobs.filter((x) => x.v.id !== j.v.id);
+        relist();
+        const cnt = root.querySelector(".dsp-panel-hd .dsp-count"); if (cnt) cnt.textContent = dspMgmt.jobs.filter((x) => !dspIsAssigned(x.v)).length;
+        toast("Concern removed.", "ok");
+        return;
+      }
       const edit = e.target.closest("[data-dsp-edit]"), assign = e.target.closest("[data-dsp-assign]");
       if (!edit && !assign) return;
       dspHideTip();
