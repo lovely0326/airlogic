@@ -348,12 +348,12 @@
     const chips = tables.map((t) => `<button type="button" class="ur-chip ${t.name === sec.name ? "on" : ""}" data-ursec="${esc(t.name)}">${esc(t.name)}</button>`).join("");
     const head = jobs.map((j) => { const d = j.service_visits?.visit_date ? new Date(j.service_visits.visit_date) : null;
       return `<th>${d ? esc(d.toLocaleString("en", { month: "short", day: "numeric" }) + " '" + String(d.getFullYear()).slice(2)) : "—"}<small>${d ? esc(d.toLocaleString("en", { weekday: "short" }) + " " + d.toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hour12: false })) : ""}</small><small>${esc(j.service_visits?.technician_name || "")}</small></th>`; }).join("");
-    const body = sec.rows.map((r) => `<tr><th scope="row" class="ur-item"><b>${esc(r.label)}</b>${r.unit ? ` <span>(${esc(r.unit)})</span>` : ""}</th><td class="ur-std">${esc(stdTxt(r.std))}</td>${jobs.map((_, i) => {
+    const body = sec.rows.map((r) => `<tr><th scope="row" class="ur-item"><b>${esc(r.label)}</b>${r.unit ? ` <span>(${esc(r.unit)})</span>` : ""}</th>${jobs.map((_, i) => {
       const x = r.vals[i]; if (!x) return `<td class="ur-v none">—</td>`;
       const good = /^(normal|no leak|clean)$/i.test(x.v.split(" — ")[0]);
       return `<td class="ur-v ${x.bad ? "bad" : good ? "ok" : /^(needs|leak)/i.test(x.v) ? "warn" : ""}">${good && x.v.indexOf(" — ") < 0 ? "✓" : esc(x.v)}</td>`; }).join("")}</tr>`).join("");
     return `<div class="ur-chips" role="tablist" aria-label="Reading categories">${chips}</div>
-      <div class="ur-wrap"><table class="ur-tbl"><thead><tr><th class="ur-item">Inspection Item (Unit)</th><th>Manufacturer Standard</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+      <div class="ur-wrap"><table class="ur-tbl"><thead><tr><th class="ur-item">Inspection Item (Unit)</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
   }
 
   async function unitsRegistry(visits) {
