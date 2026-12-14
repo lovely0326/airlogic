@@ -102,6 +102,8 @@
         } else if (op.type === "status") {
           const x = findVisit(s, op.visitId); if (!x) continue;
           if (op.action === "start") { if (x.visit.dispatch_status !== "completed") x.visit.dispatch_status = "in_progress"; x.visit.started_at = x.visit.started_at || op.at; }
+          if (op.action === "complete" && x.visit.state !== "review") x.visit.dispatch_status = "completed";
+          if (op.action === "reopen" && x.visit.dispatch_status === "completed") x.visit.dispatch_status = "in_progress";
           if (op.action === "submit") { x.visit.state = "review"; x.visit.finished_at = op.at; }
           x.visit._pendingStatus = true;
           if (op.state === "conflict") x.visit._conflict = op.opId;
@@ -180,6 +182,7 @@
       const user = getUser() || {};
       await putOp({ opId: id, type: "jobdone", visitId, jobId, done: Boolean(isDone), at: now(), by: user.id || null, byName: user.name || null, base, createdAt: old ? old.createdAt : now(), state: "pending", error: null });
       if (isDone) await startVisit(visitId).catch(() => {});
+      await syncVisitDone(visitId, isDone);
       touched(); return true;
     }
     // What is happening to this unit's findings and photos: none | saved | syncing | held. "synced" is only ever shown by
@@ -321,6 +324,21 @@
       return hold(op, "changed", "This unit kept changing on the website. Try again.");
     }
 
+    // The visit is Completed (and leaves the website's Assigned Jobs) only when EVERY unit on it is done. Reopening a unit
+    // takes it back to In Progress. Submitting for review is still a separate step.
+    async function syncVisitDone(visitId, justDone) {
+      const x = findVisit(await server(), visitId); if (!x) return;
+      const vx = (await view()).find((q) => q.visit.id === visitId); if (!vx) return;
+      const id = "status:" + visitId + ":complete", old = getOp(id), atServer = x.visit.dispatch_status === "completed";
+      const all = vx.jobs.length > 0 && vx.jobs.every((j) => j.completed_at);
+      let action = null;
+      if (all && !atServer) action = "complete";
+      else if (!all && !justDone && atServer) action = "reopen";
+      if (!action) { if (old) await delOp(id); return; }
+      if (old && old.action === action) return;
+      await putOp({ opId: id, type: "status", action, visitId, at: now(), createdAt: now(), state: "pending", error: null });
+    }
+
     async function pushJobDone(op) {
       const missing = "The database needs the latest update (migration 040) before Mark Done can sync.";
       const vr = await visitRow(op.visitId, "state,updated_at");
@@ -351,6 +369,12 @@
         if (op.action === "start") {
           if (row.dispatch_status === "in_progress" || row.dispatch_status === "completed" || ["review", "approved", "invoiced"].includes(row.state)) return done(op);   // already started (this or an earlier retry)
           patch = { dispatch_status: "in_progress" }; if (timed && !row.started_at) patch.started_at = op.at;
+        } else if (op.action === "complete") {
+          if (row.dispatch_status === "completed" || ["review", "approved", "invoiced"].includes(row.state)) return done(op);
+          patch = { dispatch_status: "completed" };
+        } else if (op.action === "reopen") {
+          if (row.dispatch_status !== "completed" || ["review", "approved", "invoiced"].includes(row.state)) return done(op);
+          patch = { dispatch_status: "in_progress" };
         } else {
           if (row.state === "review" || row.state === "approved" || row.state === "invoiced") return done(op);                                                    // already submitted
           if (ops.some((o) => o.visitId === op.visitId && o.state === "conflict" && o.opId !== op.opId)) return;                                               // wait for the decision

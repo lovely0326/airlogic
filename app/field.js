@@ -597,6 +597,7 @@
     if (stage === "review") actionBtn = `<div class="jd-status-msg">⏳ Submitted — awaiting review</div>`;
     else if (stage === "approved" || stage === "invoiced") actionBtn = `<div class="jd-status-msg jd-approved">✅ ${stage === "invoiced" ? "Invoiced" : "Approved"}</div>`;
     else if (stage === "cancelled") actionBtn = `<div class="jd-status-msg">This visit was cancelled.</div>`;
+    else if (stage === "completed" && done === total && total > 0) actionBtn = `<div class="jd-status-msg jd-approved">✅ All units done</div>`;
     else if (stage === "wip" || stage === "returned" || done > 0) actionBtn = `<div class="jd-status-msg jd-wip">▶ In progress${v.started_at ? ` · started ${esc(fmtTime(v.started_at))}` : ""}</div>`;
     else actionBtn = `<button class="btn teal jd-start-btn" data-startjob="${esc(vid)}">▶ Start Job</button>`;
     // Group units by exact location (sublocation) so the tech sees Lobby, Gym, etc. separately.
