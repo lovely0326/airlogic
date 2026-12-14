@@ -91,6 +91,7 @@
   function softRender() {
     if (!st.user) return;
     if (st.formVisit != null && st.formJob != null) return;
+    if (st.tab === "adddel") return;   // never wipe a form being filled in
     if (document.getElementById("hist-sheet")) return;
     const a = document.activeElement;
     if (a && page.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
@@ -110,6 +111,7 @@
 
   let st = {
     tab: "jobs",
+    ad: null,         // Add/Delete tab data
     formVisit: null, formJob: null,   // unit form: visit id + service job id (ids, not list positions, so a background sync cannot shift them)
     equip: null,
     histSection: null, site: 0, unitsScrollTop: 0,
@@ -724,6 +726,110 @@
     nav.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.tab === st.tab));
   }
 
+  // ---------- Add / Delete equipment (managers and senior technicians) ----------
+  // Adding saves a new unit straight away. "Delete" follows the website's rule: the unit is decommissioned only after a
+  // senior technician approves it (a manager requests it, a senior technician reviews the requests assigned to them).
+  const canManageEquip = () => st.user && ["manager", "senior_tech"].includes(st.user.role);
+  async function loadAdddel() {
+    const [cl, ct, br, sn, pd] = await Promise.all([
+      sb.from("clients").select("id,name").order("name").limit(1000),
+      sb.from("equipment_categories").select("id,name").order("name"),
+      sb.from("equipment_brands").select("id,name").order("name"),
+      sb.from("profiles").select("id,full_name").eq("role", "senior_tech").order("full_name"),
+      sb.from("equipment").select("id,name,model,serial_number,decommission_reason,clients(name),sublocations(name)").eq("status", "pending_decommission").eq("decommission_reviewer_id", st.user.id),
+    ]);
+    const bad = [cl, ct, br, sn, pd].find((r) => r.error);
+    if (bad) throw new Error(bad.error.message);
+    return { clients: cl.data || [], cats: ct.data || [], brands: br.data || [], seniors: sn.data || [], pending: pd.data || [] };
+  }
+  const opts = (rows, label, ph) => `<option value="">${esc(ph)}</option>` + rows.map((r) => `<option value="${esc(r.id)}">${esc(r[label])}</option>`).join("");
+  function adddelView(d) {
+    const isManager = st.user.role === "manager";
+    const pending = d.pending.length ? `<div class="sec">Waiting for your approval</div>` + d.pending.map((e) => `<div class="item">
+        <label>${esc(e.name)} · ${esc(e.clients?.name || "")}</label>
+        <small>${esc(e.sublocations?.name || "")} ${e.serial_number ? "· ···" + esc(String(e.serial_number).slice(-4)) : ""}<br>Reason: ${esc(e.decommission_reason || "—")}</small>
+        <div class="cf-b"><button class="btn" data-decide="${esc(e.id)}" data-to="active">Reject</button><button class="btn teal" data-decide="${esc(e.id)}" data-to="decommissioned">Approve</button></div></div>`).join("") : "";
+    const del = isManager ? `<div class="sec">Delete a unit</div>
+      <div class="item"><small>A senior technician must approve before the unit is removed.</small>
+        <label for="dl-client">Location</label><select id="dl-client">${opts(d.clients, "name", "Select location…")}</select></div>
+      <div class="item"><label for="dl-unit">Unit</label><select id="dl-unit"><option value="">Select a location first</option></select></div>
+      <div class="item"><label for="dl-reason">Reason</label><input id="dl-reason" placeholder="e.g. Replaced / beyond repair"></div>
+      <div class="item"><label for="dl-rev">Senior technician who will approve</label><select id="dl-rev">${opts(d.seniors, "full_name", "Select…")}</select></div>
+      <div class="item"><button class="btn teal" id="dl-go" style="width:100%">Request delete</button></div>`
+      : `<div class="sec">Delete a unit</div><div class="item"><small>As a senior technician you approve delete requests (listed above when there are any). Managers request them.</small></div>`;
+    return `<div class="title">Add / Delete</div><div class="msg" id="ad-msg"></div>${pending ? `<div class="card">${pending}</div>` : ""}
+      <div class="card"><div class="sec">Equipment info</div>
+        <div class="item"><label for="ad-brand">Brand</label><input id="ad-brand" list="ad-brands" placeholder="e.g. Daikin, LG, Carrier"><datalist id="ad-brands">${d.brands.map((b) => `<option value="${esc(b.name)}">`).join("")}</datalist></div>
+        <div class="item"><label for="ad-model">Model No.</label><input id="ad-model" placeholder="e.g. FTKF50TV"></div>
+        <div class="item"><label for="ad-serial">Last 4 digits — Serial No.</label><input id="ad-serial" inputmode="numeric" maxlength="4" placeholder="e.g. 5678"></div>
+        <div class="item"><label for="ad-date">Date purchased</label><input id="ad-date" type="date"></div>
+        <div class="item"><label for="ad-type">Unit type</label><select id="ad-type">${opts(d.cats, "name", "Select type…")}</select><small>Selection list managed in the Equipment page</small></div>
+        <div class="item"><label for="ad-client">Location</label><select id="ad-client">${opts(d.clients, "name", "Select location…")}</select></div>
+        <div class="item"><label for="ad-sub">Sublocation</label><input id="ad-sub" placeholder="e.g. Conference Room A — 3rd Floor"></div>
+        <div class="item"><button class="btn teal" id="ad-save" style="width:100%">Save Equipment Info</button></div></div>
+      <div class="card">${del}</div>`;
+  }
+  function adMsg(t, ok) { const m = document.getElementById("ad-msg"); if (m) { m.style.color = ok ? "#1a7f4b" : "#b42318"; m.textContent = t; } toast(t); }
+  async function saveEquipment() {
+    const v = (id) => document.getElementById(id).value.trim(), d = st.ad;
+    const brand = v("ad-brand"), model = v("ad-model"), last4 = v("ad-serial"), date = v("ad-date"), client = v("ad-client"), sub = v("ad-sub");
+    if (!client) return adMsg("Choose the location.");
+    if (!brand || !model) return adMsg("Enter the brand and model.");
+    if (last4 && !/^\d{1,4}$/.test(last4)) return adMsg("The serial number is the last 4 digits only.");
+    if (!navigator.onLine) return adMsg("Connect to the internet to save equipment.");
+    let brandId = d.brands.find((b) => b.name.toLowerCase() === brand.toLowerCase())?.id;
+    if (!brandId) {
+      const r = await sb.from("equipment_brands").insert({ name: brand }).select("id").single();
+      if (r.error) return adMsg(r.error.message);
+      brandId = r.data.id;
+    }
+    let subId = null;
+    if (sub) {
+      const f = await sb.from("sublocations").select("id").eq("client_id", client).ilike("name", sub).limit(1);
+      if (f.error) return adMsg(f.error.message);
+      subId = f.data?.[0]?.id;
+      if (!subId) { const r = await sb.from("sublocations").insert({ client_id: client, name: sub }).select("id").single(); if (r.error) return adMsg(r.error.message); subId = r.data.id; }
+    }
+    const row = { name: `${brand} ${model}`, client_id: client, brand_id: brandId, category_id: v("ad-type") || null, model, serial_number: last4 || null, install_year: date ? Number(date.slice(0, 4)) : null, sublocation_id: subId };
+    const r = await sb.from("equipment").insert(row).select("id").single();
+    if (r.error) return adMsg(r.error.code === "23505" ? "That sublocation already has a unit registered. Use a different sublocation." : r.error.message);
+    st.ad = null; adMsg("Equipment saved.", true);
+    refreshAdddel();
+  }
+  async function requestDelete() {
+    const v = (id) => document.getElementById(id).value.trim();
+    if (!v("dl-unit")) return adMsg("Choose the unit to delete.");
+    if (!v("dl-reason")) return adMsg("Enter a reason.");
+    if (!v("dl-rev")) return adMsg("Choose the senior technician who will approve.");
+    const r = await sb.from("equipment").update({ status: "pending_decommission", decommission_reason: v("dl-reason"), decommission_reviewer_id: v("dl-rev"), decommission_requested_by: st.user.id }).eq("id", v("dl-unit")).eq("status", "active").select("id");
+    if (r.error) return adMsg(r.error.message);
+    if (!r.data?.length) return adMsg("That unit is no longer active (someone already changed it).");
+    adMsg("Request sent. It will be deleted once the senior technician approves.", true);
+    refreshAdddel();
+  }
+  async function decideDelete(id, to) {
+    const r = await sb.from("equipment").update({ status: to }).eq("id", id).eq("status", "pending_decommission").eq("decommission_reviewer_id", st.user.id).select("id");
+    if (r.error) return adMsg(r.error.message);
+    if (!r.data?.length) return adMsg("This request was already decided or is not assigned to you.");
+    adMsg(to === "decommissioned" ? "Approved. The unit is deleted." : "Rejected. The unit stays active.", true);
+    refreshAdddel();
+  }
+  function wireAdddel() {
+    const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = () => withBusy(el, "Working…", fn); };
+    on("ad-save", saveEquipment); on("dl-go", requestDelete);
+    page.querySelectorAll("[data-decide]").forEach((b) => b.onclick = () => withBusy(b, "…", () => decideDelete(b.dataset.decide, b.dataset.to)));
+    const dc = document.getElementById("dl-client");
+    if (dc) dc.onchange = async () => {
+      const u = document.getElementById("dl-unit"); u.innerHTML = `<option value="">Loading…</option>`;
+      const r = dc.value ? await sb.from("equipment").select("id,name,serial_number,sublocations(name)").eq("client_id", dc.value).eq("status", "active").order("name").limit(500) : { data: [] };
+      u.innerHTML = `<option value="">${(r.data || []).length ? "Select unit…" : "No active units here"}</option>` + (r.data || []).map((e) => `<option value="${esc(e.id)}">${esc(e.name)}${e.sublocations?.name ? " · " + esc(e.sublocations.name) : ""}${e.serial_number ? " · ···" + esc(String(e.serial_number).slice(-4)) : ""}</option>`).join("");
+    };
+  }
+  async function refreshAdddel() {
+    try { st.ad = await loadAdddel(); } catch (e) { return; }
+    if (st.tab === "adddel") { page.innerHTML = adddelView(st.ad); wireAdddel(); }
+  }
+
   function buildNav() {
     const role = st.user?.role || "tech";
     const svgJobs = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 11h6M9 15h6"/></svg>`;
@@ -731,18 +837,22 @@
     const svgHistory = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`;
     const svgReview = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>`;
     const svgMore = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>`;
+    const svgAdd = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg>`;
     const all = [
       { id: "jobs", svg: svgJobs, label: "Jobs" },
       { id: "review", svg: svgReview, label: "Review" },
       { id: "units", svg: svgUnits, label: "Units" },
       { id: "history", svg: svgHistory, label: "History" },
+      { id: "adddel", svg: svgAdd, label: "Add/Delete" },
       { id: "more", svg: svgMore, label: "More" },
     ];
     // Senior tech: Jobs | Review | Units | History | More
     // Others:      Jobs | Units | History | More
+    // Senior tech and manager also get Add/Delete (equipment).
     const tabs = role === "senior_tech"
-      ? [all[0], all[1], all[2], all[3], all[4]]
-      : [all[0], all[2], all[3], all[4]];
+      ? [all[0], all[1], all[2], all[3], all[4], all[5]]
+      : role === "manager" ? [all[0], all[2], all[3], all[4], all[5]]
+      : [all[0], all[2], all[3], all[5]];
     nav.innerHTML = tabs.map(t => `<button data-tab="${t.id}">${t.svg}${esc(t.label)}</button>`).join("");
     nav.querySelectorAll("button").forEach((b) => b.onclick = () => {
       st.tab = b.dataset.tab;
@@ -834,6 +944,12 @@
         page.querySelectorAll("[data-cnt]").forEach((el) => { el.textContent = visitsLabel(c[el.dataset.cnt]) + " ↗"; });
       });
     }
+    else if (st.tab === "adddel" && canManageEquip()) {
+      page.innerHTML = st.ad ? adddelView(st.ad) : `<div class="title">Add / Delete</div><div class="notice">${navigator.onLine ? "Loading…" : "Connect to the internet to add or delete equipment."}</div>`;
+      if (st.ad) wireAdddel();
+      else if (navigator.onLine) loadAdddel().then((d) => { st.ad = d; if (st.tab === "adddel") { page.innerHTML = adddelView(d); wireAdddel(); } }).catch((e) => { if (st.tab === "adddel") page.innerHTML = `<div class="title">Add / Delete</div><div class="notice">${esc(e.message)}</div>`; });
+      return;
+    }
     else if (st.tab === "more") page.innerHTML = moreView(visits);
     else page.innerHTML = jobsView(visits);
 
@@ -913,7 +1029,7 @@
       if ((s.pending || s.conflicts) && !confirm(`${s.pending + s.conflicts} change${s.pending + s.conflicts > 1 ? "s have" : " has"} not reached the website. Signing out will delete ${s.pending + s.conflicts > 1 ? "them" : "it"} from this phone. Sign out anyway?`)) return;
       await sb.auth.signOut();
       await air.reset();
-      st.user = null; st.tab = "jobs"; st.jobId = null; st.reviewId = null; st.formVisit = null; st.formJob = null; st.histClient = null;
+      st.user = null; st.tab = "jobs"; st.jobId = null; st.reviewId = null; st.formVisit = null; st.formJob = null; st.histClient = null; st.ad = null;
       nav.innerHTML = "";
       loginView();
     };
