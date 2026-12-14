@@ -1939,13 +1939,10 @@
   function vsActions(v, stage, small) {
     const b = (cls, act, text) => `<button type="button" class="btn ${cls}${small ? " vs-act" : ""}" data-vs-act="${act}" data-vid="${esc(v.id)}">${text}</button>`;
     const out = [];
-    if (stage === "scheduled") { if (isSeniorOrAbove()) out.push(b("ghost", "edit", "Edit visit")); }
-    else if (stage === "in_progress") { if (isSeniorOrAbove()) out.push(b("ghost", "edit", "Edit visit")); }
-    else if (stage === "review") { if (isSeniorOrAbove()) out.push(b("primary", "approve", small ? "Approve" : "Approve &amp; Create Report"), b("ghost", "changes", "Request Changes")); }
+    if (stage === "review") { if (isSeniorOrAbove()) out.push(b("primary", "approve", small ? "Approve" : "Approve &amp; Create Report"), b("ghost", "changes", "Request Changes")); }
     else if (stage === "report") { out.push(b("ghost", "report", "View report")); if (isManager()) out.push(b("primary", "invoice", vsUi.inv.get(v.id) ? "Open invoice" : "Create invoice")); }
     else if (stage === "invoice") { out.push(b("ghost", "viewinv", "View invoice")); if (isManager()) out.push(b("primary", "complete", "Mark Completed")); }
     else if (stage === "completed") { out.push(b("ghost", "report", "View report"), b("ghost", "viewinv", "View invoice")); }
-    else if (stage === "unscheduled") { if (isSeniorOrAbove()) out.push(b("primary", "edit", "Schedule")); }
     if (!small && isSeniorOrAbove() && ["scheduled", "in_progress", "unscheduled"].includes(stage)) out.push(b("reject", "cancel", "Cancel visit"));
     return out.join("");
   }
