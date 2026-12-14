@@ -655,7 +655,7 @@
         ${info ? `<div class="jd-info">${info}</div>` : ""}
         <div class="jd-status-row">${statusBadge(v)} <span class="jd-progress">${done} of ${total} units done · ${pct}%</span></div>
       </div>
-      ${concern ? `<div class="jd-concern"><b>Customer concern</b><br>${esc(concern)}</div>` : ""}
+      ${canManageEquip() && !locked ? `<button type="button" class="btn teal jd-addeq" data-goadd="1">+ Add Equipment</button>` : ""}
       ${stage === "returned" ? `<div class="jd-review-notes">↩ <b>Reviewer notes:</b><br>${esc(v.review_notes)}</div>` : ""}
       <div class="jd-action">${actionBtn}</div>
       ${total > 0 ? `<div class="jd-units-hd">Equipment (${total})</div>${filterBar}<div class="jd-units">${equipRows || `<div class="notice">${emptyMsg}</div>`}</div>` : `<div class="notice">No equipment is linked to this visit yet.<br><button class="btn teal" style="margin-top:10px" data-addunits="${esc(v.id)}">Load this client's equipment</button><div class="sub" id="addunits-msg" style="margin-top:8px"></div></div>`}
@@ -1636,6 +1636,10 @@
     page.querySelectorAll("[data-reopen]").forEach((b) => b.onclick = () => markUnitDone(b.dataset.reopen, false));
     page.querySelectorAll("[data-jfilter]").forEach((b) => b.onclick = () => { const top = page.scrollTop; st.eqFilter = b.dataset.jfilter; render().then(() => { page.scrollTop = top; }); });
     page.querySelectorAll("[data-startjob]").forEach((b) => b.onclick = () => startJob(b.dataset.startjob));
+    page.querySelectorAll("[data-goadd]").forEach((b) => b.onclick = () => {
+      st.tab = "adddel"; st.formJob = null; st.jobId = null; st.reviewId = null; st.formVisit = null; st.equip = null; st.histReport = null;
+      closeSheet(); render();
+    });
     page.querySelectorAll("[data-addunits]").forEach((b) => b.onclick = async () => {
       const msg = document.getElementById("addunits-msg"); b.disabled = true; if (msg) msg.textContent = "Loading equipment…";
       let r; try { r = await air.addClientUnits(b.dataset.addunits); } catch (e) { r = { ok: false, message: e.message || "Could not load the equipment." }; }
