@@ -456,7 +456,7 @@
 
   // ---------- screens ----------
   // Jobs = visits assigned to me. Reports waiting for review that belong to other technicians live in the Review tab.
-  const isMine = (v) => [v.technician_id, v.senior_technician_id, v.assigned_to].includes(st.user?.id);
+  const isMine = (v) => st.user?.role === "manager" || [v.technician_id, v.senior_technician_id, v.assigned_to].includes(st.user?.id);
   const JI = (p) => `<svg class="ji" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
   const JIC = {
     search: JI('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),

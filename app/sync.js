@@ -411,7 +411,9 @@
       let lastErr;
       const start = caps.visitCols === "full" ? 0 : caps.visitCols === "no_times" ? 1 : 2;
       for (let i = start; i < VISIT_LISTS.length; i++) {
-        let q = sb.from("service_visits").select(VISIT_LISTS[i]).or(orFilter).neq("state", "cancelled");
+        // A manager (Admin) works on every open visit; everyone else only on the visits assigned to them.
+        let q = sb.from("service_visits").select(VISIT_LISTS[i]).neq("state", "cancelled");
+        q = me.role === "manager" ? q.neq("state", "approved").neq("state", "invoiced").neq("state", "closed") : q.or(orFilter);
         const r = await q.order("visit_date", { ascending: false }).limit(150);
         if (!r.error) { caps.visitCols = i === 0 ? "full" : i === 1 ? "no_times" : "base"; return r.data || []; }
         if (!isMissingCol(r.error)) throw r.error;
