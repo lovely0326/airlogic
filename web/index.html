@@ -1219,8 +1219,6 @@
           <div class="eqr-cell" data-label="Technician">${esc(l?.tech || "—")}</div>
           <div class="eqr-cell" data-label="Status">${eqStatusPill(e.status)}${e.status === "pending_decommission" ? `<div class="eq-wait-for">Reviewer: ${esc(e.reviewer?.full_name || "—")}</div>` : ""}</div>
           <div class="eqr-actions">
-            <button class="btn btn-sm" data-eq-view="${esc(e.id)}">View Details</button>
-            <button class="btn btn-sm" data-add="equipment" data-eq-id="${esc(e.id)}">Edit</button>
             ${decomBtn}
           </div>
           ${decomPanel}
@@ -1255,7 +1253,6 @@
       return `
         <div class="page-hd">
           <div><h1>Equipment Registry</h1><div class="sub">Client equipment by client and sublocation. Decommission needs Senior Technician approval.</div></div>
-          ${isSeniorOrAbove() ? `<button class="btn primary" data-add="equipment">+ Register equipment</button>` : ""}
         </div>
         <div class="eqr" id="eq-root">
           <div class="eqr-main">
@@ -1637,21 +1634,25 @@
   const liveSig = {}; let liveBusy = false;
   const liveOn = () => { try { return localStorage.getItem("al-live") !== "off"; } catch (e) { return true; } };
   async function liveCheck(force) {
-    if (liveBusy || (!force && !liveOn()) || document.hidden || !me || !["report", "visits", "dispatch"].includes(current)) return;
+    if (liveBusy || (!force && !liveOn()) || document.hidden || !me || !["report", "visits", "dispatch", "equipment"].includes(current)) return;
     if (!$("#dialog-back").classList.contains("hidden")) return;
     liveBusy = true; const route = current;
     try {
       if (route === "report") { await rptRefresh(); return; }
       const a = document.activeElement;
       if (a && $("#page").contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
-      const r = await db.from("service_visits").select("id,updated_at,state,dispatch_status").limit(3000);
+      // Equipment added, changed or decommissioned on the phone shows up here without a refresh.
+      const r = route === "equipment" ? await db.from("equipment").select("id,name,model,serial_number,status,sublocation_id,client_id").limit(5000)
+        : await db.from("service_visits").select("id,updated_at,state,dispatch_status").limit(3000);
       if (r.error || current !== route) return;
-      const sig = (r.data || []).map((v) => `${v.id}|${v.updated_at}|${v.state}|${v.dispatch_status}`).sort().join(";");
+      const sig = route === "equipment" ? (r.data || []).map((e) => `${e.id}|${e.name}|${e.model}|${e.serial_number}|${e.status}|${e.sublocation_id}|${e.client_id}`).sort().join(";")
+        : (r.data || []).map((v) => `${v.id}|${v.updated_at}|${v.state}|${v.dispatch_status}`).sort().join(";");
       const had = liveSig[route]; liveSig[route] = sig;
       if (had !== undefined && had !== sig) await render(route);
     } catch (e) { /* try again at the next check */ } finally { liveBusy = false; }
   }
   setInterval(liveCheck, 30000);
+  setInterval(() => { if (current === "equipment") liveCheck(); }, 8000);   // the equipment list checks more often
   window.addEventListener("focus", liveCheck);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) liveCheck(); });
 
