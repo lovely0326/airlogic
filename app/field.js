@@ -615,10 +615,12 @@
         const eq = j.equipment;
         const isDone = jobDone(j), pend = (j.checklist_lines || []).some((c) => c._pending);
         const doneAt = j.completed_at ? new Date(j.completed_at).toLocaleString("en", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+        // Done: a thin line with who and when (and Reopen). Pending: the compact Mark Done pill sits under the status label instead.
         const foot = isDone
-          ? `<div class="jd-ufoot is-done"><div class="jd-done-info">✅ <b>Done</b> · ${esc(j.completed_by_name || "Technician")}${doneAt ? " · " + esc(doneAt) : ""}${j._donePending ? ` <span class="pend-tag">● not sent</span>` : ""}${j._doneConflict ? ` <span class="pend-tag bad">⚠ check</span>` : ""}</div>${locked ? "" : `<button type="button" class="jd-reopen" data-reopen="${esc(vid)}:${esc(j.id)}">Reopen</button>`}</div>`
-          : locked ? "" : `<div class="jd-ufoot"><button type="button" class="btn teal jd-markdone" data-markdone="${esc(vid)}:${esc(j.id)}">✓ Mark Done</button></div>`;
-        return `<div class="jd-ucard ${isDone ? "jd-unit-done" : ""}"><button class="jd-unit-row" data-vunit="${esc(vid)}:${esc(j.id)}"
+          ? `<div class="jd-ufoot is-done"><div class="jd-done-info"><b>Done</b> · ${esc(j.completed_by_name || "Technician")}${doneAt ? " · " + esc(doneAt) : ""}${j._donePending ? ` <span class="pend-tag">● not sent</span>` : ""}${j._doneConflict ? ` <span class="pend-tag bad">⚠ check</span>` : ""}</div>${locked ? "" : `<button type="button" class="jd-reopen" data-reopen="${esc(vid)}:${esc(j.id)}">Reopen</button>`}</div>`
+          : "";
+        const mark = !isDone && !locked ? `<button type="button" class="jd-markdone" data-markdone="${esc(vid)}:${esc(j.id)}" aria-label="Mark ${esc(eq?.name || "unit")} done">✓ Mark Done</button>` : "";
+        return `<div class="jd-ucard ${isDone ? "jd-unit-done" : ""}"><div class="jd-urow"><button class="jd-unit-row" data-vunit="${esc(vid)}:${esc(j.id)}"
           data-equip-id="${esc(eq?.id || "")}"
           data-equip-name="${esc(eq?.name || "")}"
           data-equip-serial="${esc(eq?.serial_number || "")}"
@@ -627,8 +629,7 @@
             <div class="jd-unit-name">${esc(eq?.name)}</div>
             <div class="jd-unit-sub">${esc(eq?.model || "")} · ···${esc(String(eq?.serial_number || "").slice(-4))}${pend || j._pending ? ` · <span class="pend-tag">● not sent</span>` : ""}${hasFindings(x, j) ? ` · <span class="fd-chip">📝 Findings</span>` : ""}</div>
           </div>
-          <span class="jd-state ${isDone ? "is-done" : "is-pending"}">${isDone ? "✅ Done" : "○ Pending"}</span>
-        </button>${foot}</div>`;
+        </button><div class="jd-uside"><span class="jd-state ${isDone ? "is-done" : "is-pending"}">${isDone ? "✅ Done" : "○ Pending"}</span>${mark}</div></div>${foot}</div>`;
       }).join("");
       return `<div class="unit-sub-hd">${esc(loc.toUpperCase())} · ${locDone}/${all.length} done</div>${rows}`;
     }).join("");
