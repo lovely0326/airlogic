@@ -228,7 +228,7 @@
   .vs-datebtn { display: flex; align-items: center; gap: 8px; cursor: pointer; text-align: left; } .vs-datebtn span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .vs-f .dsp-datepop { top: 48px; }
   .vs-clear { height: 42px; border: 1.5px solid #0f766e; color: #0f766e; background: #fff; border-radius: 10px; font: inherit; font-weight: 700; padding: 0 20px; cursor: pointer; }
-  .vs-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; } .vs-main.has-panel { grid-template-columns: minmax(0, 1fr) 380px; }
+  .vs-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; } 
   .vs-tablewrap { background: #fff; border: 1px solid #e3e8ef; border-radius: 14px; overflow: auto; max-height: calc(100vh - 330px); min-height: 200px; }
   .vs-table { width: 100%; border-collapse: collapse; font-size: 14px; }
   .vs-table th { position: sticky; top: 0; z-index: 2; background: #f6f8fb; text-align: left; font-size: 13px; color: #1f2937; font-weight: 700; padding: 12px 14px; border-bottom: 1px solid #e3e8ef; white-space: nowrap; }
@@ -243,7 +243,10 @@
   .vs-p-sched { background: #e0f2fe; color: #075985; } .vs-p-wip { background: #dbeafe; color: #1d4ed8; } .vs-p-rev { background: #fff1d6; color: #b45309; } .vs-p-rep { background: #ede9fe; color: #6d28d9; }
   .vs-p-inv { background: #dcfce7; color: #166534; } .vs-p-done { background: #d1fae5; color: #065f46; } .vs-p-off { background: #eef2f7; color: #475569; }
   .vs-empty { padding: 36px 16px; text-align: center; color: #64748b; }
-  .vs-panel { position: sticky; top: 8px; background: #fff; border: 1px solid #e3e8ef; border-radius: 14px; padding: 18px; max-height: calc(100vh - 120px); overflow-y: auto; }
+  .vs-panel { position: fixed; inset: 0; z-index: 60; background: rgba(15,23,42,.55); display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .vs-modal { background: #fff; border-radius: 16px; width: min(680px, 100%); max-height: calc(100vh - 40px); overflow-y: auto; padding: 22px 24px; box-shadow: 0 24px 70px rgba(15,23,42,.35); }
+  .vs-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px; } .vs-grid .vs-kv:nth-child(2) { margin-top: 10px; } .vs-grid .vs-kv:first-child { margin-top: 10px; }
+  .vs-pact { flex-direction: row !important; flex-wrap: wrap; justify-content: flex-end; } .vs-pact .btn { width: auto !important; min-width: 150px; }
   .vs-panel[hidden] { display: none; } .vs-panel h2 { margin: 12px 0 2px; font-size: 22px; }
   .vs-ph { display: flex; justify-content: space-between; align-items: center; } .vs-x { border: 0; background: #eef2f7; width: 34px; height: 34px; border-radius: 50%; cursor: pointer; font-size: 15px; }
   .vs-kv { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid #eef2f7; } .vs-kv:first-of-type { margin-top: 10px; }
@@ -252,8 +255,9 @@
   .vs-notes { border-top: 1px solid #eef2f7; padding-top: 12px; } .vs-notes h3 { margin: 0 0 8px; font-size: 16px; }
   .vs-note { background: #f4f7fb; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; font-size: 14px; } .vs-note p { margin: 4px 0; } .vs-note ul { margin: 4px 0 4px 18px; padding: 0; }
   .vs-pact { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; } .vs-pact .btn { width: 100%; justify-content: center; padding: 12px; font-size: 15px; }
-  @media (max-width: 1100px) { .vs-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); } .vs-fs { grid-column: 1 / -1; } .vs-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .vs-main.has-panel { grid-template-columns: minmax(0, 1fr); } .vs-panel { position: fixed; inset: auto 0 0 0; max-height: 80vh; z-index: 40; border-radius: 18px 18px 0 0; box-shadow: 0 -10px 40px rgba(15,23,42,.25); } }
+  @media (max-width: 1100px) { .vs-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); } .vs-fs { grid-column: 1 / -1; } .vs-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 720px) {
+    .vs-grid { grid-template-columns: 1fr; } .vs-pact .btn { flex: 1 1 100%; }
     .vs-bar { grid-template-columns: 1fr 1fr; } .vs-table thead { display: none; } .vs-table, .vs-table tbody, .vs-table tr, .vs-table td { display: block; width: 100%; box-sizing: border-box; }
     .vs-table tr { border-top: 1px solid #e3e8ef; padding: 10px 12px; } .vs-table td { border: 0; padding: 4px 0; } .vs-table td::before { content: attr(data-label); display: block; font-size: 11.5px; color: #94a3b8; text-transform: uppercase; letter-spacing: .03em; }
     .vs-na { white-space: normal; } .vs-tablewrap { max-height: none; }
@@ -288,7 +292,7 @@
   .spill.s-warn { color: #8a5d00; background: #fdf3d8; }
   .spill.s-off { color: #7a1f1f; background: #fbe9e9; }
 
-  .dialog-back { position: fixed; inset: 0; background: rgba(10,16,30,.45); display: grid; place-items: center; z-index: 10; }
+  .dialog-back { position: fixed; inset: 0; background: rgba(10,16,30,.45); display: grid; place-items: center; z-index: 80; }
   .dialog { background: var(--panel); border-radius: 14px; padding: 20px; width: min(460px, 92vw); }
   .dialog.wide { width: min(940px, 94vw); max-height: 90vh; overflow: auto; }
   .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
@@ -1930,7 +1934,8 @@
     const term = vsUi.q.trim().toLowerCase(), has = vsUi.from && vsUi.to;
     return (vsUi.rows || []).filter((v) => {
       const day = vsWhenKey(v) ? dspYmd(vsWhenKey(v)) : "";
-      if (has && (!day || day < vsUi.from || day > vsUi.to)) return false;
+      // Visits waiting for the manager always show, whatever their date.
+      if (has && vsStage(v) !== "review" && (!day || day < vsUi.from || day > vsUi.to)) return false;
       const w = vsUi.tech;
       if (w.startsWith("t:") && v.technician_id !== w.slice(2) && v.senior_technician_id !== w.slice(2)) return false;
       if (w.startsWith("c:") && v.client_id !== w.slice(2)) return false;
@@ -1981,7 +1986,7 @@
     vsUi.sel = id;
     const v = (vsUi.rows || []).find((x) => x.id === id), panel = document.getElementById("vs-panel"), main = document.getElementById("vs-main");
     if (!v || !panel) return;
-    main.classList.add("has-panel"); panel.hidden = false; vsPaintTable();
+    panel.hidden = false; document.body.style.overflow = "hidden"; vsPaintTable();
     const stage = vsStage(v);
     const draw = (jobs) => {
       const c = v.clients || {};
@@ -1996,19 +2001,20 @@
       const eq = jobs === null ? `<div class="vs-t">Loading equipment…</div>` : jobs.length ? jobs.map((j) => `<div class="vs-eq"><b>${esc(j.equipment?.name || "Unit")}</b> <span class="vs-t">${esc([j.equipment?.model, j.equipment?.sublocations?.name].filter(Boolean).join(" · "))}</span>${j.completed_at ? ` <span class="vs-ok">✓ Done</span>` : ""}</div>`).join("") : `<div class="vs-t">No equipment is linked to this visit yet.</div>`;
       const inv = vsUi.inv.get(v.id), when = vsWhenKey(v);
       const row = (ico, label, body) => `<div class="vs-kv"><span class="vs-kico">${ico}</span><div><small>${label}</small>${body}</div></div>`;
-      panel.innerHTML = `<div class="vs-ph">${vsPill(stage)}<button type="button" class="vs-x" id="vs-x" aria-label="Close details">✕</button></div>
+      panel.innerHTML = `<div class="vs-modal" role="dialog" aria-modal="true" aria-label="Visit details"><div class="vs-ph">${vsPill(stage)}<button type="button" class="vs-x" id="vs-x" aria-label="Close details">✕</button></div>
         <h2>${esc(c.name || "Client")}</h2><div class="vs-t">Visit Details · ${esc(v.reference || "")}</div>
-        ${row("📅", "Visit Date &amp; Time", `<div>${esc(vsDay(when))}</div><div>${esc(vsTimes(v))}</div>`)}
+        <div class="vs-grid">${row("📅", "Visit Date &amp; Time", `<div>${esc(vsDay(when))}</div><div>${esc(vsTimes(v))}</div>`)}
         ${row("🏢", "Client", `<div>${esc(c.name || "—")}</div>${c.address ? `<div class="vs-t">${esc(c.address)}</div>` : ""}${[c.contact_person, c.phone].filter(Boolean).length ? `<div class="vs-t">${esc([c.contact_person, c.phone].filter(Boolean).join(" · "))}</div>` : ""}`)}
         ${row("❄️", "Equipment", eq)}
         ${row("👤", "Technician", `<div>${esc(v.tech?.full_name || v.technician_name || "Unassigned")}</div>${v.senior?.full_name ? `<div class="vs-t">Senior: ${esc(v.senior.full_name)}</div>` : ""}`)}
-        ${row("📝", "Concern", `<div>${esc(vsConcern(v))}</div>${vsSub(v) ? `<div class="vs-t">${esc(vsSub(v))}</div>` : ""}`)}
+        ${row("📝", "Concern", `<div>${esc(vsConcern(v))}</div>${vsSub(v) ? `<div class="vs-t">${esc(vsSub(v))}</div>` : ""}`)}</div>
         ${stage === "cancelled" ? row("⛔", "Cancellation", `<div>${esc(String(v.review_notes || "Cancelled").replace(/^Cancelled:\s*/i, "") || "Cancelled")}</div>`) : ""}
         ${v.review_notes && stage === "in_progress" ? row("↩", "Changes requested", `<div>${esc(v.review_notes)}</div>`) : ""}
         <div class="vs-notes"><h3>Technician Notes</h3>${notes.length ? notes.join("") : `<div class="vs-t">${stage === "scheduled" ? "The technician has not started this visit yet." : "No notes recorded yet."}</div>`}</div>
         ${inv ? `<div class="vs-t" style="margin:10px 0">Invoice ${esc(inv.number || "")} · ${esc(inv.status === "paid" ? "Paid" : inv.status === "unpaid" ? "Sent" : "Draft")}</div>` : ""}
-        <div class="vs-pact">${vsActions(v, stage, false)}</div>`;
+        <div class="vs-pact">${vsActions(v, stage, false)}</div></div>`;
       document.getElementById("vs-x").onclick = vsClosePanel;
+      panel.onclick = (e) => { if (e.target === panel) vsClosePanel(); };
     };
     draw(vsUi.jobs.has(id) ? vsUi.jobs.get(id) : null);
     if (!vsUi.jobs.has(id)) {
@@ -2019,7 +2025,7 @@
       if (vsUi.sel === id) draw(jobs);
     }
   }
-  function vsClosePanel() { vsUi.sel = null; const p = document.getElementById("vs-panel"); if (p) p.hidden = true; document.getElementById("vs-main")?.classList.remove("has-panel"); vsPaintTable(); }
+  function vsClosePanel() { vsUi.sel = null; const p = document.getElementById("vs-panel"); if (p) p.hidden = true; document.body.style.overflow = ""; vsPaintTable(); }
   async function vsRefresh(keep) { vsUi.jobs.clear(); await vsLoad(true); vsPaintTop(); vsPaintTable(); if (keep && vsUi.sel) vsOpenPanel(vsUi.sel); else if (document.getElementById("vs-panel")) vsClosePanel(); }
   async function vsAct(act, id, btn) {
     const v = (vsUi.rows || []).find((x) => x.id === id); if (!v) return;
@@ -2101,6 +2107,7 @@
       const grp = e.target.closest("[data-vs-grp]"); if (grp) { const id = grp.dataset.vsGrp; vsUi.open.has(id) ? vsUi.open.delete(id) : vsUi.open.add(id); vsPaintTable(); return; }
       const row = e.target.closest("[data-vs-row]"); if (row) vsOpenPanel(row.dataset.vsRow);
     });
+    if (!window.__vsEsc) { window.__vsEsc = true; document.addEventListener("keydown", (e) => { if (e.key === "Escape" && vsUi.sel && document.getElementById("vs-panel") && !document.getElementById("vs-panel").hidden && !document.querySelector("dialog[open]")) vsClosePanel(); }); }
     root.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.closest?.("[data-vs-grp]")) { e.target.closest("[data-vs-grp]").click(); return; }
       if (e.key === "Enter") { const row = e.target.closest?.("[data-vs-row]"); if (row && e.target === row) vsOpenPanel(row.dataset.vsRow); } if (e.key === "Escape" && vsUi.sel) vsClosePanel(); });
     if (vsUi.sel) vsOpenPanel(vsUi.sel);
