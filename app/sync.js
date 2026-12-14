@@ -533,6 +533,24 @@
       return running;
     }
 
+    // A visit created from the website has no AC units yet. This adds one unit (service job) for each piece of
+    // equipment the client has on file, so the technician can work on them. Online only; units already there are kept.
+    async function addClientUnits(visitId) {
+      if (!isOnline()) return { ok: false, message: "You are offline. Connect to the internet to load this client's equipment." };
+      const sv = (await server()).visits.find((x) => x.id === visitId);
+      const vr = await visitRow(visitId, "id,client_id,technician_id,visit_date");
+      const v = vr.data || sv; if (!v?.client_id) return { ok: false, message: "This visit has no client, so there is no equipment to load." };
+      const eq = await sb.from("equipment").select("id").eq("client_id", v.client_id).limit(500);
+      if (eq.error) return { ok: false, message: "Could not read the client's equipment: " + eq.error.message };
+      if (!eq.data?.length) return { ok: false, message: "This client has no equipment yet. Add it in Add/Delete first." };
+      const have = await sb.from("service_jobs").select("equipment_id").eq("visit_id", visitId);
+      if (have.error) return { ok: false, message: "Could not check this visit's units: " + have.error.message };
+      const has = new Set((have.data || []).map((j) => j.equipment_id));
+      const rows = eq.data.filter((e) => !has.has(e.id)).map((e) => ({ visit_id: visitId, equipment_id: e.id, client_id: v.client_id, technician_id: v.technician_id || null, visit_date: v.visit_date || null }));
+      if (rows.length) { const ins = await sb.from("service_jobs").insert(rows); if (ins.error) return { ok: false, message: "Could not add the units: " + ins.error.message }; }
+      await sync("units").catch(() => {});
+      return { ok: true, added: rows.length };
+    }
     async function init() {
       await loadOps();
       lastSyncedAt = (await store.kvGet("lastSyncedAt")) || null;
@@ -545,7 +563,7 @@
     }
     async function reset() { clearT(retryHandle); clearT(debounceHandle); ops = []; lastSyncedAt = null; lastError = null; await store.clearAll(); emit(); }
 
-    return { setAuto, init, view, setLine, saveFindings, saveJobFindings, setJobDone, jobSaveState, startVisit, submitVisit, addPhoto, sync, status, onChange, conflicts, resolve, reset, loadOps, _ops: () => ops.slice(), _caps: () => caps, UNKNOWN, LOCKED };
+    return { addClientUnits, setAuto, init, view, setLine, saveFindings, saveJobFindings, setJobDone, jobSaveState, startVisit, submitVisit, addPhoto, sync, status, onChange, conflicts, resolve, reset, loadOps, _ops: () => ops.slice(), _caps: () => caps, UNKNOWN, LOCKED };
   }
 
   const api = { create, UNKNOWN, LOCKED, FIELDS, JOB_FIELDS };

@@ -656,7 +656,7 @@
       ${concern ? `<div class="jd-concern"><b>Customer concern</b><br>${esc(concern)}</div>` : ""}
       ${stage === "returned" ? `<div class="jd-review-notes">↩ <b>Reviewer notes:</b><br>${esc(v.review_notes)}</div>` : ""}
       <div class="jd-action">${actionBtn}</div>
-      ${total > 0 ? `<div class="jd-units-hd">Equipment (${total})</div>${filterBar}<div class="jd-units">${equipRows || `<div class="notice">${emptyMsg}</div>`}</div>` : `<div class="notice">The equipment for this visit is not on this phone yet. Tap <b>Sync</b> while online.</div>`}
+      ${total > 0 ? `<div class="jd-units-hd">Equipment (${total})</div>${filterBar}<div class="jd-units">${equipRows || `<div class="notice">${emptyMsg}</div>`}</div>` : `<div class="notice">No equipment is linked to this visit yet.<br><button class="btn teal" style="margin-top:10px" data-addunits="${esc(v.id)}">Load this client's equipment</button><div class="sub" id="addunits-msg" style="margin-top:8px"></div></div>`}
       ${visitNotesLegacy(x)}
       ${canSubmit ? `<div class="jd-submit-row"><div class="sub" style="color:#15803d;margin:0 2px 8px;font-weight:600">All ${total} units are done. Submit the visit when you are ready.</div><button class="btn teal" data-submitjob="${esc(vid)}">Submit for Review →</button></div>` : (!locked && total > 0 ? `<div class="sub" style="color:#6b7587;margin:8px 2px">Tap Mark Done on each unit to submit this visit (${done} of ${total} done).</div>` : "")}`;
   }
@@ -1626,6 +1626,12 @@
     page.querySelectorAll("[data-reopen]").forEach((b) => b.onclick = () => markUnitDone(b.dataset.reopen, false));
     page.querySelectorAll("[data-jfilter]").forEach((b) => b.onclick = () => { const top = page.scrollTop; st.eqFilter = b.dataset.jfilter; render().then(() => { page.scrollTop = top; }); });
     page.querySelectorAll("[data-startjob]").forEach((b) => b.onclick = () => startJob(b.dataset.startjob));
+    page.querySelectorAll("[data-addunits]").forEach((b) => b.onclick = async () => {
+      const msg = document.getElementById("addunits-msg"); b.disabled = true; if (msg) msg.textContent = "Loading equipment…";
+      let r; try { r = await air.addClientUnits(b.dataset.addunits); } catch (e) { r = { ok: false, message: e.message || "Could not load the equipment." }; }
+      if (r.ok) { toast(r.added ? `${r.added} unit${r.added === 1 ? "" : "s"} added` : "Equipment is already linked"); render(); }
+      else { b.disabled = false; if (msg) msg.textContent = r.message; }
+    });
     // Submit for review
     page.querySelectorAll("[data-submitjob]").forEach((b) => b.onclick = () => withBusy(b, "Submitting…", () => submitForReview(b.dataset.submitjob)));
     // Equipment row in job detail / history → checklist entry or unit history
