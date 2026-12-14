@@ -879,6 +879,7 @@
   .dsp-ico { flex: none; display: flex; }
   .dsp-who { flex: 1 1 170px; min-width: 120px; }
   .dsp-item .dsp-badge { flex: none; white-space: nowrap; font-size: 12px; padding: 3px 9px; }
+  .dsp-newtag { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: #0f8a86; color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; vertical-align: 1px; }
   .dsp-who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
   .dsp-aj-main b { display: block; font-size: 14px; overflow-wrap: anywhere; }
   .dsp-site { display: flex; align-items: center; gap: 4px; font-size: 12.5px; color: #475569; min-width: 0; }
@@ -1308,9 +1309,9 @@
       const tabs = [["summary", "Job Summary"], ["management", "Job Management"]];
       let body = `<div id="dsp-body"></div>`;
       if (dspUi.tab === "management") {
-        const loadClients = () => db.from("clients").select(DSP_CLIENT_COLS).order("name");
+        const loadClients = (cols) => db.from("clients").select(cols).order("name");
         const loadVisits = (cols) => db.from("service_visits").select(cols).order("scheduled_at", { ascending: true, nullsFirst: false }).limit(2000);
-        let [cr, vr] = await Promise.all([loadClients(), dspTry([DSP_VISIT_COLS + ",scheduled_end_at" + DSP_VISIT_EXTRA + DSP_VISIT_LINK, DSP_VISIT_COLS + ",scheduled_end_at" + DSP_VISIT_EXTRA, DSP_VISIT_COLS + ",scheduled_end_at", DSP_VISIT_COLS, DSP_VISIT_BASE], loadVisits)]);
+        let [cr, vr] = await Promise.all([dspTry([DSP_CLIENT_COLS + ",is_new,created_at", DSP_CLIENT_COLS], loadClients), dspTry([DSP_VISIT_COLS + ",scheduled_end_at" + DSP_VISIT_EXTRA + DSP_VISIT_LINK, DSP_VISIT_COLS + ",scheduled_end_at" + DSP_VISIT_EXTRA, DSP_VISIT_COLS + ",scheduled_end_at", DSP_VISIT_COLS, DSP_VISIT_BASE], loadVisits)]);
         if (dspMissingCol(cr.error)) cr = await db.from("clients").select(DSP_CLIENT_BASE).order("name");
         if (cr.error || vr.error) throw (cr.error || vr.error);
         body = dispatchManagementHtml(cr.data || [], dspVisits(vr.data));
@@ -2632,7 +2633,7 @@
       $("#f-save").onclick = async () => {
         const name = $("#f-name").value.trim();
         if (!name) { $("#f-err").textContent = "Name is required."; return; }
-        const { error } = await withBusy($("#f-save"), "Saving…", () => db.from("clients").insert({ name, address: $("#f-address").value, email: $("#f-email").value, phone: $("#f-phone").value }));
+        const { error } = await withBusy($("#f-save"), "Saving…", () => dspInsertClient({ name, address: $("#f-address").value, email: $("#f-email").value, phone: $("#f-phone").value }, true));
         if (error) { $("#f-err").textContent = error.message; return; }
         closeDialog(); render("clients");
       };
@@ -2799,13 +2800,13 @@
     const rows = open
       .filter((j) => (!concern || j.v.service_details === concern) && (!priority || dspPriority(j.v) === priority) && (!status || dspWaiting(j.v) === status)
         && (!n || [j.c.name, j.c.address, j.v.service_details, j.v.request_details].some((x) => (x || "").toLowerCase().includes(n))))
-      .sort((a, b) => rank[dspPriority(a.v)] - rank[dspPriority(b.v)] || (a.c.name || "").localeCompare(b.c.name || ""));
+      .sort((a, b) => (b.c.is_new ? 1 : 0) - (a.c.is_new ? 1 : 0) || (a.c.is_new && b.c.is_new ? String(b.c.created_at || "").localeCompare(String(a.c.created_at || "")) : 0) || rank[dspPriority(a.v)] - rank[dspPriority(b.v)] || (a.c.name || "").localeCompare(b.c.name || ""));
     if (!rows.length) return `<div class="empty">${open.length ? "No concerns match your search or filters." : "No open concerns are waiting for a technician."}</div>`;
     return rows.map(({ v, c }) => {
       const pri = dspPriority(v), wait = dspWaiting(v);
       return `<div class="dsp-item" tabindex="0" data-dsp-job="${v.id}" data-dsp-kind="concern">
         <span class="dsp-ico">${dspIcon(c.name)}</span>
-        <div class="dsp-who"><b>${esc(c.name)}</b><div class="dsp-site">${DSP_ICON.pin}<span>${esc([v.sublocations?.name, c.address || "No site address"].filter(Boolean).join(" · "))}</span></div></div>
+        <div class="dsp-who"><b>${esc(c.name)}${c.is_new ? `<span class="dsp-newtag">New</span>` : ""}</b><div class="dsp-site">${DSP_ICON.pin}<span>${esc([v.sublocations?.name, c.address || "No site address"].filter(Boolean).join(" · "))}</span></div></div>
         <span class="dsp-badge ${dspBadgeCls(v.service_details)}">${esc(v.service_details || "—")}</span>
         <span class="dsp-pri ${pri}">${dspPriLabel(pri)}</span>
         <span class="dsp-wait ${wait}">${dspWaitLabel(wait)}</span>
@@ -3192,10 +3193,13 @@
     if (res.error) return fail(res.error.message);
     if (!res.data?.length) return fail("This job could not be changed. It may have been removed. Reload the page.");
     const apply = (f) => { Object.assign(v, f); v.tech = f.technician_id ? { full_name: name(f.technician_id) || f.technician_name } : null; v.senior = f.senior_technician_id ? { full_name: name(f.senior_technician_id) } : null; dspRefreshLists(); };
+    const wasNew = Boolean(j.c.is_new);
+    j.c.is_new = false; dspRevealInSummary(scheduled_at);
     apply(after); closeDialog();
     toastUndo(`Assigned ${j.c.name}. It is now in Assigned Jobs.`, async () => {
       const r = await write(before);
       if (r.error) { toast(r.error.message, "error"); return; }
+      if (wasNew) { j.c.is_new = true; db.from("clients").update({ is_new: true }).eq("id", j.c.id).then(() => {}, () => {}); }
       apply(before); toast("Assignment undone. The job is back in Existing Client Concerns.", "ok");
     });
   }
@@ -3303,7 +3307,7 @@
     const res = await withBusy(btn, "Saving…", async () => {
       let id = clientId;
       if (!id) {
-        const r = await db.from("clients").insert({ ...clientFields, ...noteField }).select("id").single();
+        const r = await dspInsertClient({ ...clientFields, ...noteField }, !assigned);
         if (r.error) return r;
         id = r.data.id;
       } else {
@@ -3333,11 +3337,34 @@
       return r;
     });
     if (res.error) return fail(res.error.message);
+    if (assigned) dspRevealInSummary(scheduled_at);
     closeDialog(); render("dispatch");
   }
 
   // New customer concern for an existing client. It is one open job (service_visits row) with no technician.
   // Assign later edits this same row, so no duplicate is created. The Service Report is not involved.
+  // New clients first (newest on top) with a NEW label; the rest stay A-Z. Same-named clients show their address so they can be told apart.
+  function ncClientOptions(clients) {
+    const count = new Map();
+    clients.forEach((c) => count.set((c.name || "").trim().toLowerCase(), (count.get((c.name || "").trim().toLowerCase()) || 0) + 1));
+    const label = (c) => `${c.is_new ? "NEW · " : ""}${c.name}${count.get((c.name || "").trim().toLowerCase()) > 1 && c.address ? ` — ${c.address}` : ""}`;
+    const fresh = clients.filter((c) => c.is_new).sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
+    return [...fresh, ...clients.filter((c) => !c.is_new)].map((c) => `<option value="${esc(c.id)}">${esc(label(c))}</option>`).join("");
+  }
+  // After a job is assigned for a date, make sure Job Summary's date range includes that date so the job is visible there.
+  function dspRevealInSummary(iso) {
+    if (!iso) return;
+    if (!dspUi.from) { const [f, t] = dspPreset("last7"); dspUi.from = f; dspUi.to = t; }
+    const d = dspYmd(iso);
+    if (d < dspUi.from) { dspUi.from = d; dspUi.range = "custom"; }
+    if (d > dspUi.to) { dspUi.to = d; dspUi.range = "custom"; }
+  }
+  // Insert a client flagged as new; falls back to a plain insert until migration 037 is run.
+  async function dspInsertClient(fields, isNew) {
+    let r = await db.from("clients").insert({ ...fields, is_new: isNew }).select("id").single();
+    if (dspMissingCol(r.error)) r = await db.from("clients").insert(fields).select("id").single();
+    return r;
+  }
   async function openConcernEditor() {
     const clients = dspMgmt.clients || [];
     openDialog(`
@@ -3348,7 +3375,7 @@
       <div class="dsp-dlg-body">
         <section class="dsp-sec"><h3>Where</h3>
           <label>Client *</label>
-          <select id="nc-client"><option value="">— Choose a client —</option>${clients.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}</select>
+          <select id="nc-client"><option value="">— Choose a client —</option>${ncClientOptions(clients)}</select>
           <div class="muted dsp-hint">New customer? Close this and use + New Client first, then add their concern.</div>
           <div class="dsp-two">
             <div><label>Site / sublocation</label><select id="nc-sub" disabled><option value="">— Choose a client first —</option></select></div>
