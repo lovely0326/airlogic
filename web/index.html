@@ -1288,14 +1288,14 @@
           <h3 style="margin:0 0 10px">My account</h3>
           <div class="muted">Name</div><div style="margin-bottom:8px"><b>${esc(me?.full_name || "—")}</b></div>
           <div class="muted">Email</div><div style="margin-bottom:8px"><b>${esc(user?.email || "—")}</b></div>
-          <div class="muted">Role</div><div style="margin-bottom:14px"><b>${esc((userRole || "—").replace(/_/g, " "))}</b></div>
+          <div class="muted">Role</div><div style="margin-bottom:14px"><b style="text-transform:capitalize">${esc((userRole || "—").replace(/_/g, " "))}</b></div>
           <label for="set-pw" class="muted">New password</label>
           <input id="set-pw" type="password" autocomplete="new-password" placeholder="At least 8 characters" style="display:block;width:100%;max-width:320px;margin:4px 0 10px">
           <button class="btn primary" id="set-pw-go">Update password</button> <span id="set-msg" class="muted"></span>
         </div>
         <div class="reg-card" style="padding:20px;max-width:640px">
           <h3 style="margin:0 0 10px">Sync options</h3>
-          <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="set-live" ${on ? "checked" : ""} style="margin-top:3px"><span><b>Automatic refresh</b><div class="muted">Every 30 seconds, bring in what technicians do on their phones (status, readings, findings, photos).${on ? "" : " Currently off: reload or press Refresh now."}</div></span></label>
+          <label style="display:flex;flex-direction:row;gap:12px;align-items:flex-start;cursor:pointer;margin:0;text-transform:none;letter-spacing:0;font-size:14px;color:#0f172a"><input type="checkbox" id="set-live" ${on ? "checked" : ""} style="width:18px;height:18px;min-width:18px;flex:none;margin:2px 0 0;padding:0"><span style="display:block;text-align:left"><b style="font-size:14px;color:#0f172a">Automatic refresh</b><div class="muted" style="font-size:13px;font-weight:400;margin-top:2px">Every 30 seconds, bring in what technicians do on their phones (status, readings, findings, photos).${on ? "" : " Currently off: reload or press Refresh now."}</div></span></label>
           <div style="margin-top:12px"><button class="btn ghost" id="set-refresh">Refresh now</button> <span id="set-ref-msg" class="muted"></span></div>
         </div>`;
     },
