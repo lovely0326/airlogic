@@ -792,9 +792,13 @@
     groups.sort((a, b) => { const ia = RD_SECTIONS.indexOf(a.name), ib = RD_SECTIONS.indexOf(b.name); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); });
     const prog = checkedCount(j), model = eq.model ? esc(eq.model) : "—", serial = String(eq.serial_number || "").replace(/^…/, "");
     const body = (g) => g.rows.map((c) => lineHtml(c, locked)).join("");
-    const main = groups.map((g) => `<div class="sec">${esc(g.name)}</div><div class="card rd-card">${body(g)}</div>`).join("");
+    const active = groups.some((g) => g.name === st.rdTab) ? st.rdTab : (groups[0] && groups[0].name);
+    const cnt = (g) => { const k = g.rows.filter((c) => lineKind(c).kind !== "notes"); const d = k.filter((c) => { const q = lineKind(c), v = q.kind === "cond" ? parseCond(c.value, q.opts).opt : c.value; return v != null && v !== "" && !/^not checked/i.test(v); }).length; return k.length ? d + "/" + k.length : ""; };
+    const tabs = groups.length ? `<div class="rd-tabs" role="tablist" aria-label="Reading sections">${groups.map((g) => `<button type="button" role="tab" class="rd-tab ${g.name === active ? "on" : ""}" aria-selected="${g.name === active}" data-rdtab="${esc(g.name)}">${esc(g.name)}${cnt(g) ? `<span class="rd-tc">${cnt(g)}</span>` : ""}</button>`).join("")}</div>` : "";
+    const main = groups.map((g) => `<div class="rd-pane" role="tabpanel" data-pane="${esc(g.name)}" ${g.name === active ? "" : "hidden"}><div class="card rd-card">${body(g)}</div></div>`).join("");
     return `<button class="back" data-back-unit>← ${esc(x.visit.clients?.name)}</button>
       <div class="title">${esc(eq.name)}</div>
+      ${tabs}
       <div class="card rd-id">
         <div><span>Client</span><b>${esc(x.visit.clients?.name || "—")}</b></div>
         <div><span>Location</span><b>${esc(eq.sublocations?.name || x.visit.sublocation || "—")}${x.visit.clients?.address ? `<small>${esc(x.visit.clients.address)}</small>` : ""}</b></div>
@@ -878,12 +882,26 @@
     render();
   }
   // Tapping a result selects it; tapping it again clears it. Nothing is chosen for the technician.
+  function wireTabs() {
+    const bar = page.querySelector(".rd-tabs"); if (!bar) return;
+    bar.querySelectorAll(".rd-tab").forEach((t) => t.onclick = () => {
+      const name = t.dataset.rdtab; st.rdTab = name;
+      bar.querySelectorAll(".rd-tab").forEach((o) => { const on = o === t; o.classList.toggle("on", on); o.setAttribute("aria-selected", on); });
+      page.querySelectorAll(".rd-pane").forEach((p) => { p.hidden = p.dataset.pane !== name; });
+      t.scrollIntoView({ inline: "center", block: "nearest" });
+      const top = bar.getBoundingClientRect().top - (bar.parentElement ? bar.parentElement.getBoundingClientRect().top : 0);
+      const main = document.querySelector("main"); if (main && main.scrollTop > 0) main.scrollTo({ top: Math.min(main.scrollTop, Math.max(0, bar.offsetTop - 14)), behavior: "auto" });
+    });
+    const on = bar.querySelector(".rd-tab.on"); if (on) on.scrollIntoView({ inline: "center", block: "nearest" });
+  }
   function wireReadings(locked) {
+    wireTabs();
     if (locked) return;
     const upd = () => {
       let done = 0, total = 0;
       page.querySelectorAll(".rd-card .rd").forEach((el) => { if (el.closest(".rd-adv")) return; if (el.dataset.kind === "text" && el.querySelector("textarea")) return; total++; const on = el.dataset.kind === "cond" ? el.querySelector(".chip-o.on") : null, v = el.dataset.kind === "cond" ? (on ? on.dataset.opt : null) : lineValue(el); if (v && !/^not checked/i.test(v)) done++; });
       const p = document.getElementById("rd-prog"); if (p) p.textContent = done + " of " + total + " checks recorded";
+      page.querySelectorAll(".rd-pane").forEach((pn) => { let d = 0, t = 0; pn.querySelectorAll(".rd").forEach((el) => { if (el.querySelector("textarea")) return; t++; const on = el.dataset.kind === "cond" ? el.querySelector(".chip-o.on") : null, v = el.dataset.kind === "cond" ? (on ? on.dataset.opt : null) : lineValue(el); if (v && !/^not checked/i.test(v)) d++; }); const tc = page.querySelector('.rd-tab[data-rdtab="' + pn.dataset.pane.replace(/"/g, '\\"') + '"] .rd-tc'); if (tc) tc.textContent = d + "/" + t; });
     };
     page.querySelectorAll(".rd").forEach((el) => {
       el.querySelectorAll(".chip-o").forEach((b) => b.onclick = () => {
@@ -1287,7 +1305,7 @@
         st.equip = { id: b.dataset.equipId, name: b.dataset.equipName, serial: b.dataset.equipSerial, sub: b.dataset.equipSub };
         st.histSection = null;
       } else {
-        st.formVisit = vi; st.formJob = ji; st.fdDirty = false; st.fdSaved = false;
+        st.formVisit = vi; st.formJob = ji; st.rdTab = null; st.fdDirty = false; st.fdSaved = false;
         st.jobId = vi;
       }
       render();
