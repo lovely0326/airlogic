@@ -1406,8 +1406,7 @@
       vsUi.techs = techs || []; vsUi.clientList = clientRows || [];
       if (!vsUi.from) { const t = dspYmd(new Date()); vsUi.from = dspAddDays(t, -7); vsUi.to = dspAddDays(t, 7); }
       return `<div class="vs" id="vs-root">
-        <div class="vs-head"><div><h1>Visits</h1><div class="vs-sub">Schedule, track, and complete every client visit.</div></div>
-          ${isSeniorOrAbove() ? `<button class="btn primary" id="vs-new">+ Schedule Visit</button>` : ""}</div>
+        <div class="vs-head"><div><h1>Visits</h1><div class="vs-sub">Schedule, track, and complete every client visit.</div></div></div>
         <div class="vs-cards" id="vs-cards"></div>
         <div class="vs-flow">After technician submission: manager review → service report → invoice → completion.</div>
         <div class="vs-bar">
@@ -2093,7 +2092,6 @@
       document.getElementById("vs-q").value = ""; ["vs-tech", "vs-status", "vs-client"].forEach((i) => { document.getElementById(i).value = ""; });
       document.getElementById("vs-from").value = vsUi.from; document.getElementById("vs-to").value = vsUi.to; vsPaintTop(); vsPaintTable();
     });
-    set("vs-new", (el) => el.onclick = () => openDispatchEditor(null));
     root.addEventListener("click", (e) => {
       const stat = e.target.closest("[data-vs-stat]"); if (stat) { vsUi.status = { scheduled: "scheduled", for_review: "review", in_progress: "in_progress", completed: "completed" }[stat.dataset.vsStat] || ""; vsPaintTop(); vsPaintTable(); return; }
       const sort = e.target.closest("[data-vs-sort]"); if (sort) { const k = sort.dataset.vsSort; vsUi.sort = { key: k, dir: vsUi.sort.key === k ? -vsUi.sort.dir : (k === "when" ? -1 : 1) }; vsPaintTable(); return; }
