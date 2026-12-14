@@ -3828,10 +3828,6 @@
           <label>Client *</label>
           <select id="nc-client"><option value="">— Choose a client —</option>${ncClientOptions(clients)}</select>
           <div class="muted dsp-hint">New customer? Add them in the Masterlist first, then add their concern.</div>
-          <div class="dsp-two">
-            <div><label>Site / sublocation</label><select id="nc-sub" disabled><option value="">— Choose a client first —</option></select></div>
-            <div><label>AC unit (Equipment Registry)</label><select id="nc-unit" disabled><option value="">— Choose a client first —</option></select></div>
-          </div>
         </section>
         <section class="dsp-sec"><h3>Issue</h3>
           <div class="dsp-two">
@@ -3839,8 +3835,6 @@
             <div><label>Priority</label>
               <div class="dsp-seg" role="radiogroup" aria-label="Priority">${DSP_PRIORITIES.map(([k, t]) => `<label class="${k}"><input type="radio" name="dsp-pri" value="${k}" ${k === "medium" ? "checked" : ""}><span>${t}</span></label>`).join("")}</div></div>
           </div>
-          <label>Issue description *</label>
-          <textarea id="nc-desc" rows="3" placeholder="What the customer reported, e.g. unit not cooling since Monday, water dripping from the indoor unit"></textarea>
         </section>
         <section class="dsp-sec"><h3>Preferred schedule <span class="muted">(optional)</span></h3>
           <div class="dsp-two">
@@ -3853,49 +3847,24 @@
       <div class="dsp-dlg-ft">
         <div class="err" id="dsp-err"></div>
         <button class="btn ghost" id="dsp-cancel">Cancel</button>
-        <button class="btn primary" id="nc-save">Save Concern</button>
+        <button class="btn ghost" id="nc-save">Save Concern</button>
+        <button class="btn primary" id="nc-assign">Save &amp; Assign</button>
       </div>`);
     document.getElementById("dialog").classList.add("dsp-dlg");
     document.getElementById("dsp-x").onclick = closeDialog;
     document.getElementById("dsp-cancel").onclick = closeDialog;
     const $c = (id) => document.getElementById(id);
-    let units = [];
-    const unitLabel = (e) => [e.name, e.equipment_brands?.name, e.model, e.serial_number ? `SN ${e.serial_number}` : ""].filter(Boolean).join(" · ");
-    const fillUnits = () => {
-      const sub = $c("nc-sub").value;
-      const list = units.filter((u) => !sub || u.sublocation_id === sub);
-      $c("nc-unit").innerHTML = `<option value="">${list.length ? "— Not sure / general —" : "No registered units here"}</option>` + list.map((u) => `<option value="${esc(u.id)}">${esc(unitLabel(u))}</option>`).join("");
-      $c("nc-unit").disabled = false;
-    };
-    $c("nc-client").addEventListener("change", async () => {
-      const id = $c("nc-client").value;
-      $c("nc-sub").disabled = $c("nc-unit").disabled = true;
-      if (!id) { $c("nc-sub").innerHTML = $c("nc-unit").innerHTML = `<option value="">— Choose a client first —</option>`; return; }
-      $c("nc-sub").innerHTML = $c("nc-unit").innerHTML = `<option value="">Loading…</option>`;
-      const [sr, er] = await Promise.all([
-        db.from("sublocations").select("id,name").eq("client_id", id).order("name"),
-        db.from("equipment").select("id,name,model,serial_number,sublocation_id,status,equipment_brands(name)").eq("client_id", id).neq("status", "decommissioned").order("name")
-      ]);
-      if ($c("nc-client").value !== id) return;  // the choice changed while loading
-      units = er.data || [];
-      $c("nc-sub").innerHTML = `<option value="">${(sr.data || []).length ? "— Whole site / not sure —" : "No sublocations recorded"}</option>` + (sr.data || []).map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("");
-      $c("nc-sub").disabled = false;
-      fillUnits();
-    });
-    $c("nc-sub").addEventListener("change", fillUnits);
-    $c("nc-save").onclick = (e) => saveConcern(e.currentTarget);
+    $c("nc-save").onclick = (e) => saveConcern(e.currentTarget, false);
+    $c("nc-assign").onclick = (e) => saveConcern(e.currentTarget, true);
   }
 
-  async function saveConcern(btn) {
+  async function saveConcern(btn, assignAfter) {
     const val = (id) => (document.getElementById(id)?.value || "").trim();
     const fail = (m) => { document.getElementById("dsp-err").textContent = m; };
-    const clientId = val("nc-client"), desc = val("nc-desc"), date = val("nc-date"), time = val("nc-time");
+    const clientId = val("nc-client"), desc = "", date = val("nc-date"), time = val("nc-time");
     if (!clientId) return fail("Choose the client this concern is for.");
-    if (!desc) return fail("Describe the customer's issue.");
     if ((date && !time) || (time && !date)) return fail("Set both a preferred date and time, or leave both empty.");
-    const subEl = document.getElementById("nc-sub"), unitEl = document.getElementById("nc-unit");
-    const subId = subEl.value || null, unitId = unitEl.value || null;
-    const subName = subId ? subEl.selectedOptions[0].textContent : null, unitName = unitId ? unitEl.selectedOptions[0].textContent : null;
+    const subId = null, unitId = null, subName = null, unitName = null;
     const scheduled_at = date && time ? `${date}T${time}:00+08:00` : null;
     const priority = document.querySelector('input[name="dsp-pri"]:checked')?.value || "medium";
     const base = {
@@ -3914,11 +3883,12 @@
     ];
     const res = await withBusy(btn, "Saving…", async () => {
       let r;
-      for (const f of attempts) { r = await db.from("service_visits").insert(f); if (!dspMissingCol(r.error)) break; }
+      for (const f of attempts) { r = await db.from("service_visits").insert(f).select("id"); if (!dspMissingCol(r.error)) break; }
       return r;
     });
     if (res.error) return fail(res.error.message);
-    closeDialog(); render(current === "visits" ? "visits" : "dispatch");
+    closeDialog();
+    if (assignAfter && res.data?.[0]?.id) { await render("dispatch"); openAssignDialog(res.data[0].id); } else render(current === "visits" ? "visits" : "dispatch");
   }
 
   function wireDispatch() {
