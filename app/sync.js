@@ -16,7 +16,7 @@
   const FIELDS = ["diagnosis", "work_performed", "recommendations"];  // visit fields the phone may change
   const LOCKED = ["review", "approved", "invoiced", "cancelled"];     // states in which the phone may not edit
 
-  const VISIT_FULL = "id,reference,client_id,visit_date,state,dispatch_status,scheduled_at,scheduled_end_at,sublocation,technician_id,technician_name,senior_technician_id,assigned_to,review_notes,service_details,request_details,customer_concern,priority,diagnosis,work_performed,recommendations,started_at,finished_at,updated_at,equipment_id,clients(id,name,address,phone,contact_person)";
+  const VISIT_FULL = "id,reference,client_id,visit_date,state,dispatch_status,scheduled_at,scheduled_end_at,sublocation,technician_id,technician_name,senior_technician_id,assigned_to,review_notes,service_details,request_details,customer_concern,priority,is_demo,diagnosis,work_performed,recommendations,started_at,finished_at,updated_at,equipment_id,clients(id,name,address,phone,contact_person)";
   const VISIT_NO_TIMES = VISIT_FULL.replace("started_at,finished_at,", "");
   const VISIT_BASE = "id,reference,client_id,visit_date,state,sublocation,technician_name,assigned_to,review_notes,updated_at,clients(id,name,address,phone)";
   const VISIT_LISTS = [VISIT_FULL, VISIT_NO_TIMES, VISIT_BASE];

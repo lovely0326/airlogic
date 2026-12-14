@@ -127,6 +127,29 @@
   .back { border: 0; background: none; color: var(--accent); font: inherit; font-size: 16px; font-weight: 600; padding: 8px 0; min-height: 40px; display: inline-flex; align-items: center; gap: 4px; }
   .notice { background: var(--card); border-radius: var(--radius); padding: 16px; color: var(--sub); }
   .sec { font-size: 13px; font-weight: 600; color: var(--sub); text-transform: uppercase; letter-spacing: .02em; padding: 14px 16px 6px; }
+  /* Equipment readings form */
+  .rd-id { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; padding: 12px 16px; margin-bottom: 10px; }
+  .rd-id span { display: block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--sub); }
+  .rd-id b { display: block; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; } .rd-id b small { display: block; font-weight: 400; font-size: 12px; color: var(--sub); }
+  .notice.sample { background: #fff7e0; border: 1px solid #f0d58a; color: #7a5a00; margin-bottom: 10px; }
+  .rd-prog { margin: 2px 4px 6px; font-size: 13px; font-weight: 600; color: var(--sub); }
+  .rd-card { padding: 0; overflow: hidden; }
+  .rd { padding: 12px 16px; border-bottom: 1px solid var(--sep); }
+  .rd:last-child { border-bottom: 0; }
+  .rd-hd { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .rd label { display: block; font-weight: 600; font-size: 15px; margin-bottom: 6px; }
+  .rd small { color: var(--sub); font-size: 13px; display: block; margin: -4px 0 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip-o { flex: 1 1 calc(50% - 6px); min-height: 44px; border: 1.5px solid #d1d5db; border-radius: 12px; background: #fff; color: var(--text); font: inherit; font-size: 14px; font-weight: 600; padding: 6px 8px; cursor: pointer; }
+  .chip-o.on.ok { background: #e6f6ee; border-color: #1a7f4b; color: #11663b; }
+  .chip-o.on.bad { background: #fdecea; border-color: #c0392b; color: #a1281c; }
+  .chip-o.on.nc { background: #eef0f4; border-color: #8a93a5; color: #444c5c; }
+  .rd-note { width: 100%; margin-top: 8px; min-height: 44px; font: inherit; font-size: 16px; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 12px; background: #fff; color: var(--text); }
+  .rd-note[hidden] { display: none; }
+  .rd-num { display: flex; align-items: center; gap: 8px; } .rd-num input { flex: 1; min-width: 0; }
+  .rd-unit { min-width: 44px; font-weight: 600; color: var(--sub); }
+  .rd input:not(.rd-note), .rd textarea { width: 100%; min-height: 46px; font: inherit; font-size: 17px; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 12px; background: #fff; color: var(--text); }
+  .rd-adv { margin: 12px 0; } .rd-adv > summary { cursor: pointer; font-weight: 700; font-size: 15px; padding: 12px 4px; min-height: 44px; } .rd-adv > summary small { color: var(--sub); font-weight: 400; }
   .item { padding: 12px 16px; border-bottom: 1px solid var(--sep); background: var(--card); }
   .item label { display: block; font-weight: 600; font-size: 15px; margin-bottom: 1px; }
   .item small { color: var(--sub); font-size: 13px; display: block; margin-bottom: 6px; }

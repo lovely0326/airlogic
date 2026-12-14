@@ -686,20 +686,108 @@
     } catch (e) { if (document.getElementById("sheet-body")) document.getElementById("sheet-body").innerHTML = `<div class="notice">Could not load history.</div>`; }
   }
 
+  // ---- Inspection form: what each reading is, how it is entered, and which part of the AC it belongs to ----
+  const COND_OPTS = ["Normal", "Needs Cleaning", "Needs Repair", "Not Checked"];
+  const LEAK_OPTS = ["No Leak", "Leak Found", "Not Checked"];
+  const UNITS = { k09: "V", k10: "A", k11: "A", k12: "A", k13: "CFM", k22: "°C", k23: "°C", k24: "°C", k25: "°C", k26: "°C", k27: "%", k28: "%", k29: "°C", k30: "°C", k31: "BTU/lb", k32: "BTU/lb",
+    k33: "CFM", k34: "BTU/h", k35: "CFM", k36: "BTU/h", k37: "°C", k39: "°C", k40: "psi", k41: "psi", k42: "°C", k43: "°C", k44: "°C", k45: "°C", k46: "K", k47: "K", k48: "K", k49: "K", k50: "psi", k51: "psi", k52: "psi" };
+  const keyNo = (c) => Number(String(c.key || "").replace(/\D/g, "")) || 0;
+  function lineKind(c) {
+    const n = keyNo(c), std = String(c.standard || "").trim();
+    if (n === 21) return { kind: "notes" };
+    if (n === 20) return { kind: "cond", opts: LEAK_OPTS };
+    if (n === 38) return { kind: "text" };
+    if (UNITS[c.key]) return { kind: "measure", unit: UNITS[c.key] };
+    if (/^(normal|clean)$/i.test(std)) return { kind: "cond", opts: COND_OPTS };
+    return { kind: "text" };
+  }
+  // The part of the AC a line belongs to, from its phase. Indoor-only units have no outdoor part.
+  function lineGroup(c) {
+    const ph = c.phase ?? 0;
+    if (ph === 3) return { id: "in", name: "Indoor Unit", order: 1, out: false };
+    if (ph === 1) return { id: "out1", name: "Outdoor Unit · power off", order: 2, out: true };
+    if (ph === 2) return { id: "out2", name: "Outdoor Unit · running", order: 3, out: true };
+    if (ph === 4) return keyNo(c) === 21 ? { id: "notes", name: "Technician notes", order: 5, out: false } : { id: "line", name: "Refrigerant line set & piping", order: 4, out: false };
+    if (ph === 5) return { id: "perf", name: "Performance readings · air side", order: 6, out: false, adv: true };
+    if (ph === 6) return { id: "perf2", name: "Performance readings · refrigerant side", order: 7, out: true, adv: true };
+    if (ph === 7) return { id: "perf3", name: "Performance readings · manometer", order: 8, out: true, adv: true };
+    return { id: "o:" + (c.section || "other"), name: c.section || "Other", order: 9, out: false };
+  }
+  const parseCond = (v, opts) => {
+    if (v == null || v === "") return { opt: null, note: "" };
+    const [h, ...r] = String(v).split(" — "), hit = opts.find((o) => o.toLowerCase() === h.trim().toLowerCase() || (o === "Normal" && /^clean$/i.test(h.trim())));
+    return hit ? { opt: hit, note: r.join(" — ") } : { opt: null, note: String(v), legacy: true };
+  };
+  const numPart = (v, unit) => { const t = String(v ?? "").trim(); return unit && t.toLowerCase().endsWith(unit.toLowerCase()) ? t.slice(0, t.length - unit.length).trim() : t; };
+  const isSample = (x) => Boolean(x.visit.is_demo) || /^(DSP-DEMO|CP-)/.test(String(x.visit.reference || ""));
+  const isIndoorOnly = (j) => {
+    const ls = j.checklist_lines || [];
+    return /indoor only|fan ?coil|\bahu\b|air handl/i.test(j.equipment?.name || "") || (ls.length > 0 && !ls.some((c) => c.phase === 1 || c.phase === 2));
+  };
+
+  function lineHtml(c, locked) {
+    const k = lineKind(c), id = esc(c.id), flag = c._conflict ? `<small class="pend-tag bad">⚠ The website has a different value — open More › Sync to choose</small>` : c._pending ? `<small class="pend-tag">● not sent yet</small>` : "";
+    const std = c.standard && c.standard !== "—" && k.kind !== "cond" ? `<small>Standard: ${esc(c.standard)}</small>` : "";
+    const dis = locked ? " disabled" : "";
+    if (k.kind === "cond") {
+      const v = parseCond(c.value, k.opts);
+      return `<div class="rd" data-line="${id}" data-kind="cond"><div class="rd-hd"><label>${esc(c.label)}</label>${flag}</div>
+        <div class="chips" role="radiogroup" aria-label="${esc(c.label)}">${k.opts.map((o) => `<button type="button" class="chip-o ${v.opt === o ? "on " + (o === "Normal" || o === "No Leak" ? "ok" : o === "Not Checked" ? "nc" : "bad") : ""}" role="radio" aria-checked="${v.opt === o}" data-opt="${esc(o)}"${dis}>${esc(o)}</button>`).join("")}</div>
+        <input class="rd-note" data-note placeholder="${v.legacy ? "Earlier entry — choose a result" : "Note (optional)"}" value="${esc(v.note)}"${locked ? " readonly" : ""}${v.opt || v.note ? "" : " hidden"}></div>`;
+    }
+    if (k.kind === "measure") {
+      return `<div class="rd" data-line="${id}" data-kind="measure" data-unit="${esc(k.unit)}"><div class="rd-hd"><label for="m-${id}">${esc(c.label)}</label>${flag}</div>${std}
+        <div class="rd-num"><input id="m-${id}" data-num inputmode="decimal" autocomplete="off" value="${esc(numPart(c.value, k.unit))}" ${locked ? "readonly" : ""} placeholder="Enter reading"><span class="rd-unit">${esc(k.unit)}</span></div></div>`;
+    }
+    if (k.kind === "notes") {
+      return `<div class="rd" data-line="${id}" data-kind="text"><div class="rd-hd"><label for="m-${id}">${esc(c.label)}</label>${flag}</div><textarea id="m-${id}" data-text rows="3" ${locked ? "readonly" : ""} placeholder="Anything the next technician should know">${esc(c.value ?? "")}</textarea></div>`;
+    }
+    return `<div class="rd" data-line="${id}" data-kind="text"><div class="rd-hd"><label for="m-${id}">${esc(c.label)}</label>${flag}</div>${std}<input id="m-${id}" data-text value="${esc(c.value ?? "")}" ${locked ? "readonly" : ""} placeholder="Enter value"></div>`;
+  }
+  // The value that goes on the line, from what is on screen. Empty means "not recorded yet".
+  function lineValue(el) {
+    const kind = el.dataset.kind;
+    if (kind === "cond") {
+      const on = el.querySelector(".chip-o.on"), note = el.querySelector("[data-note]").value.trim();
+      return on ? (note ? on.dataset.opt + " — " + note : on.dataset.opt) : (note || null);
+    }
+    if (kind === "measure") { const t = el.querySelector("[data-num]").value.trim(); return t ? (Number.isFinite(Number(t.replace(",", "."))) ? t.replace(",", ".") + " " + el.dataset.unit : t) : null; }
+    return el.querySelector("[data-text]").value.trim() || null;
+  }
+  function checkedCount(j) {
+    const ls = (j.checklist_lines || []).filter((c) => !(isIndoorOnly(j) && lineGroup(c).out));
+    const need = ls.filter((c) => !lineGroup(c).adv && lineKind(c).kind !== "notes");
+    return { done: need.filter((c) => { const k = lineKind(c), v = k.kind === "cond" ? parseCond(c.value, k.opts).opt : c.value; return v != null && v !== "" && !/^not checked/i.test(v); }).length, total: need.length };
+  }
+
   function unitForm(x, j) {
-    const locked = isLocked(x.visit);
-    const items = (j.checklist_lines || []).slice().sort((a, b) => (a.phase ?? 0) - (b.phase ?? 0) || String(a.key).localeCompare(String(b.key)));
-    const groups = []; items.forEach((c) => { let g = groups.find((y) => y.name === c.section); if (!g) { g = { name: c.section, rows: [] }; groups.push(g); } g.rows.push(c); });
-    const note = (c) => c._conflict ? `<small class="pend-tag bad">⚠ The website has a different value — open More › Sync to choose</small>` : c._pending ? `<small class="pend-tag">● not sent yet</small>` : "";
+    const locked = isLocked(x.visit), eq = j.equipment || {}, indoorOnly = isIndoorOnly(j);
+    const groups = [];
+    (j.checklist_lines || []).slice().sort((a, b) => (a.phase ?? 0) - (b.phase ?? 0) || keyNo(a) - keyNo(b)).forEach((c) => {
+      const gi = lineGroup(c); if (indoorOnly && gi.out) return;
+      let g = groups.find((y) => y.id === gi.id); if (!g) { g = { ...gi, rows: [] }; groups.push(g); } g.rows.push(c);
+    });
+    groups.sort((a, b) => a.order - b.order);
+    const prog = checkedCount(j), model = eq.model ? esc(eq.model) : "—", serial = String(eq.serial_number || "").replace(/^…/, "");
+    const body = (g) => g.rows.map((c) => lineHtml(c, locked)).join("");
+    const main = groups.filter((g) => !g.adv).map((g) => `<div class="sec">${esc(g.name)}</div><div class="card rd-card">${body(g)}</div>`).join("");
+    const adv = groups.filter((g) => g.adv);
     return `<button class="back" data-back-unit>← ${esc(x.visit.clients?.name)}</button>
-      <div class="title">${esc(j.equipment?.name)}</div>
-      <div class="sub" style="color:#6b7587;margin:-6px 2px 10px">…${esc(String(j.equipment?.serial_number || "").replace(/^…/, ""))} · ${esc(j.equipment?.sublocations?.name)}</div>
+      <div class="title">${esc(eq.name)}</div>
+      <div class="card rd-id">
+        <div><span>Client</span><b>${esc(x.visit.clients?.name || "—")}</b></div>
+        <div><span>Location</span><b>${esc(eq.sublocations?.name || x.visit.sublocation || "—")}${x.visit.clients?.address ? `<small>${esc(x.visit.clients.address)}</small>` : ""}</b></div>
+        <div><span>Model</span><b>${model}</b></div>
+        <div><span>Serial no.</span><b>${esc(serial) || "—"}</b></div>
+        <div><span>Type</span><b>${indoorOnly ? "Indoor unit only" : "Indoor + outdoor"}</b></div>
+        <div><span>Visit</span><b>${esc(x.visit.reference || "—")}</b></div>
+      </div>
+      ${isSample(x) ? `<div class="notice sample">Sample data — this is a demo unit. Any values already filled in are examples, not real readings.</div>` : ""}
       ${locked ? `<div class="notice" style="margin-bottom:10px">This visit is ${esc(STAGES[stageOf(x.visit)][1].toLowerCase())}, so it can't be edited.</div>` : ""}
-      ${items.length ? "" : `<div class="notice">This unit has no inspection form yet. Tap <b>Sync</b> while online.</div>`}
-      <div class="card">` + groups.map((g) => `<div class="sec">${esc(g.name)}</div>` +
-        g.rows.map((c) => `<div class="item"><label>${esc(c.label)}</label><small>Standard: ${esc(c.standard) || "—"}</small>
-          <input data-cid="${esc(c.id)}" value="${esc(c.value ?? "")}" ${locked ? "readonly" : ""} placeholder="${esc(c.standard) || "Enter value"}">${note(c)}</div>`).join("")).join("") +
-      `</div><div class="msg" id="msg"></div>` + unitFindingsCard(x, j);
+      ${(j.checklist_lines || []).length ? `<div class="rd-prog" id="rd-prog">${prog.done} of ${prog.total} checks recorded</div>` : `<div class="notice">This unit has no inspection form yet. Tap <b>Sync</b> while online.</div>`}
+      ${main}
+      ${adv.length ? `<details class="rd-adv"><summary>Performance readings <small>optional · ${adv.reduce((n, g) => n + g.rows.length, 0)} fields</small></summary>${adv.map((g) => `<div class="sec">${esc(g.name)}</div><div class="card rd-card">${body(g)}</div>`).join("")}</details>` : ""}
+      <div class="msg" id="msg"></div>` + unitFindingsCard(x, j);
   }
 
   // ---------- loading feedback ----------
@@ -768,6 +856,25 @@
     else if (st.fdDirty) return;
     st.formJob = null; st.formVisit = null; st.fdDirty = false; st.fdSaved = false;
     render();
+  }
+  // Tapping a result selects it; tapping it again clears it. Nothing is chosen for the technician.
+  function wireReadings(locked) {
+    if (locked) return;
+    const upd = () => {
+      let done = 0, total = 0;
+      page.querySelectorAll(".rd-card .rd").forEach((el) => { if (el.closest(".rd-adv")) return; if (el.dataset.kind === "text" && el.querySelector("textarea")) return; total++; const on = el.dataset.kind === "cond" ? el.querySelector(".chip-o.on") : null, v = el.dataset.kind === "cond" ? (on ? on.dataset.opt : null) : lineValue(el); if (v && !/^not checked/i.test(v)) done++; });
+      const p = document.getElementById("rd-prog"); if (p) p.textContent = done + " of " + total + " checks recorded";
+    };
+    page.querySelectorAll(".rd").forEach((el) => {
+      el.querySelectorAll(".chip-o").forEach((b) => b.onclick = () => {
+        const was = b.classList.contains("on");
+        el.querySelectorAll(".chip-o").forEach((o) => { o.classList.remove("on", "ok", "bad", "nc"); o.setAttribute("aria-checked", "false"); });
+        if (!was) { b.classList.add("on", b.dataset.opt === "Normal" || b.dataset.opt === "No Leak" ? "ok" : b.dataset.opt === "Not Checked" ? "nc" : "bad"); b.setAttribute("aria-checked", "true"); }
+        const note = el.querySelector("[data-note]"); if (note) { note.hidden = was && !note.value; if (!was && !["Normal", "No Leak", "Not Checked"].includes(b.dataset.opt)) note.focus(); }
+        upd();
+      });
+      el.querySelectorAll("input,textarea").forEach((i) => i.addEventListener("input", upd));
+    });
   }
   function wireUnitFindings() {
     page.querySelectorAll("[data-fd]:not([readonly])").forEach((el) => el.oninput = () => { st.fdDirty = true; fdState(); });
@@ -843,8 +950,8 @@
     if (!j) { msg.style.color = "#b42318"; msg.textContent = "This unit is no longer on this phone. Go back and sync."; return; }
     if (isLocked(x.visit)) { msg.style.color = "#b42318"; msg.textContent = "This visit is locked, so it can't be edited."; return; }
     let changed = 0;
-    for (const el of document.querySelectorAll("[data-cid]")) {
-      const id = el.dataset.cid, val = el.value.trim() || null;
+    for (const el of document.querySelectorAll("[data-line]")) {
+      const id = el.dataset.line, val = lineValue(el);
       const row = (j.checklist_lines || []).find((c) => String(c.id) === id);
       if (!row || norm(row.value) === val) continue;
       if (await air.setLine(x.visit.id, id, val)) changed++;
@@ -1023,7 +1130,7 @@
       saveBar.querySelector("[data-cancel]").onclick = back;
       if (!locked) document.getElementById("save").onclick = () => withBusy(document.getElementById("save"), "Saving…", () => saveUnit());
       page.querySelector("[data-back-unit]").onclick = back;
-      wireUnitFindings();
+      wireUnitFindings(); wireReadings(locked);
       return;
     }
     if (st.formVisit != null) { st.formJob = null; st.formVisit = null; }   // that unit is gone from this phone
