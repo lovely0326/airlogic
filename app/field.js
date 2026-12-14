@@ -94,7 +94,11 @@
     if (st.tab === "adddel") return;   // never wipe a form being filled in
     if (document.getElementById("hist-sheet")) return;
     const a = document.activeElement;
-    if (a && page.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+    if (a && page.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) {
+      // Typing in the Jobs search or date boxes: update only the results, so new jobs still appear and the box keeps focus.
+      if (/^job-(q|from|to)$/.test(a.id)) cachedVisits().then((v) => { lastVisits = v; paintJobs(v); });
+      return;
+    }
     render();
   }
   let toastT = null;
@@ -117,7 +121,7 @@
     equip: null,
     histSection: null, site: 0, unitsScrollTop: 0,
     user: null,       // { id, email, role, name }
-    jobFilter: "today", jobFilterPicked: false,
+    jobFilter: "today", jobFilterPicked: false, jobQuery: "", jobFrom: "", jobTo: "", jobsScroll: 0, jobScrollReset: false,
     jobId: null,      // visit id shown in job detail
     reviewId: null,   // visit id shown in review detail
   };
@@ -165,8 +169,8 @@
     return "open";
   }
   const STAGES = {
-    open: ["s-open", "Scheduled"], wip: ["s-wip", "In Progress"], review: ["s-review", "In Review"], returned: ["s-open", "Returned"],
-    approved: ["s-done", "Approved"], invoiced: ["s-done", "Invoiced"], completed: ["s-done", "Completed"], cancelled: ["s-open", "Cancelled"],
+    open: ["s-sched", "Scheduled"], wip: ["s-wip", "In Progress"], review: ["s-review", "In Review"], returned: ["s-ret", "Returned"],
+    approved: ["s-done", "Approved"], invoiced: ["s-done", "Invoiced"], completed: ["s-done", "Completed"], cancelled: ["s-off", "Cancelled"],
   };
   function statusBadge(v) {
     const [cls, label] = STAGES[stageOf(v)];
@@ -284,46 +288,98 @@
   // ---------- screens ----------
   // Jobs = visits assigned to me. Reports waiting for review that belong to other technicians live in the Review tab.
   const isMine = (v) => [v.technician_id, v.senior_technician_id, v.assigned_to].includes(st.user?.id);
+  const JI = (p) => `<svg class="ji" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+  const JIC = {
+    search: JI('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
+    cal: JI('<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/>'),
+    pin: JI('<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>'),
+    x: JI('<path d="M6 6l12 12M18 6 6 18"/>'),
+    check: JI('<path d="m5 12 5 5 9-10"/>'),
+    ret: JI('<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'),
+  };
+  const ymd = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+  const fromYmd = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+  const shortDay = (d) => d.toLocaleDateString("en", { weekday: "short", month: "short", day: "numeric", ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) });
+  function dayLabel(w) {
+    const d = new Date(w), t = new Date(), tm = new Date(); tm.setDate(t.getDate() + 1);
+    return ymd(d) === ymd(t) ? "Today" : ymd(d) === ymd(tm) ? "Tomorrow" : shortDay(d);
+  }
+  const timeLabel = (v) => (v.scheduled_at ? new Date(v.scheduled_at).toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" }) : "");
+  // Everything a technician might type: client, job number, location, address, the customer's issue, the units.
+  function jobText(x) {
+    const v = x.visit, bits = [v.clients?.name, v.reference, v.sublocation, v.clients?.address, v.customer_concern, v.request_details, v.service_details, v.diagnosis];
+    x.jobs.forEach((j) => bits.push(j.equipment?.name, j.equipment?.model, j.equipment?.sublocations?.name));
+    return bits.filter((b) => typeof b === "string").join(" ").toLowerCase();
+  }
+  const matchesQuery = (x, q) => { const t = q.toLowerCase().split(/\s+/).filter(Boolean); if (!t.length) return true; const hay = jobText(x); return t.every((w) => hay.includes(w)); };
+  function matchesDate(x, mode) {
+    const w = when(x.visit);
+    if (mode === "all") return true;
+    if (!w) return false;
+    if (mode === "today") return isToday(w);
+    if (mode === "upcoming") return isUpcoming(w);
+    const k = ymd(w);
+    return (!st.jobFrom || k >= st.jobFrom) && (!st.jobTo || k <= st.jobTo);
+  }
+  function jobCard(x) {
+    const v = x.visit, done = doneCount(x), total = x.jobs.length, pct = total ? Math.round(done / total * 100) : 0;
+    const stage = stageOf(v), w = when(v), tm = timeLabel(v), isDay = w && dayLabel(w) === "Today";
+    const notes = v.review_notes || "";
+    return `<button class="job-card" data-st="${stage}" data-job="${esc(v.id)}">
+      <div class="jc-top"><div class="jc-client">${esc(v.clients?.name || "—")}</div><span class="jc-badge">${statusBadge(v)}</span></div>
+      <div class="jc-ref">${esc(v.reference)}</div>
+      <div class="jc-row">${JIC.pin}<span>${esc(v.sublocation || v.clients?.address || "—")}</span></div>
+      <div class="jc-meta">
+        <span class="jc-when${isDay ? " today" : ""}">${JIC.cal}<span>${w ? `<b>${esc(dayLabel(w))}</b>${tm ? ` · ${esc(tm)}` : ""}` : "Not scheduled"}</span></span>
+        <span class="jc-units${total && done === total ? " all" : ""}">${total && done === total ? JIC.check : ""}${done} of ${total} units</span>
+      </div>
+      <div class="jc-bar${total && done === total ? " all" : ""}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
+      ${stage === "returned" ? `<div class="job-card-returned">${JIC.ret}<span>Returned: ${esc(notes.slice(0, 70))}${notes.length > 70 ? "…" : ""}</span></div>` : ""}
+    </button>`;
+  }
+  // The results area (count line + cards). Redrawn on its own while typing so the search box keeps focus.
+  function jobResults(visits) {
+    const mine = visits.filter((x) => isMine(x.visit));
+    const base = mine.filter((x) => matchesQuery(x, st.jobQuery));
+    const list = base.filter((x) => matchesDate(x, st.jobFilter)).sort((a, b) => new Date(when(a.visit) || 0) - new Date(when(b.visit) || 0));
+    const label = st.jobFilter === "today" ? "today" : st.jobFilter === "upcoming" ? "upcoming" : st.jobFilter === "custom"
+      ? (st.jobFrom || st.jobTo ? `${st.jobFrom ? shortDay(fromYmd(st.jobFrom)) : "…"} – ${st.jobTo ? shortDay(fromYmd(st.jobTo)) : "…"}` : "any date") : "all dates";
+    const head = `<div class="jobs-count"><b>${list.length}</b> ${list.length === 1 ? "job" : "jobs"} · ${esc(label)}${st.jobQuery.trim() ? ` · “${esc(st.jobQuery.trim())}”` : ""}</div>`;
+    if (!list.length) {
+      const why = st.jobQuery.trim() ? `Nothing matches “${esc(st.jobQuery.trim())}” for this date filter.` : st.jobFilter === "today" ? "No jobs are scheduled for today." : st.jobFilter === "upcoming" ? "You have no upcoming jobs." : st.jobFilter === "custom" ? "No jobs fall inside this date range." : "No jobs to show.";
+      return head + `<div class="jempty">${JIC.cal}<b>No jobs found</b><p>${why}</p>${st.jobQuery.trim() || st.jobFilter !== "all" ? `<button type="button" class="jempty-btn" data-jclear>Show all jobs</button>` : ""}</div>`;
+    }
+    return head + `<div class="job-list">${list.map(jobCard).join("")}</div>`;
+  }
+  function jobChipCounts(visits) {
+    const base = visits.filter((x) => isMine(x.visit) && matchesQuery(x, st.jobQuery));
+    const c = {};
+    ["today", "upcoming", "all", "custom"].forEach((m) => { c[m] = base.filter((x) => matchesDate(x, m)).length; });
+    return c;
+  }
   function jobsView(all) {
     const visits = all.filter((x) => isMine(x.visit));
     if (!visits.length) {
       const s = air.status();
-      return `<div class="notice">${s.code === "syncing" ? "Loading your visits…" : "No visits assigned to you yet. Tap <b>Sync</b> to check for new ones."}</div>`;
+      return `<div class="notice">${s.code === "syncing" ? "Loading your visits…" : "No visits assigned to you yet. Pull down or open <b>More</b> and tap <b>Sync now</b> to check for new ones."}</div>`;
     }
-    let filtered;
     // Until the technician picks a filter themselves, open on the first one that has jobs, so a newly assigned
     // job for another day is not hidden behind an empty "Today".
     if (!st.jobFilterPicked) {
       const t = visits.some((x) => isToday(when(x.visit))), u = visits.some((x) => isUpcoming(when(x.visit)));
       st.jobFilter = t ? "today" : u ? "upcoming" : "all";
     }
-    if (st.jobFilter === "today") filtered = visits.filter(x => isToday(when(x.visit)));
-    else if (st.jobFilter === "upcoming") filtered = visits.filter(x => isUpcoming(when(x.visit)));
-    else filtered = [...visits];
-    filtered.sort((a, b) => new Date(when(a.visit)) - new Date(when(b.visit)));
-    const filters = `<div class="job-filters">
-      <button class="jf-btn ${st.jobFilter === "today" ? "on" : ""}" data-filter="today">Today</button>
-      <button class="jf-btn ${st.jobFilter === "upcoming" ? "on" : ""}" data-filter="upcoming">Upcoming</button>
-      <button class="jf-btn ${st.jobFilter === "all" ? "on" : ""}" data-filter="all">All</button>
-    </div>`;
-    if (!filtered.length) return filters + `<div class="notice" style="margin-top:12px">No jobs for this period.</div>`;
-    const cards = filtered.map((x) => {
-      const done = doneCount(x), total = x.jobs.length;
-      const returned = stageOf(x.visit) === "returned";
-      return `<button class="job-card" data-job="${esc(x.visit.id)}">
-        <div class="job-card-top">
-          <div class="job-card-client">${esc(x.visit.clients?.name)}</div>
-          <span>${statusBadge(x.visit)}</span>
-        </div>
-        <div class="job-card-ref">${esc(x.visit.reference)} · ${esc(x.visit.sublocation || "—")}</div>
-        <div class="job-card-meta">
-          <span>📅 ${esc(fmtDate(when(x.visit)))}</span>
-          <span class="job-card-prog">${done} of ${total} units done</span>
-        </div>
-        ${returned ? `<div class="job-card-returned">↩ Returned: ${esc((x.visit.review_notes || "").slice(0, 60))}${(x.visit.review_notes || "").length > 60 ? "…" : ""}</div>` : ""}
-      </button>`;
-    }).join("");
-    return filters + `<div class="job-list">${cards}</div>`;
+    const c = jobChipCounts(all);
+    const chip = (m, label, icon) => `<button type="button" class="jf-btn${st.jobFilter === m ? " on" : ""}" data-filter="${m}" aria-pressed="${st.jobFilter === m}">${icon || ""}${label}${m !== "custom" ? `<span class="jf-n">${c[m]}</span>` : ""}</button>`;
+    const range = st.jobFilter === "custom" ? `<div class="jrange">
+        <label>From<input type="date" id="job-from" value="${esc(st.jobFrom)}" max="${esc(st.jobTo)}"></label>
+        <label>To<input type="date" id="job-to" value="${esc(st.jobTo)}" min="${esc(st.jobFrom)}"></label>
+      </div>` : "";
+    return `<div class="jobs-top">
+      <div class="jsearch">${JIC.search}<input id="job-q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Client, job no., location, issue" aria-label="Search jobs by client, job number, location or issue" value="${esc(st.jobQuery)}"><button type="button" class="jclear" id="job-qx" aria-label="Clear search"${st.jobQuery ? "" : " hidden"}>${JIC.x}</button></div>
+      <div class="job-filters" role="group" aria-label="Date filter">${chip("today", "Today")}${chip("upcoming", "Upcoming")}${chip("all", "All")}${chip("custom", "Custom", JIC.cal)}</div>
+      ${range}
+    </div><div id="job-results">${jobResults(all)}</div>`;
   }
 
   const lines = (v) => (Array.isArray(v) ? v : v ? [String(v)] : []).filter(Boolean);
@@ -880,6 +936,7 @@
   // ---------- render ----------
   async function render() {
     const visits = await cachedVisits();
+    lastVisits = visits;
     const byId = (id) => visits.find((v) => v.visit.id === id);
     hideSplash();
     setNav();
@@ -967,14 +1024,57 @@
       return;
     }
     else if (st.tab === "more") page.innerHTML = moreView(visits);
-    else page.innerHTML = jobsView(visits);
+    else {
+      const top = st.jobScrollReset ? 0 : page.querySelector(".jobs-top") ? page.scrollTop : (st.jobsScroll || 0);
+      st.jobScrollReset = false; st.jobsScroll = 0;
+      page.innerHTML = jobsView(visits);
+      page.scrollTop = top;
+    }
 
     bindPage(visits);
   }
 
+  // ---------- Jobs list: search, date filter, results ----------
+  let lastVisits = [];
+  function openJobCard(b) { if (page.querySelector(".jobs-top")) st.jobsScroll = page.scrollTop; st.jobId = b.dataset.job; render(); }
+  function showAllJobs() { st.jobQuery = ""; st.jobFilter = "all"; st.jobFilterPicked = true; st.jobScrollReset = true; render(); }
+  function paintJobs(visits) {
+    const box = document.getElementById("job-results"); if (!box) return;
+    box.innerHTML = jobResults(visits);
+    const c = jobChipCounts(visits);
+    page.querySelectorAll(".jf-btn").forEach((b) => { const n = b.querySelector(".jf-n"); if (n && c[b.dataset.filter] != null) n.textContent = c[b.dataset.filter]; });
+    box.querySelectorAll("[data-job]").forEach((b) => b.onclick = () => openJobCard(b));
+    const cl = box.querySelector("[data-jclear]"); if (cl) cl.onclick = showAllJobs;
+  }
+  function bindJobs() {
+    page.querySelectorAll("[data-filter]").forEach((b) => b.onclick = () => {
+      const m = b.dataset.filter;
+      st.jobFilter = m; st.jobFilterPicked = true; st.jobScrollReset = true;
+      if (m === "custom" && !st.jobFrom && !st.jobTo) { const e = new Date(); e.setDate(e.getDate() + 7); st.jobFrom = ymd(new Date()); st.jobTo = ymd(e); }   // a week from today to start with
+      render();
+    });
+    const q = document.getElementById("job-q"), qx = document.getElementById("job-qx");
+    if (q) {
+      q.oninput = () => { st.jobQuery = q.value; qx.hidden = !q.value; paintJobs(lastVisits); };
+      q.onkeydown = (e) => { if (e.key === "Enter") q.blur(); };   // closes the keyboard so the results are fully visible
+      qx.onclick = () => { st.jobQuery = ""; q.value = ""; qx.hidden = true; paintJobs(lastVisits); q.focus(); };
+    }
+    const from = document.getElementById("job-from"), to = document.getElementById("job-to");
+    if (from && to) {
+      const changed = (fromChanged) => {
+        st.jobFrom = from.value; st.jobTo = to.value;
+        if (st.jobFrom && st.jobTo && st.jobFrom > st.jobTo) { if (fromChanged) st.jobTo = st.jobFrom; else st.jobFrom = st.jobTo; from.value = st.jobFrom; to.value = st.jobTo; }
+        to.min = st.jobFrom; from.max = st.jobTo;
+        paintJobs(lastVisits);
+      };
+      from.onchange = () => changed(true); to.onchange = () => changed(false);
+    }
+    const cl = page.querySelector("[data-jclear]"); if (cl) cl.onclick = showAllJobs;
+  }
+
   function bindPage(visits) {
     // Job card → job detail
-    page.querySelectorAll("[data-job]").forEach((b) => b.onclick = () => { st.jobId = b.dataset.job; render(); });
+    page.querySelectorAll("[data-job]").forEach((b) => b.onclick = () => openJobCard(b));
     // Back from job detail → always return to jobs list
     const backJob = page.querySelector("[data-back-job]");
     if (backJob) backJob.onclick = async () => { await flushFindings(st.jobId); st.jobId = null; st.formVisit = null; st.tab = "jobs"; render(); };
@@ -1019,7 +1119,7 @@
     const pick = page.querySelector("[data-hist-client]");
     if (pick) pick.onchange = () => { st.histClient = pick.value; render(); };
     // Job filter buttons
-    page.querySelectorAll("[data-filter]").forEach((b) => b.onclick = () => { st.jobFilter = b.dataset.filter; st.jobFilterPicked = true; render(); });
+    bindJobs();
     // Review queue card → review detail
     page.querySelectorAll("[data-review]").forEach((b) => b.onclick = () => { st.reviewId = b.dataset.review; render(); });
     // Back from review detail → always return to review queue
