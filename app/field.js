@@ -117,7 +117,7 @@
     equip: null,
     histSection: null, site: 0, unitsScrollTop: 0,
     user: null,       // { id, email, role, name }
-    jobFilter: "today",
+    jobFilter: "today", jobFilterPicked: false,
     jobId: null,      // visit id shown in job detail
     reviewId: null,   // visit id shown in review detail
   };
@@ -288,6 +288,12 @@
       return `<div class="notice">${s.code === "syncing" ? "Loading your visits…" : "No visits assigned to you yet. Tap <b>Sync</b> to check for new ones."}</div>`;
     }
     let filtered;
+    // Until the technician picks a filter themselves, open on the first one that has jobs, so a newly assigned
+    // job for another day is not hidden behind an empty "Today".
+    if (!st.jobFilterPicked) {
+      const t = visits.some((x) => isToday(when(x.visit))), u = visits.some((x) => isUpcoming(when(x.visit)));
+      st.jobFilter = t ? "today" : u ? "upcoming" : "all";
+    }
     if (st.jobFilter === "today") filtered = visits.filter(x => isToday(when(x.visit)));
     else if (st.jobFilter === "upcoming") filtered = visits.filter(x => isUpcoming(when(x.visit)));
     else filtered = [...visits];
@@ -1010,7 +1016,7 @@
     const pick = page.querySelector("[data-hist-client]");
     if (pick) pick.onchange = () => { st.histClient = pick.value; render(); };
     // Job filter buttons
-    page.querySelectorAll("[data-filter]").forEach((b) => b.onclick = () => { st.jobFilter = b.dataset.filter; render(); });
+    page.querySelectorAll("[data-filter]").forEach((b) => b.onclick = () => { st.jobFilter = b.dataset.filter; st.jobFilterPicked = true; render(); });
     // Review queue card → review detail
     page.querySelectorAll("[data-review]").forEach((b) => b.onclick = () => { st.reviewId = b.dataset.review; render(); });
     // Back from review detail → always return to review queue
@@ -1116,8 +1122,8 @@
 
   document.getElementById("dl").onclick = syncNow;
   syncEl.onclick = () => { st.tab = "more"; st.jobId = null; st.reviewId = null; st.formVisit = null; st.formJob = null; st.equip = null; closeSheet(); if (st.user) { buildNav(); render(); } };
-  // Keep the phone current while it's open: look for website changes every minute.
-  setInterval(() => { if (st.user && document.visibilityState === "visible" && navigator.onLine) air.sync("poll").catch(() => {}); }, 60000);
+  // Keep the phone current while it's open: look for website changes every 30 seconds.
+  setInterval(() => { if (st.user && document.visibilityState === "visible" && navigator.onLine) air.sync("poll").catch(() => {}); }, 30000);
   window.addEventListener("beforeunload", () => { clearTimeout(fdTimer); });
 
   start();
