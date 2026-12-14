@@ -3,7 +3,7 @@
 //   server snapshot  +  pending changes ("ops")  =  what the phone shows
 //
 // * Every change the technician makes becomes an op with a stable id (line:<id>, visit:<id>, status:<id>:<action>,
-//   photo:<uuid>). Ops are stored on the phone until the server confirms them, and sending one twice is harmless.
+//   job:<jobId> for one AC unit's findings, photo:<uuid>). Ops are stored on the phone until the server confirms them, and sending one twice is harmless.
 // * Sync = push the ops, then pull the technician's visits. "Synced" is only reported after both succeeded and
 //   nothing is left waiting.
 // * Conflicts: each op remembers the value the phone last saw from the server (its base). If the server value
@@ -20,7 +20,10 @@
   const VISIT_NO_TIMES = VISIT_FULL.replace("started_at,finished_at,", "");
   const VISIT_BASE = "id,reference,client_id,visit_date,state,sublocation,technician_name,assigned_to,review_notes,updated_at,clients(id,name,address,phone)";
   const VISIT_LISTS = [VISIT_FULL, VISIT_NO_TIMES, VISIT_BASE];
-  const JOB_SELECT = "id,visit_id,equipment(id,name,model,serial_number,install_year,sublocations(name)),checklist_lines(id,phase,key,label,value,section,standard)";
+  const JOB_BASE = "id,visit_id,equipment(id,name,model,serial_number,install_year,sublocations(name)),checklist_lines(id,phase,key,label,value,section,standard)";
+  // Findings are kept per AC unit (service_jobs), from migration 038. Older databases fall back to JOB_BASE.
+  const JOB_SELECT = JOB_BASE + ",diagnosis,work_performed,recommendations,updated_at";
+  const JOB_FIELDS = ["diagnosis", "work_performed", "recommendations"];
 
   // ---- small helpers --------------------------------------------------------------------------------------------
   const clone = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -47,7 +50,7 @@
     let lastSyncedAt = null; // when the server last confirmed a full push + pull
     let lastError = null;
     let retryHandle = null, debounceHandle = null, retryStep = 0;
-    let caps = { visitCols: "full" };  // which database version we are talking to
+    let caps = { visitCols: "full", jobCols: "full", photoJob: true };  // which database version we are talking to
 
     // ---- status -----------------------------------------------------------------------------------------------------
     function status() {
@@ -99,6 +102,10 @@
           if (op.action === "submit") { x.visit.state = "review"; x.visit.finished_at = op.at; }
           x.visit._pendingStatus = true;
           if (op.state === "conflict") x.visit._conflict = op.opId;
+        } else if (op.type === "job") {
+          const x = findVisit(s, op.visitId), j = x && x.jobs.find((q) => q.id === op.jobId); if (!j) continue;
+          Object.assign(j, clone(op.fields)); j._pending = true;
+          if (op.state === "conflict") j._conflict = op.opId;
         } else if (op.type === "photo") {
           const x = findVisit(s, op.photo.visit_id); if (!x) continue;
           if (!(x.photos || []).some((p) => p.id === op.photo.id)) (x.photos = x.photos || []).push({ ...op.photo, _pending: true });
@@ -135,6 +142,30 @@
       touched(); return true;
     }
 
+    // Findings for ONE AC unit. Saved under that unit's service job so units never mix.
+    async function saveJobFindings(visitId, jobId, fields) {
+      const s = await server(), x = findVisit(s, visitId), j = x && x.jobs.find((q) => q.id === jobId);
+      if (!j) throw new Error("This unit is not on the phone any more. Sync and try again.");
+      const id = "job:" + jobId, old = getOp(id), base = old ? { ...old.base } : {}, keep = old ? { ...old.fields } : {};
+      for (const f of JOB_FIELDS) {
+        if (!(f in fields)) continue;
+        let v = fields[f]; if (Array.isArray(v)) v = v.map((t) => String(t ?? "").trim()).filter(Boolean); else v = norm(typeof v === "string" ? v.trim() : v);
+        if (!(f in base)) base[f] = clone(j[f] ?? null);
+        if (same(v, base[f])) delete keep[f]; else keep[f] = v;
+      }
+      if (!Object.keys(keep).length) { if (old) await delOp(id); touched(); return false; }
+      await putOp({ opId: id, type: "job", visitId, jobId, fields: keep, base, createdAt: old ? old.createdAt : now(), state: "pending", error: null });
+      touched(); return true;
+    }
+    // What is happening to this unit's findings and photos: none | saved | syncing | held. "synced" is only ever shown by
+    // the screen after a save of its own, once nothing is left waiting (the server has confirmed it).
+    function jobSaveState(jobId) {
+      const mine = ops.filter((o) => (o.type === "job" && o.jobId === jobId) || (o.type === "photo" && o.photo.job_id === jobId));
+      if (!mine.length) return "none";
+      if (mine.some((o) => o.state === "conflict")) return "held";
+      return running ? "syncing" : "saved";
+    }
+
     async function startVisit(visitId, at) {
       const id = "status:" + visitId + ":start"; if (getOp(id)) return false;
       const x = findVisit(await server(), visitId); if (!x) return false;
@@ -147,8 +178,8 @@
       await putOp({ opId: id, type: "status", action: "submit", visitId, at: at || now(), createdAt: now(), state: "pending", error: null });
       touched(); return true;
     }
-    async function addPhoto(visitId, image) {
-      const user = getUser() || {}, photo = { id: uuid(), visit_id: visitId, image, created_by: user.id || null, created_at: now() };
+    async function addPhoto(visitId, image, jobId) {
+      const user = getUser() || {}, photo = { id: uuid(), visit_id: visitId, job_id: jobId || null, image, created_by: user.id || null, created_at: now() };
       await putOp({ opId: "photo:" + photo.id, type: "photo", photo, createdAt: now(), state: "pending", error: null });
       touched(); return photo.id;
     }
@@ -158,12 +189,12 @@
       if (choice === "mine" && op.kind === "changed") {
         const nb = clone(op.server || {});
         if (op.type === "line") op.base = norm(op.serverValue);
-        else if (op.type === "visit") op.base = { ...op.base, ...nb };
+        else if (op.type === "visit" || op.type === "job") op.base = { ...op.base, ...nb };
         op.state = "pending"; op.error = null; op.kind = null; await putOp(op);
       } else await delOp(opId);
       lastError = null; touched();
     }
-    const conflicts = () => ops.filter((o) => o.state === "conflict").map((o) => ({ opId: o.opId, type: o.type, kind: o.kind, message: o.error, visitId: o.visitId, lineId: o.lineId, mine: o.type === "line" ? o.value : o.fields, theirs: o.type === "line" ? o.serverValue : o.server }));
+    const conflicts = () => ops.filter((o) => o.state === "conflict").map((o) => ({ opId: o.opId, type: o.type, kind: o.kind, message: o.error, visitId: o.visitId, jobId: o.jobId, lineId: o.lineId, mine: o.type === "line" ? o.value : o.fields, theirs: o.type === "line" ? o.serverValue : o.server }));
 
     // ---- push -------------------------------------------------------------------------------------------------------
     const hold = async (op, kind, message, extra) => { Object.assign(op, { state: "conflict", kind, error: message }, extra || {}); await putOp(op); };
@@ -231,6 +262,40 @@
       return hold(op, "changed", "The visit kept changing on the website. Try again.");
     }
 
+    async function pushJobFields(op) {
+      const names = Object.keys(op.fields), missing = "The database needs the latest update (migration 038) before unit findings can sync.";
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const vr = await visitRow(op.visitId, "state,updated_at");
+        if (vr.error) throw vr.error;
+        if (!vr.data) return hold(op, "gone", "This visit is no longer assigned to you.");
+        if (LOCKED.includes(vr.data.state)) return hold(op, "locked", `This visit is already ${vr.data.state === "review" ? "in review" : vr.data.state}. Your findings were not sent.`);
+        const r = await sb.from("service_jobs").select([...names, "updated_at"].join(",")).eq("id", op.jobId).maybeSingle();
+        if (r.error) { if (isMissingCol(r.error)) return hold(op, "denied", missing); throw r.error; }
+        if (!r.data) return hold(op, "gone", "This unit is no longer on the visit.");
+        const row = r.data, patch = {}, clash = {};
+        for (const f of names) {
+          const srv = row[f] === undefined ? null : row[f];
+          if (same(srv, op.fields[f])) continue;
+          if (op.base[f] !== undefined && same(srv, op.base[f])) patch[f] = op.fields[f]; else clash[f] = srv;
+        }
+        if (Object.keys(patch).length) {
+          const w = await sb.from("service_jobs").update(patch).eq("id", op.jobId).eq("updated_at", row.updated_at).select("id,updated_at");
+          if (w.error) { if (isDenied(w.error)) return hold(op, "denied", "You are not allowed to change this unit."); if (isMissingCol(w.error)) return hold(op, "denied", missing); throw w.error; }
+          if (!w.data || !w.data.length) continue;   // changed while we were writing: look again
+          await patchServer((s) => { const x = findVisit(s, op.visitId), j = x && x.jobs.find((q) => q.id === op.jobId); if (j) { Object.assign(j, clone(patch)); j.updated_at = w.data[0].updated_at; } });
+          for (const f of Object.keys(patch)) { delete op.fields[f]; delete op.base[f]; }
+        } else {
+          for (const f of names) if (same(row[f] === undefined ? null : row[f], op.fields[f]) && !(f in clash)) { delete op.fields[f]; delete op.base[f]; }
+        }
+        if (Object.keys(clash).length) {
+          for (const f of Object.keys(op.fields)) if (!(f in clash)) { delete op.fields[f]; delete op.base[f]; }
+          return hold(op, "changed", "The website has different " + Object.keys(clash).map((f) => f.replace("_", " ")).join(", ") + " for this unit.", { server: clash });
+        }
+        return done(op);
+      }
+      return hold(op, "changed", "This unit kept changing on the website. Try again.");
+    }
+
     async function pushStatus(op) {
       for (let attempt = 0; attempt < 3; attempt++) {
         let cols = "state,dispatch_status,started_at,finished_at,updated_at", r = await visitRow(op.visitId, cols);
@@ -259,9 +324,15 @@
 
     async function pushPhoto(op) {
       const p = op.photo;
-      const w = await sb.from("service_report_photos").upsert({ id: p.id, visit_id: p.visit_id, image: p.image, created_by: p.created_by, created_at: p.created_at }, { onConflict: "id", ignoreDuplicates: true });
-      if (w.error) { if (isDenied(w.error)) return hold(op, "denied", "You are not allowed to add photos to this visit."); throw w.error; }
-      await patchServer((s) => { const x = findVisit(s, p.visit_id); if (x && !(x.photos || []).some((q) => q.id === p.id)) (x.photos = x.photos || []).push({ id: p.id, image: p.image, created_at: p.created_at }); });
+      const row = { id: p.id, visit_id: p.visit_id, image: p.image, created_by: p.created_by, created_at: p.created_at };
+      if (p.job_id) row.job_id = p.job_id;
+      const w = await sb.from("service_report_photos").upsert(row, { onConflict: "id", ignoreDuplicates: true });
+      if (w.error) {
+        if (isDenied(w.error)) return hold(op, "denied", "You are not allowed to add photos to this visit.");
+        if (p.job_id && isMissingCol(w.error)) return hold(op, "denied", "The database needs the latest update (migration 038) before unit photos can sync.");
+        throw w.error;
+      }
+      await patchServer((s) => { const x = findVisit(s, p.visit_id); if (x && !(x.photos || []).some((q) => q.id === p.id)) (x.photos = x.photos || []).push({ id: p.id, job_id: p.job_id || null, image: p.image, created_at: p.created_at }); });
       return done(op);
     }
 
@@ -272,6 +343,7 @@
         try {
           if (op.type === "line") await pushLine(op);
           else if (op.type === "visit") await pushVisitFields(op);
+          else if (op.type === "job") await pushJobFields(op);
           else if (op.type === "status") await pushStatus(op);
           else if (op.type === "photo") await pushPhoto(op);
           else await delOp(op.opId);
@@ -306,19 +378,24 @@
       let visits = (await fetchVisits(me)).filter((v) => v.dispatch_status !== "cancelled");
       const ids = visits.map((v) => v.id);
       let jobs = [];
-      if (ids.length) {
-        const r = await sb.from("service_jobs").select(JOB_SELECT).in("visit_id", ids);
+      const loadJobs = async () => {
+        let r = caps.jobCols === "full" ? await sb.from("service_jobs").select(JOB_SELECT).in("visit_id", ids) : { error: { code: "42703" } };
+        if (r.error && isMissingCol(r.error)) { caps.jobCols = "base"; r = await sb.from("service_jobs").select(JOB_BASE).in("visit_id", ids); }
         if (r.error) throw r.error;
-        jobs = r.data || [];
+        return r.data || [];
+      };
+      if (ids.length) {
+        jobs = await loadJobs();
         // A visit whose unit has no inspection form yet: ask the server to create it (safe to repeat).
         const missing = visits.filter((v) => v.equipment_id && !jobs.some((j) => j.visit_id === v.id && j.equipment && j.equipment.id === v.equipment_id));
         let created = false;
         for (const v of missing) { const g = await sb.rpc("ensure_visit_equipment", { p_visit: v.id }); if (!g.error) created = true; else if (!isMissingFn(g.error) && !isDenied(g.error)) throw g.error; }
-        if (created) { const r2 = await sb.from("service_jobs").select(JOB_SELECT).in("visit_id", ids); if (r2.error) throw r2.error; jobs = r2.data || []; }
+        if (created) jobs = await loadJobs();
       }
       const photoRows = [];
       if (ids.length) {
-        const pr = await sb.from("service_report_photos").select("id,visit_id,created_at").in("visit_id", ids).order("created_at");
+        let pr = caps.photoJob ? await sb.from("service_report_photos").select("id,visit_id,job_id,created_at").in("visit_id", ids).order("created_at") : { error: { code: "42703" } };
+        if (pr.error && isMissingCol(pr.error)) { caps.photoJob = false; pr = await sb.from("service_report_photos").select("id,visit_id,created_at").in("visit_id", ids).order("created_at"); }
         if (!pr.error) photoRows.push(...(pr.data || []));
       }
       const have = new Map();
@@ -331,8 +408,8 @@
       }
       const out = visits.map((v) => ({
         visit: v,
-        jobs: jobs.filter((j) => j.visit_id === v.id).map((j) => ({ id: j.id, equipment: j.equipment, checklist_lines: j.checklist_lines || [] })),
-        photos: photoRows.filter((p) => p.visit_id === v.id && have.has(p.id)).map((p) => ({ id: p.id, image: have.get(p.id).image, created_at: p.created_at })),
+        jobs: jobs.filter((j) => j.visit_id === v.id).map((j) => ({ id: j.id, equipment: j.equipment, checklist_lines: j.checklist_lines || [], diagnosis: j.diagnosis ?? null, work_performed: j.work_performed ?? [], recommendations: j.recommendations ?? [], updated_at: j.updated_at || null })),
+        photos: photoRows.filter((p) => p.visit_id === v.id && have.has(p.id)).map((p) => ({ id: p.id, job_id: p.job_id || null, image: have.get(p.id).image, created_at: p.created_at })),
       }));
       await saveServer({ userId: me.id, pulledAt: now(), visits: out });
       // Changes waiting for a visit that is no longer on this phone cannot be sent: tell the technician.
@@ -393,9 +470,9 @@
     }
     async function reset() { clearT(retryHandle); clearT(debounceHandle); ops = []; lastSyncedAt = null; lastError = null; await store.clearAll(); emit(); }
 
-    return { setAuto, init, view, setLine, saveFindings, startVisit, submitVisit, addPhoto, sync, status, onChange, conflicts, resolve, reset, loadOps, _ops: () => ops.slice(), _caps: () => caps, UNKNOWN, LOCKED };
+    return { setAuto, init, view, setLine, saveFindings, saveJobFindings, jobSaveState, startVisit, submitVisit, addPhoto, sync, status, onChange, conflicts, resolve, reset, loadOps, _ops: () => ops.slice(), _caps: () => caps, UNKNOWN, LOCKED };
   }
 
-  const api = { create, UNKNOWN, LOCKED, FIELDS };
+  const api = { create, UNKNOWN, LOCKED, FIELDS, JOB_FIELDS };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.AirSync = api;
 })(typeof window !== "undefined" ? window : globalThis);

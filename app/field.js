@@ -85,6 +85,7 @@
   air.onChange((s) => {
     paintSync(s);
     const was = lastCode; lastCode = s.code;
+    fdState();
     if (was === "syncing" && s.code !== "syncing") softRender();   // new data arrived: refresh whatever is open
   });
   // Refresh the open screen after a sync, but never while someone is typing or looking at a unit form.
@@ -122,6 +123,7 @@
     histSection: null, site: 0, unitsScrollTop: 0,
     user: null,       // { id, email, role, name }
     jobFilter: "today", jobFilterPicked: false, jobQuery: "", jobFrom: "", jobTo: "", jobsScroll: 0, jobScrollReset: false,
+    fdDirty: false, fdSaved: false,   // the open unit's findings: typed but not saved / saved this visit to the screen
     jobId: null,      // visit id shown in job detail
     reviewId: null,   // visit id shown in review detail
   };
@@ -383,18 +385,41 @@
   }
 
   const lines = (v) => (Array.isArray(v) ? v : v ? [String(v)] : []).filter(Boolean);
-  function findingsCard(x) {
-    const v = x.visit, locked = isLocked(v), photos = x.photos || [];
-    const work = lines(v.work_performed), recs = lines(v.recommendations);
-    const ro = locked ? "readonly" : "";
-    const body = locked && !v.diagnosis && !work.length && !recs.length ? `<div class="sub" style="padding:0 16px 14px;color:#6b7587">No findings were recorded.</div>` : `
-      <div class="fd-f"><label for="fd-diag">Diagnosis / findings</label><textarea id="fd-diag" data-fd="diagnosis" rows="3" ${ro} placeholder="What did you find?">${esc(v.diagnosis || "")}</textarea></div>
+  const unitPhotos = (x, j) => (x.photos || []).filter((p) => p.job_id === j.id);
+  const hasFindings = (x, j) => Boolean(j.diagnosis || lines(j.work_performed).length || lines(j.recommendations).length || unitPhotos(x, j).length);
+  function photoGrid(x, j) {
+    const locked = isLocked(x.visit), photos = unitPhotos(x, j);
+    const thumbs = photos.map((p) => `<div class="ph"><img src="${esc(p.image)}" alt="Photo of ${esc(j.equipment?.name || "this unit")}">${p._pending ? `<span class="ph-tag">not sent</span>` : ""}</div>`).join("");
+    const add = !locked && photos.length < 12 ? `<button type="button" class="ph-add" data-add-photo>＋ Add photo</button><input type="file" id="ph-in" accept="image/*" capture="environment" hidden>` : "";
+    return thumbs + add;
+  }
+  // Findings & work for ONE AC unit. Everything here is saved under that unit, never under the whole visit.
+  function unitFindingsCard(x, j) {
+    const locked = isLocked(x.visit), photos = unitPhotos(x, j);
+    const work = lines(j.work_performed), recs = lines(j.recommendations), ro = locked ? "readonly" : "";
+    const body = locked && !j.diagnosis && !work.length && !recs.length ? `<div class="sub" style="padding:0 16px 14px;color:#6b7587">No findings were recorded for this unit.</div>` : `
+      <div class="fd-f"><label for="fd-diag">Diagnosis / findings</label><textarea id="fd-diag" data-fd="diagnosis" rows="3" ${ro} placeholder="What did you find on this unit?">${esc(j.diagnosis || "")}</textarea></div>
       <div class="fd-f"><label for="fd-work">Work performed <small>one item per line</small></label><textarea id="fd-work" data-fd="work_performed" rows="4" ${ro} placeholder="e.g. Cleaned indoor filter">${esc(work.join("\n"))}</textarea></div>
       <div class="fd-f"><label for="fd-recs">Recommendations <small>one item per line</small></label><textarea id="fd-recs" data-fd="recommendations" rows="3" ${ro} placeholder="e.g. Replace capacitor at next visit">${esc(recs.join("\n"))}</textarea></div>`;
-    const thumbs = photos.map((p) => `<div class="ph"><img src="${esc(p.image)}" alt="Visit photo">${p._pending ? `<span class="ph-tag">not sent</span>` : ""}</div>`).join("");
-    const add = !locked && photos.length < 12 ? `<button type="button" class="ph-add" data-add-photo>＋ Add photo</button><input type="file" id="ph-in" accept="image/*" capture="environment" hidden>` : "";
-    return `<div class="jd-units-hd">Findings &amp; work</div><div class="card fd-card">${body}
-      <div class="fd-f"><label>Photos <small>${photos.length} of 12</small></label><div class="ph-grid">${thumbs}${add}</div></div></div>`;
+    return `<div class="jd-units-hd">Findings &amp; work · ${esc(j.equipment?.name || "this unit")}</div><div class="card fd-card" id="fd-card">${body}
+      <div class="fd-f"><label>Photos <small>${photos.length} of 12 · saved as soon as you add them</small></label><div class="ph-grid" id="ph-grid">${photoGrid(x, j)}</div></div>
+      ${locked ? "" : `<div class="fd-save"><button type="button" class="btn teal" id="fd-save">Save findings &amp; work</button><div class="fd-state" id="fd-state" role="status" aria-live="polite"></div></div>`}</div>`;
+  }
+  // Read-only version, used when a reviewer looks at a submitted report.
+  function unitFindingsReadonly(x, j) {
+    const work = lines(j.work_performed), recs = lines(j.recommendations), photos = unitPhotos(x, j);
+    if (!j.diagnosis && !work.length && !recs.length && !photos.length) return `<div class="rv-unit-find muted">No findings recorded for this unit.</div>`;
+    return `<div class="rv-unit-find">
+      ${j.diagnosis ? `<b>Findings</b><br>${esc(j.diagnosis)}<br>` : ""}
+      ${work.length ? `<b>Work performed</b><br>${work.map((t) => "• " + esc(t)).join("<br>")}<br>` : ""}
+      ${recs.length ? `<b>Recommendations</b><br>${recs.map((t) => "• " + esc(t)).join("<br>")}` : ""}
+      ${photos.length ? `<div class="ph-grid">${photos.map((p) => `<div class="ph"><img src="${esc(p.image)}" alt="Unit photo"></div>`).join("")}</div>` : ""}</div>`;
+  }
+  // Notes written before findings were kept per unit (whole-visit). Shown read-only so nothing is lost.
+  function visitNotesLegacy(x) {
+    const v = x.visit, work = lines(v.work_performed), recs = lines(v.recommendations), legacyPhotos = (x.photos || []).filter((p) => !p.job_id);
+    if (!(v.diagnosis || work.length || recs.length || legacyPhotos.length) || x.jobs.length < 2) return "";
+    return `<div class="jd-concern"><b>Earlier notes for the whole visit</b><br>${v.diagnosis ? esc(v.diagnosis) + "<br>" : ""}${work.map((t) => "• " + esc(t)).join("<br>")}${work.length && recs.length ? "<br>" : ""}${recs.map((t) => "• " + esc(t)).join("<br>")}${legacyPhotos.length ? `<br><small>${legacyPhotos.length} photo${legacyPhotos.length > 1 ? "s" : ""} saved on the website</small>` : ""}</div>`;
   }
 
   function jobDetailView(x) {
@@ -426,7 +451,7 @@
           data-equip-sub="${esc(eq?.sublocations?.name || "")}">
           <div>
             <div class="jd-unit-name">${esc(eq?.name)}</div>
-            <div class="jd-unit-sub">${esc(eq?.model || "")} · ···${esc(String(eq?.serial_number || "").slice(-4))}${pend ? ` · <span class="pend-tag">● not sent</span>` : ""}</div>
+            <div class="jd-unit-sub">${esc(eq?.model || "")} · ···${esc(String(eq?.serial_number || "").slice(-4))}${pend || j._pending ? ` · <span class="pend-tag">● not sent</span>` : ""}${hasFindings(x, j) ? ` · <span class="fd-chip">📝 Findings</span>` : ""}</div>
           </div>
           <span class="jd-state ${isDone ? "is-done" : "is-pending"}">${isDone ? "✅ Done" : "○ Pending"}</span>
         </button>`;
@@ -454,7 +479,7 @@
       ${stage === "returned" ? `<div class="jd-review-notes">↩ <b>Reviewer notes:</b><br>${esc(v.review_notes)}</div>` : ""}
       <div class="jd-action">${actionBtn}</div>
       ${total > 0 ? `<div class="jd-units-hd">Equipment (${total})</div><div class="jd-units">${equipRows}</div>` : `<div class="notice">The equipment for this visit is not on this phone yet. Tap <b>Sync</b> while online.</div>`}
-      ${findingsCard(x)}
+      ${visitNotesLegacy(x)}
       ${canSubmit ? `<div class="jd-submit-row"><button class="btn teal" data-submitjob="${esc(vid)}">Submit for Review →</button></div>` : (!locked && total > 0 ? `<div class="sub" style="color:#6b7587;margin:8px 2px">Finish every unit to submit this visit.</div>` : "")}`;
   }
 
@@ -482,14 +507,9 @@
     const unitRows = x.jobs.map(j => `<div class="rv-unit">
       <div class="rv-unit-name">${esc(j.equipment?.name)} <span>${jobDone(j) ? "✅" : "⏳"}</span></div>
       <div class="rv-unit-sub">···${esc(String(j.equipment?.serial_number || "").slice(-4))} · ${esc(j.equipment?.sublocations?.name || "—")}</div>
+      ${unitFindingsReadonly(x, j)}
     </div>`).join("");
-    const work = lines(v.work_performed), recs = lines(v.recommendations), photos = x.photos || [];
-    const finds = v.diagnosis || work.length || recs.length || photos.length ? `<div class="jd-concern">
-        ${v.diagnosis ? `<b>Findings</b><br>${esc(v.diagnosis)}<br>` : ""}
-        ${work.length ? `<b>Work performed</b><br>${work.map((t) => "• " + esc(t)).join("<br>")}<br>` : ""}
-        ${recs.length ? `<b>Recommendations</b><br>${recs.map((t) => "• " + esc(t)).join("<br>")}` : ""}
-        ${photos.length ? `<div class="ph-grid">${photos.map((p) => `<div class="ph"><img src="${esc(p.image)}" alt="Visit photo"></div>`).join("")}</div>` : ""}
-      </div>` : "";
+    const finds = visitNotesLegacy(x);
     return `<button class="back" data-back-review>← Review Queue</button>
       <div class="jd-hd">
         <div class="jd-client">${esc(v.clients?.name)}</div>
@@ -519,7 +539,7 @@
     const s = air.status(), cs = air.conflicts();
     const last = s.lastSyncedAt ? new Date(s.lastSyncedAt).toLocaleString("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Not yet";
     const confl = cs.map((c) => {
-      const what = c.type === "line" ? lineInfo(visits, c.lineId) : c.type === "visit" ? "Visit findings" : c.type === "photo" ? "Photo" : "Visit status";
+      const what = c.type === "line" ? lineInfo(visits, c.lineId) : c.type === "visit" ? "Visit findings" : c.type === "photo" ? "Photo" : c.type === "job" ? "Unit findings" + (c.name ? " — " + c.name : "") : "Visit status";
       const both = c.kind === "changed";
       return `<div class="cf"><div class="cf-t">${esc(what)}</div><div class="cf-m">${esc(c.message || "")}</div>
         ${both ? `<div class="cf-v"><span>Mine</span> ${esc(shown(c.mine))}</div><div class="cf-v"><span>Website</span> ${esc(shown(c.theirs))}</div>` : ""}
@@ -679,7 +699,7 @@
       <div class="card">` + groups.map((g) => `<div class="sec">${esc(g.name)}</div>` +
         g.rows.map((c) => `<div class="item"><label>${esc(c.label)}</label><small>Standard: ${esc(c.standard) || "—"}</small>
           <input data-cid="${esc(c.id)}" value="${esc(c.value ?? "")}" ${locked ? "readonly" : ""} placeholder="${esc(c.standard) || "Enter value"}">${note(c)}</div>`).join("")).join("") +
-      `</div><div class="msg" id="msg"></div>`;
+      `</div><div class="msg" id="msg"></div>` + unitFindingsCard(x, j);
   }
 
   // ---------- loading feedback ----------
@@ -710,17 +730,67 @@
   const norm = (v) => (v === undefined || v === "" ? null : v);
   const splitLines = (t) => String(t || "").split("\n").map((l) => l.trim()).filter(Boolean);
 
-  // Findings are saved as you type, as changes waiting to be sent (never lost if the signal drops).
-  let fdTimer = null;
+  // ---- Findings & work for one AC unit: its own Save button, saved under that unit ----
   function readFindings() {
     const f = {};
     page.querySelectorAll("[data-fd]").forEach((el) => { f[el.dataset.fd] = el.dataset.fd === "diagnosis" ? el.value : splitLines(el.value); });
     return f;
   }
-  async function flushFindings(visitId) {
-    clearTimeout(fdTimer); fdTimer = null;
-    if (!visitId || !page.querySelector("[data-fd]:not([readonly])")) return;
-    try { await air.saveFindings(visitId, readFindings()); } catch (e) { toast(e.message); }
+  // Saved -> Syncing -> Synced. "Synced" only once the server has confirmed it and nothing is left waiting.
+  function fdState() {
+    const el = document.getElementById("fd-state"); if (!el || st.formJob == null) return;
+    let cls = "", text = "";
+    const s = air.jobSaveState(st.formJob);
+    if (st.fdDirty) { cls = "dirty"; text = "Not saved yet"; }
+    else if (s === "held") { cls = "bad"; text = "⚠ Needs your decision — open More › Sync"; }
+    else if (s === "syncing") { cls = "wait"; text = "Syncing…"; }
+    else if (s === "saved") { cls = "wait"; text = navigator.onLine ? "Saved on this phone · sending soon" : "Saved on this phone · will sync when you're online"; }
+    else if (st.fdSaved) { cls = "ok"; text = "✓ Synced with the website"; }
+    el.className = "fd-state " + cls; el.textContent = text;
+  }
+  async function saveUnitFindings() {
+    const x = (await air.view()).find((v) => v.visit.id === st.formVisit), j = x && x.jobs.find((q) => q.id === st.formJob);
+    if (!j) { toast("This unit is no longer on this phone. Go back and sync."); return false; }
+    if (isLocked(x.visit)) { toast("This visit is locked, so it can't be edited."); return false; }
+    try { await air.saveJobFindings(x.visit.id, j.id, readFindings()); await air.startVisit(x.visit.id); }
+    catch (e) { toast(e.message || "Could not save."); return false; }
+    st.fdDirty = false; st.fdSaved = true; fdState();
+    if (navigator.onLine) {
+      let s = await air.sync("save");
+      if (s.pending && s.code !== "failed") s = await air.sync("save");   // an edit made while a sync was running
+    }
+    fdState();
+    return true;
+  }
+  // Leaving a unit with typed-but-unsaved findings: offer to save so nothing is lost.
+  async function leaveUnit() {
+    if (st.fdDirty && confirm("You have findings for this unit that are not saved yet.\n\nOK = save them and leave.\nCancel = stay and keep editing.")) { if (!(await saveUnitFindings())) return; }
+    else if (st.fdDirty) return;
+    st.formJob = null; st.formVisit = null; st.fdDirty = false; st.fdSaved = false;
+    render();
+  }
+  function wireUnitFindings() {
+    page.querySelectorAll("[data-fd]:not([readonly])").forEach((el) => el.oninput = () => { st.fdDirty = true; fdState(); });
+    const save = document.getElementById("fd-save");
+    if (save) save.onclick = () => withBusy(save, "Saving…", saveUnitFindings);
+    const grid = () => document.getElementById("ph-grid");
+    const bindAdd = () => {
+      const addPh = page.querySelector("[data-add-photo]"), phIn = document.getElementById("ph-in");
+      if (!addPh || !phIn) return;
+      addPh.onclick = () => phIn.click();
+      phIn.onchange = async () => {
+        const f = phIn.files && phIn.files[0]; if (!f) return;
+        try {
+          await air.addPhoto(st.formVisit, await shrinkPhoto(f), st.formJob);
+          await air.startVisit(st.formVisit);
+          st.fdSaved = true; toast("Photo saved for this unit.");
+        } catch (e) { toast(e.message || "Could not add the photo."); }
+        const x = (await air.view()).find((v) => v.visit.id === st.formVisit), j = x && x.jobs.find((q) => q.id === st.formJob);
+        if (j && grid()) { grid().innerHTML = photoGrid(x, j); bindAdd(); }   // only the photos redraw, typed text stays
+        fdState();
+      };
+    };
+    bindAdd(); fdState();
   }
 
   function shrinkPhoto(file) {
@@ -743,7 +813,6 @@
   }
 
   async function submitForReview(visitId) {
-    await flushFindings(visitId);
     const x = (await air.view()).find((v) => v.visit.id === visitId);
     if (!x || isLocked(x.visit)) { toast("This visit can't be submitted."); render(); return; }
     if (!x.jobs.length || !x.jobs.every(jobDone)) { alert("Finish every unit before submitting."); return; }
@@ -949,11 +1018,12 @@
       nav.hidden = true; saveBar.hidden = false;
       page.innerHTML = unitForm(fx, fj);
       const locked = isLocked(fx.visit);
-      saveBar.innerHTML = locked ? `<button class="btn" data-cancel style="width:100%">Close</button>` : `<button class="btn" data-cancel>Cancel</button><button class="btn teal" id="save">Save</button>`;
-      const back = () => { st.formJob = null; st.formVisit = null; render(); };
+      saveBar.innerHTML = locked ? `<button class="btn" data-cancel style="width:100%">Close</button>` : `<button class="btn" data-cancel>Back</button><button class="btn teal" id="save">Save readings</button>`;
+      const back = () => leaveUnit();
       saveBar.querySelector("[data-cancel]").onclick = back;
       if (!locked) document.getElementById("save").onclick = () => withBusy(document.getElementById("save"), "Saving…", () => saveUnit());
       page.querySelector("[data-back-unit]").onclick = back;
+      wireUnitFindings();
       return;
     }
     if (st.formVisit != null) { st.formJob = null; st.formVisit = null; }   // that unit is gone from this phone
@@ -1077,21 +1147,9 @@
     page.querySelectorAll("[data-job]").forEach((b) => b.onclick = () => openJobCard(b));
     // Back from job detail → always return to jobs list
     const backJob = page.querySelector("[data-back-job]");
-    if (backJob) backJob.onclick = async () => { await flushFindings(st.jobId); st.jobId = null; st.formVisit = null; st.tab = "jobs"; render(); };
+    if (backJob) backJob.onclick = async () => { st.jobId = null; st.formVisit = null; st.tab = "jobs"; render(); };
     // Start job: records the start time (sent to the website when online)
     page.querySelectorAll("[data-startjob]").forEach((b) => b.onclick = () => startJob(b.dataset.startjob));
-    // Findings & work: saved as you type
-    page.querySelectorAll("[data-fd]:not([readonly])").forEach((el) => el.oninput = () => { clearTimeout(fdTimer); fdTimer = setTimeout(() => flushFindings(st.jobId), 600); });
-    // Photos
-    const addPh = page.querySelector("[data-add-photo]"), phIn = document.getElementById("ph-in");
-    if (addPh && phIn) {
-      addPh.onclick = () => phIn.click();
-      phIn.onchange = async () => {
-        const f = phIn.files && phIn.files[0]; if (!f) return;
-        try { await air.addPhoto(st.jobId, await shrinkPhoto(f)); toast("Photo saved on this phone."); } catch (e) { toast(e.message || "Could not add the photo."); }
-        render();
-      };
-    }
     // Submit for review
     page.querySelectorAll("[data-submitjob]").forEach((b) => b.onclick = () => withBusy(b, "Submitting…", () => submitForReview(b.dataset.submitjob)));
     // Equipment row in job detail / history → checklist entry or unit history
@@ -1102,8 +1160,7 @@
         st.equip = { id: b.dataset.equipId, name: b.dataset.equipName, serial: b.dataset.equipSerial, sub: b.dataset.equipSub };
         st.histSection = null;
       } else {
-        flushFindings(st.jobId);
-        st.formVisit = vi; st.formJob = ji;
+        st.formVisit = vi; st.formJob = ji; st.fdDirty = false; st.fdSaved = false;
         st.jobId = vi;
       }
       render();
@@ -1149,7 +1206,6 @@
     const logoutBtn = document.getElementById("logout-btn");
     if (logoutBtn) logoutBtn.onclick = async () => {
       if (!confirm("Sign out?")) return;
-      await flushFindings(st.jobId);
       if (navigator.onLine) await air.sync("signout");
       const s = air.status();
       if ((s.pending || s.conflicts) && !confirm(`${s.pending + s.conflicts} change${s.pending + s.conflicts > 1 ? "s have" : " has"} not reached the website. Signing out will delete ${s.pending + s.conflicts > 1 ? "them" : "it"} from this phone. Sign out anyway?`)) return;
@@ -1186,7 +1242,6 @@
   // The Sync button: send what's waiting, bring in what changed on the website.
   async function syncNow() {
     if (!navigator.onLine) { toast("You're offline. Changes stay on this phone and send when you reconnect."); showStatus(); return; }
-    await flushFindings(st.jobId);
     await withBusy(document.getElementById("dl"), "Syncing…", async () => { await air.sync("manual"); try { await downloadRegistry(); } catch (e) { /* History keeps its saved copy */ } });
     const s = air.status();
     toast(s.code === "synced" ? "Synced with the website." : s.code === "failed" ? "Sync failed. " + (s.detail || "") : "Not fully synced. " + (s.detail || ""));
@@ -1227,7 +1282,7 @@
   syncEl.onclick = () => { st.tab = "more"; st.jobId = null; st.reviewId = null; st.formVisit = null; st.formJob = null; st.equip = null; closeSheet(); if (st.user) { buildNav(); render(); } };
   // Keep the phone current while it's open: look for website changes every 30 seconds.
   setInterval(() => { if (st.user && document.visibilityState === "visible" && navigator.onLine) air.sync("poll").catch(() => {}); }, 30000);
-  window.addEventListener("beforeunload", () => { clearTimeout(fdTimer); });
+  
 
   start();
 })();
