@@ -622,7 +622,8 @@
         const foot = isDone
           ? `<div class="jd-ufoot is-done"><div class="jd-done-info"><b>Done</b> · ${esc(j.completed_by_name || "Technician")}${doneAt ? " · " + esc(doneAt) : ""}${j._donePending ? ` <span class="pend-tag">● not sent</span>` : ""}${j._doneConflict ? ` <span class="pend-tag bad">⚠ check</span>` : ""}</div>${locked ? "" : `<button type="button" class="jd-reopen" data-reopen="${esc(vid)}:${esc(j.id)}">Reopen</button>`}</div>`
           : "";
-        const mark = !isDone && !locked ? `<button type="button" class="jd-markdone" data-markdone="${esc(vid)}:${esc(j.id)}" aria-label="Mark ${esc(eq?.name || "unit")} done">✓ Mark Done</button>` : "";
+        // A submitted visit can still have units marked done by a reviewer (manager / senior technician).
+        const mark = !isDone && (!locked || (stage === "review" && canManageEquip())) ? `<button type="button" class="jd-markdone" data-markdone="${esc(vid)}:${esc(j.id)}" aria-label="Mark ${esc(eq?.name || "unit")} done">✓ Mark Done</button>` : "";
         return `<div class="jd-ucard ${isDone ? "jd-unit-done" : ""}"><div class="jd-urow"><button class="jd-unit-row" data-vunit="${esc(vid)}:${esc(j.id)}"
           data-equip-id="${esc(eq?.id || "")}"
           data-equip-name="${esc(eq?.name || "")}"

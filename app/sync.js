@@ -175,7 +175,7 @@
     async function setJobDone(visitId, jobId, isDone) {
       const s = await server(), x = findVisit(s, visitId), j = x && x.jobs.find((q) => q.id === jobId);
       if (!j) throw new Error("This unit is not on the phone any more. Sync and try again.");
-      if (LOCKED.includes(x.visit.state) || x.visit.dispatch_status === "cancelled") throw new Error("This visit is locked, so its units can't be changed.");
+      if ((LOCKED.includes(x.visit.state) && x.visit.state !== "review") || x.visit.dispatch_status === "cancelled") throw new Error("This visit is locked, so its units can't be changed.");
       const id = "jobdone:" + jobId, old = getOp(id), base = old ? old.base : (j.completed_at ? true : false);
       if (Boolean(isDone) === base && !old) return false;
       if (Boolean(isDone) === base && old && old.base !== UNKNOWN) { await delOp(id); touched(); return true; }
@@ -344,7 +344,7 @@
       const vr = await visitRow(op.visitId, "state,updated_at");
       if (vr.error) throw vr.error;
       if (!vr.data) return hold(op, "gone", "This visit is no longer assigned to you.");
-      if (LOCKED.includes(vr.data.state)) return hold(op, "locked", `This visit is already ${vr.data.state === "review" ? "in review" : vr.data.state}. Mark Done was not sent.`);
+      if (LOCKED.includes(vr.data.state) && vr.data.state !== "review") return hold(op, "locked", `This visit is already ${vr.data.state === "review" ? "in review" : vr.data.state}. Mark Done was not sent.`);
       const r = await sb.from("service_jobs").select("completed_at,completed_by,completed_by_name,updated_at").eq("id", op.jobId).maybeSingle();
       if (r.error) { if (isMissingCol(r.error)) return hold(op, "denied", missing); throw r.error; }
       if (!r.data) return hold(op, "gone", "This unit is no longer on the visit.");
