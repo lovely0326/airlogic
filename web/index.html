@@ -879,6 +879,15 @@
   #app-view > main#page.fixed-page > #dsp-body:has(.dsp-results) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
   #dsp-body:has(.dsp-results) > * { flex: none; }
   #dsp-body:has(.dsp-results) > .dsp-results { flex: 1 1 auto; min-height: 0; overflow-y: scroll; overscroll-behavior: contain; margin-top: 10px; padding-right: 2px; scrollbar-width: auto; scrollbar-color: #9aa6b8 #eef2f7; }
+  /* Job Summary: the results live inside #dsp-out, so only that list scrolls, not the whole page. */
+  #app-view > main#page.fixed-page:has(#dsp-out) { padding: 10px 20px 14px; }
+  #app-view > main#page.fixed-page > #dsp-body:has(#dsp-out) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  #dsp-body:has(#dsp-out) > * { flex: none; }
+  #dsp-body:has(#dsp-out) > #dsp-out { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  #dsp-out > * { flex: none; }
+  #dsp-out > .dsp-results, #dsp-out > .dsph { flex: 1 1 auto; min-height: 220px; overflow-y: scroll; overscroll-behavior: contain; margin-top: 10px; padding-right: 2px; scrollbar-width: auto; scrollbar-color: #9aa6b8 #eef2f7; }
+  #dsp-out > .dsph { background: transparent; }
+  #dsp-out ::-webkit-scrollbar { display: block; width: 12px; }
   .dsp-results::-webkit-scrollbar { display: block; width: 12px; }
   .dsp-results::-webkit-scrollbar-track { background: #eef2f7; border-radius: 6px; }
   .dsp-results::-webkit-scrollbar-thumb { background: #9aa6b8; border-radius: 6px; }
