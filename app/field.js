@@ -112,6 +112,7 @@
   let st = {
     tab: "jobs",
     ad: null,         // Add/Delete tab data
+    auto: true,       // automatic sync on/off
     formVisit: null, formJob: null,   // unit form: visit id + service job id (ids, not list positions, so a background sync cannot shift them)
     equip: null,
     histSection: null, site: 0, unitsScrollTop: 0,
@@ -468,9 +469,15 @@
       <button class="btn teal" id="sync-now" style="margin:0 16px 16px;width:calc(100% - 32px)">Sync now</button>
       ${confl ? `<div class="cf-list"><div class="cf-hd">Needs your decision</div>${confl}</div>` : ""}</div>`;
   }
+  function settingsCard() {
+    const on = st.auto !== false;
+    return `<div class="card more-card"><div class="more-item"><div class="more-name">Settings</div></div>
+      <label class="set-row"><span><b>Automatic sync</b><small>${on ? "Changes are sent and new visits arrive by themselves." : "Off — nothing is sent or received until you tap Sync."}</small></span><input type="checkbox" id="set-auto" ${on ? "checked" : ""}></label>
+      <div class="set-pw"><b>Change password</b><input type="password" id="set-pw" autocomplete="new-password" placeholder="New password (8+ characters)"><button class="btn" id="set-pw-go">Update password</button><div class="msg" id="set-msg"></div></div></div>`;
+  }
   function moreView(visits) {
     const roleLabel = { tech: "Technician", senior_tech: "Senior Technician", manager: "Manager" }[st.user?.role] || "Technician";
-    return syncPanel(visits) + `<div class="card more-card">
+    return syncPanel(visits) + settingsCard() + `<div class="card more-card">
       <div class="more-item">
         <div class="more-name">${esc(st.user?.name || "—")}</div>
         <div class="more-role">${esc(roleLabel)}</div>
@@ -1015,6 +1022,16 @@
       const notes = document.getElementById("rv-notes")?.value?.trim() || "";
       return withBusy(b, "Returning…", () => returnJob(b.dataset.returnJob, notes));
     });
+    const auto = document.getElementById("set-auto");
+    if (auto) auto.onchange = async () => { st.auto = auto.checked; await kvSet("autoSync", st.auto); air.setAuto(st.auto); toast(st.auto ? "Automatic sync is on." : "Automatic sync is off. Tap Sync to send changes."); render(); };
+    const pwGo = document.getElementById("set-pw-go");
+    if (pwGo) pwGo.onclick = () => withBusy(pwGo, "Updating…", async () => {
+      const pw = document.getElementById("set-pw").value, m = document.getElementById("set-msg");
+      if (!navigator.onLine) { m.style.color = "#b42318"; m.textContent = "Connect to the internet to change your password."; return; }
+      if (pw.length < 8) { m.style.color = "#b42318"; m.textContent = "Use at least 8 characters."; return; }
+      const r = await sb.auth.updateUser({ password: pw });
+      m.style.color = r.error ? "#b42318" : "#1a7f4b"; m.textContent = r.error ? r.error.message : "Password updated."; if (!r.error) document.getElementById("set-pw").value = "";
+    });
     // Sync panel: sync now, and decide on changes that clashed with the website
     const syncBtn = document.getElementById("sync-now");
     if (syncBtn) syncBtn.onclick = () => syncNow();
@@ -1088,6 +1105,7 @@
       await air.reset(); await kvSet("profile", st.user);
     }
     if (st.user) await kvSet("owner", st.user.id);
+    st.auto = (await kvGet("autoSync")) !== false; air.setAuto(st.auto);
     buildNav();
     showStatus();
     render();

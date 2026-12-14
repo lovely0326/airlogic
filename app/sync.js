@@ -351,7 +351,12 @@
       retryHandle = setT(() => { sync("retry").catch(() => {}); }, wait);
     }
 
+    // With automatic sync switched off, only the Sync button (reason "manual") and sign-out send or pull anything.
+    let auto = true;
+    const AUTO_REASONS = ["edit", "online", "visible", "retry", "poll", "start", "save", "review", "resolve"];
+    function setAuto(on) { auto = on !== false; emit(); if (auto && isOnline() && getUser()) sync("online").catch(() => {}); }
     function sync(reason) {
+      if (!auto && AUTO_REASONS.includes(reason)) return Promise.resolve(status());
       if (running) return running;
       running = (async () => {
         await Promise.resolve();   // let `running` be assigned before any early exit clears it
@@ -388,7 +393,7 @@
     }
     async function reset() { clearT(retryHandle); clearT(debounceHandle); ops = []; lastSyncedAt = null; lastError = null; await store.clearAll(); emit(); }
 
-    return { init, view, setLine, saveFindings, startVisit, submitVisit, addPhoto, sync, status, onChange, conflicts, resolve, reset, loadOps, _ops: () => ops.slice(), _caps: () => caps, UNKNOWN, LOCKED };
+    return { setAuto, init, view, setLine, saveFindings, startVisit, submitVisit, addPhoto, sync, status, onChange, conflicts, resolve, reset, loadOps, _ops: () => ops.slice(), _caps: () => caps, UNKNOWN, LOCKED };
   }
 
   const api = { create, UNKNOWN, LOCKED, FIELDS };

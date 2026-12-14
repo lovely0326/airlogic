@@ -976,6 +976,7 @@
     <button class="tab" data-route="equipment">Equipment</button>
     <button class="tab" data-route="report">Service Report</button>
     <button class="tab" data-route="invoices">Invoice</button>
+    <button class="tab" data-route="settings">Settings</button>
     <div class="spacer"></div>
     <div class="notif-wrap" id="notif-wrap" style="display:none">
       <button class="notif-btn" id="notif-btn" title="Notifications">
@@ -1279,6 +1280,26 @@
         </div>`;
     },
 
+    async settings() {
+      const { data: { user } } = await db.auth.getUser();
+      const on = liveOn();
+      return `<div class="page-hd"><div><h1>Settings</h1><div class="sub">Your account and how this page stays up to date</div></div></div>
+        <div class="reg-card" style="padding:20px;max-width:640px;margin-bottom:16px">
+          <h3 style="margin:0 0 10px">My account</h3>
+          <div class="muted">Name</div><div style="margin-bottom:8px"><b>${esc(me?.full_name || "—")}</b></div>
+          <div class="muted">Email</div><div style="margin-bottom:8px"><b>${esc(user?.email || "—")}</b></div>
+          <div class="muted">Role</div><div style="margin-bottom:14px"><b>${esc((userRole || "—").replace(/_/g, " "))}</b></div>
+          <label for="set-pw" class="muted">New password</label>
+          <input id="set-pw" type="password" autocomplete="new-password" placeholder="At least 8 characters" style="display:block;width:100%;max-width:320px;margin:4px 0 10px">
+          <button class="btn primary" id="set-pw-go">Update password</button> <span id="set-msg" class="muted"></span>
+        </div>
+        <div class="reg-card" style="padding:20px;max-width:640px">
+          <h3 style="margin:0 0 10px">Sync options</h3>
+          <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="set-live" ${on ? "checked" : ""} style="margin-top:3px"><span><b>Automatic refresh</b><div class="muted">Every 30 seconds, bring in what technicians do on their phones (status, readings, findings, photos).${on ? "" : " Currently off: reload or press Refresh now."}</div></span></label>
+          <div style="margin-top:12px"><button class="btn ghost" id="set-refresh">Refresh now</button> <span id="set-ref-msg" class="muted"></span></div>
+        </div>`;
+    },
+
     async dispatch() {
       const tabs = [["summary", "Job Summary"], ["management", "Job Management"]];
       let body = `<div id="dsp-body"></div>`;
@@ -1563,8 +1584,9 @@
 
   // ---------- live refresh: what technicians do on their phones shows up here without reloading ----------
   const liveSig = {}; let liveBusy = false;
-  async function liveCheck() {
-    if (liveBusy || document.hidden || !me || !["report", "visits", "dispatch"].includes(current)) return;
+  const liveOn = () => { try { return localStorage.getItem("al-live") !== "off"; } catch (e) { return true; } };
+  async function liveCheck(force) {
+    if (liveBusy || (!force && !liveOn()) || document.hidden || !me || !["report", "visits", "dispatch"].includes(current)) return;
     if (!$("#dialog-back").classList.contains("hidden")) return;
     liveBusy = true; const route = current;
     try {
@@ -1707,6 +1729,16 @@
   }
 
   function wirePage() {
+    if (current === "settings") {
+      $("#set-live").onchange = (e) => { try { localStorage.setItem("al-live", e.target.checked ? "on" : "off"); } catch (x) { /* ignore */ } toast(e.target.checked ? "Automatic refresh is on." : "Automatic refresh is off.", "ok"); render("settings"); };
+      $("#set-refresh").onclick = () => { $("#set-ref-msg").textContent = "Refreshed " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + ". Open Service Report or Dispatch to see the latest."; };
+      $("#set-pw-go").onclick = () => withBusy($("#set-pw-go"), "Updating…", async () => {
+        const pw = $("#set-pw").value, m = $("#set-msg");
+        if (pw.length < 8) { m.textContent = "Use at least 8 characters."; return; }
+        const r = await db.auth.updateUser({ password: pw });
+        m.textContent = r.error ? r.error.message : "Password updated."; if (!r.error) $("#set-pw").value = "";
+      });
+    }
     const f = $("#filter");
     wireEquipment();
     if (f) f.addEventListener("input", () => {
