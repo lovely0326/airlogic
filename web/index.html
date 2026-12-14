@@ -232,6 +232,7 @@
   .vs-tablewrap { background: #fff; border: 1px solid #e3e8ef; border-radius: 14px; overflow: auto; max-height: calc(100vh - 330px); min-height: 200px; }
   .vs-table { width: 100%; border-collapse: collapse; font-size: 14px; }
   .vs-table th { position: sticky; top: 0; z-index: 2; background: #f6f8fb; text-align: left; font-size: 13px; color: #1f2937; font-weight: 700; padding: 12px 14px; border-bottom: 1px solid #e3e8ef; white-space: nowrap; }
+  .vs-grp { cursor: pointer; } .vs-chev { display: inline-block; width: 16px; color: #0f766e; font-weight: 700; }
   .vs-grp td { background: #eef6f4; padding: 10px 14px; border-top: 1px solid #d5e8e3; }
   .vs-sortable { cursor: pointer; } .vs-arr { color: #94a3b8; font-size: 11px; }
   .vs-table td { padding: 14px; border-top: 1px solid #eef2f7; vertical-align: middle; }
@@ -1899,7 +1900,7 @@
     if (v.dispatch_status === "scheduled" || v.technician_id || v.technician_name) return "scheduled";
     return "unscheduled";
   }
-  const vsUi = { rows: null, inv: new Map(), q: "", tech: "", status: "", client: "", from: "", to: "", sort: { key: "when", dir: -1 }, sel: null, techs: [], clientList: [], jobs: new Map() };
+  const vsUi = { rows: null, inv: new Map(), q: "", tech: "", status: "", client: "", from: "", to: "", sort: { key: "when", dir: -1 }, sel: null, techs: [], clientList: [], jobs: new Map(), open: new Set() };
   const vsWhenKey = (v) => v.scheduled_at || v.visit_date || "";
   const vsStage = (v) => visitStage(v, vsUi.inv.get(v.id));
   async function vsLoad(force) {
@@ -1966,7 +1967,7 @@
     let lastClient = null;
     const th = (k, t) => `<th data-vs-sort="${k}" class="vs-sortable">${t} <span class="vs-arr">${vsUi.sort.key === k ? (vsUi.sort.dir > 0 ? "▲" : "▼") : "⇅"}</span></th>`;
     document.getElementById("vs-table").innerHTML = rows.length ? `<table class="vs-table"><thead><tr>${th("when", "Date &amp; Time")}${th("client", "Client")}${th("concern", "Visit / Concern")}${th("tech", "Technician")}${th("status", "Status")}<th>Next Action</th></tr></thead><tbody>
-      ${rows.map((v) => { const s = vsStage(v); const head = grouped && v.client_id !== lastClient ? `<tr class="vs-grp"><td colspan="6">${dspIcon(v.clients?.name)} <b>${esc(v.clients?.name || "—")}</b> <span class="vs-t">${counts[v.client_id]} visit${counts[v.client_id] === 1 ? "" : "s"}</span></td></tr>` : ""; lastClient = v.client_id; return head + `<tr class="vs-row${vsUi.sel === v.id ? " on" : ""}" data-vs-row="${esc(v.id)}" tabindex="0">
+      ${rows.map((v) => { const s = vsStage(v); const isOpen = vsUi.open.has(v.client_id); const head = grouped && v.client_id !== lastClient ? `<tr class="vs-grp" data-vs-grp="${esc(v.client_id)}" tabindex="0" aria-expanded="${isOpen}"><td colspan="6"><span class="vs-chev">${isOpen ? "▾" : "▸"}</span> ${dspIcon(v.clients?.name)} <b>${esc(v.clients?.name || "—")}</b> <span class="vs-t">${counts[v.client_id]} visit${counts[v.client_id] === 1 ? "" : "s"}</span></td></tr>` : ""; lastClient = v.client_id; if (grouped && !isOpen) return head; return head + `<tr class="vs-row${vsUi.sel === v.id ? " on" : ""}" data-vs-row="${esc(v.id)}" tabindex="0">
         <td data-label="Date &amp; Time"><div class="vs-d">${esc(vsDay(vsWhenKey(v)))}</div><div class="vs-t">${esc(vsTimes(v))}</div></td>
         <td data-label="Client"><span class="vs-cli">${dspIcon(v.clients?.name)}<b>${esc(v.clients?.name || "—")}</b></span></td>
         <td data-label="Visit / Concern"><b>${esc(vsConcern(v))}</b>${vsSub(v) ? `<div class="vs-t">${esc(vsSub(v))}</div>` : ""}</td>
@@ -2096,9 +2097,11 @@
       const stat = e.target.closest("[data-vs-stat]"); if (stat) { vsUi.status = { scheduled: "scheduled", for_review: "review", in_progress: "in_progress", completed: "completed" }[stat.dataset.vsStat] || ""; vsPaintTop(); vsPaintTable(); return; }
       const sort = e.target.closest("[data-vs-sort]"); if (sort) { const k = sort.dataset.vsSort; vsUi.sort = { key: k, dir: vsUi.sort.key === k ? -vsUi.sort.dir : (k === "when" ? -1 : 1) }; vsPaintTable(); return; }
       const act = e.target.closest("[data-vs-act]"); if (act) { e.stopPropagation(); vsAct(act.dataset.vsAct, act.dataset.vid, act); return; }
+      const grp = e.target.closest("[data-vs-grp]"); if (grp) { const id = grp.dataset.vsGrp; vsUi.open.has(id) ? vsUi.open.delete(id) : vsUi.open.add(id); vsPaintTable(); return; }
       const row = e.target.closest("[data-vs-row]"); if (row) vsOpenPanel(row.dataset.vsRow);
     });
-    root.addEventListener("keydown", (e) => { if (e.key === "Enter") { const row = e.target.closest?.("[data-vs-row]"); if (row && e.target === row) vsOpenPanel(row.dataset.vsRow); } if (e.key === "Escape" && vsUi.sel) vsClosePanel(); });
+    root.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.closest?.("[data-vs-grp]")) { e.target.closest("[data-vs-grp]").click(); return; }
+      if (e.key === "Enter") { const row = e.target.closest?.("[data-vs-row]"); if (row && e.target === row) vsOpenPanel(row.dataset.vsRow); } if (e.key === "Escape" && vsUi.sel) vsClosePanel(); });
     if (vsUi.sel) vsOpenPanel(vsUi.sel);
   }
 
