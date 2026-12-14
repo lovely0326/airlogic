@@ -282,7 +282,10 @@
   }
 
   // ---------- screens ----------
-  function jobsView(visits) {
+  // Jobs = visits assigned to me. Reports waiting for review that belong to other technicians live in the Review tab.
+  const isMine = (v) => [v.technician_id, v.senior_technician_id, v.assigned_to].includes(st.user?.id);
+  function jobsView(all) {
+    const visits = all.filter((x) => isMine(x.visit));
     if (!visits.length) {
       const s = air.status();
       return `<div class="notice">${s.code === "syncing" ? "Loading your visits…" : "No visits assigned to you yet. Tap <b>Sync</b> to check for new ones."}</div>`;
