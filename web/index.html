@@ -829,6 +829,18 @@
   .dsp-cli-list button { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 7px 8px; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .dsp-cli-list button:hover { background: #f1f5f9; }
   .dsp-cli-list button.active { background: #e6f4f1; color: #0f766e; font-weight: 600; }
+  /* Job Summary (client-grouped dispatch history) */
+  .dsjs-hd { margin: 2px 0 12px; } .dsjs-hd h2 { margin: 0; font-size: 24px; } 
+  .dsjs-bar { display: grid; grid-template-columns: minmax(240px, 2fr) repeat(5, minmax(130px, 1fr)) auto; gap: 12px; align-items: end; padding: 14px; }
+  .dsjs-f label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px; color: #0f172a; text-transform: none; letter-spacing: 0; } .dsjs-f .dsp-datewrap { display: block; } .dsjs-f .dsp-datebtn, .dsjs-f select.dsp-sel { width: 100%; height: 42px; justify-content: space-between; } .dsjs-f .dsp-field { height: 42px; }
+  .dsjs-f .dsp-datebtn > span { overflow: hidden; text-overflow: ellipsis; flex: 1; text-align: left; } .dsjs-f .dsp-datepop { top: 70px; } .dsjs-f .dsp-clipop { top: 70px; }
+  .dsjs-clear .btn { height: 42px; border: 1.5px solid #0f766e; color: #0f766e; font-weight: 700; padding: 0 20px; background: #fff; }
+  .dsp-clipop.single { grid-template-columns: 1fr; width: 300px; }
+  .dsjs-title { margin: 20px 0 0; font-size: 22px; } .dsjs-sub { color: #475569; margin: 2px 0 12px; font-size: 15px; }
+  .dsph-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+  .dsph-p-done { background: #dcfce7; color: #166534; } .dsph-p-wip { background: #dbeafe; color: #1d4ed8; } .dsph-p-sched { background: #fef3c7; color: #92400e; } .dsph-p-off { background: #eef2f7; color: #475569; }
+  @media (max-width: 1100px) { .dsjs-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); } .dsjs-search { grid-column: 1 / -1; } }
+  @media (max-width: 600px) { .dsjs-bar { grid-template-columns: 1fr 1fr; } }
   /* Dispatch History: results grouped by client */
   .dsph-hd { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin: 16px 0 10px; } .dsph-hd .dsp-h { margin: 0 0 2px; }
   .dsph-count { font-weight: 700; font-size: 14px; white-space: nowrap; }
@@ -2876,7 +2888,7 @@
   // technician_id (field) and senior_technician_id (senior). Migrations 023 and 025 add those columns.
   const DSP_CONCERNS = ["Initial Inspection", "AC not cooling", "Water leaking", "Routine maintenance", "Follow-up - check after service", "Cleaning and gas check", "Electrical issue", "Other"];
   const DSP_OPEN = ["unscheduled", "scheduled", "in_progress"];
-  const dspUi = { tab: "summary", range: "last7", from: null, to: null, q: "", tech: "", status: "", client: "", cfrom: "", cto: "", open: new Set(), openInit: false };
+  const dspUi = { tab: "summary", range: "last7", from: null, to: null, q: "", tech: "", status: "", client: "", cfrom: "", cto: "", open: new Set(), touched: false };
   const dspYmd = (d) => new Date(d).toLocaleDateString("sv-SE", { timeZone: "Asia/Manila" });
   const dspAddDays = (ymd, n) => { const [y, m, d] = ymd.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
   const dspDayStart = (ymd) => new Date(`${ymd}T00:00:00+08:00`).toISOString();
@@ -3146,213 +3158,177 @@
     }
   }
 
+  // Job Summary = dispatch history grouped by client. Every filter applies as it changes: the date ranges reload the jobs,
+  // the others (search, technician, client, status) only re-filter what is already loaded, so typing never loses focus.
+  const dspS = { key: "", visits: null, tok: 0 };
+  const DSP_PILL = {
+    completed: ["dsph-p-done", '<path d="M5 12l5 5L20 7"/>', "Completed"],
+    in_progress: ["dsph-p-wip", '<path d="M20 11a8 8 0 0 0-14-4M4 5v4h4M4 13a8 8 0 0 0 14 4M20 19v-4h-4"/>', "In Progress"],
+    scheduled: ["dsph-p-sched", '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>', "Scheduled"],
+    unscheduled: ["dsph-p-off", "", "Unscheduled"], cancelled: ["dsph-p-off", "", "Cancelled"],
+  };
+  const dsphPill = (eff) => { const [cls, ic, text] = DSP_PILL[eff] || ["dsph-p-off", "", eff || "—"]; return `<span class="dsph-pill ${cls}">${ic ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ic}</svg>` : ""}${esc(text)}</span>`; };
+
   async function renderDispatchSummary() {
     const body = document.getElementById("dsp-body");
     if (!body) return;
     if (!dspUi.from) { const [f, t] = dspPreset("last7"); dspUi.from = f; dspUi.to = t; }
-    body.innerHTML = `<div class="empty">Loading assignments…</div>`;
-    // A completed-date range, when set, replaces the job date range for the results.
-    const byDone = Boolean(dspUi.cfrom || dspUi.cto);
-    const qFrom = byDone ? (dspUi.cfrom || "2000-01-01") : dspUi.from, qTo = byDone ? (dspUi.cto || dspAddDays(dspYmd(new Date()), 1)) : dspUi.to;
-    const loadSummary = (cols) => db.from("service_visits").select(cols)
-      .gte("scheduled_at", dspDayStart(qFrom)).lt("scheduled_at", dspDayStart(dspAddDays(qTo, 1)))
-      .order("scheduled_at", { ascending: true }).limit(1000);
-    const SUM = "id,reference,client_id,state,service_details,scheduled_at,dispatch_status,technician_id,senior_technician_id,clients(name,address),tech:profiles!technician_id(full_name),senior:profiles!senior_technician_id(full_name)";
-    const [sr, { data: techs }] = await Promise.all([
-      dspTry([SUM + ",scheduled_end_at,work_done,work_performed", SUM + ",scheduled_end_at,work_done", SUM + ",scheduled_end_at", SUM, "id,reference,client_id,service_details,scheduled_at,technician_id,clients(name,address),tech:profiles!technician_id(full_name)"], loadSummary),
-      q.techs()
-    ]);
-    const { data: clientRows } = await db.from("clients").select("id,name").order("name", { ascending: true }).limit(2000);
+    dspS.key = ""; dspS.visits = null;   // each visit to the tab loads the jobs fresh
+    body.innerHTML = `<div class="empty">Loading…</div>`;
+    const [{ data: techs }, { data: clientRows }] = await Promise.all([q.techs(), db.from("clients").select("id,name").order("name", { ascending: true }).limit(2000)]);
     const clientList = clientRows || [];
-    const clientName = (clientList.find((c) => c.id === dspUi.client) || {}).name || "";
-    const { data, error } = sr;
-    if (error) { body.innerHTML = `<div class="notice">Could not load assignments: ${esc(error.message)}</div>`; return; }
-    const term = dspUi.q.trim().toLowerCase();
-    // Filters work together (all must match). Technician matches the field or the senior technician.
-    const pre = dspVisits(data).filter((r) =>
-      (!dspUi.tech || r.technician_id === dspUi.tech || r.senior_technician_id === dspUi.tech) &&
-      (!dspUi.status || dspEff(r) === dspUi.status) &&
-      (!dspUi.client || r.client_id === dspUi.client) &&
-      (!byDone || (dspIsDone(r) && dspInDone(r, dspUi.cfrom, dspUi.cto))));
-    await dspLoadWork(pre);
-    // Search looks at the client, the technicians, the service issue and the work performed.
-    const shown = pre.filter((r) => !term || [r.clients?.name, r.tech?.full_name, r.senior?.full_name, r.service_details, r._work, r.reference].filter(Boolean).join(" ").toLowerCase().includes(term));
-    // One group per client; newest record first inside each group.
-    const recKey = (r) => dspDoneYmd(r) + "|" + (r.scheduled_at || "");
-    const byClient = new Map();
-    for (const r of shown) {
-      if (!byClient.has(r.client_id)) byClient.set(r.client_id, { id: r.client_id, name: r.clients?.name || "Unknown client", rows: [] });
-      byClient.get(r.client_id).rows.push(r);
-    }
-    const groups = [...byClient.values()];
-    for (const g of groups) {
-      g.rows.sort((x, y) => (recKey(x) < recKey(y) ? 1 : recKey(x) > recKey(y) ? -1 : 0));
-      const lastDone = g.rows.find((r) => dspEff(r) === "completed");
-      g.last = lastDone || g.rows[0];            // last service = newest completed job; if none, the newest record (shown as not completed)
-      g.lastIsDone = Boolean(lastDone);
-      g.latest = g.rows[0];                      // latest status = status of the newest record
-    }
-    groups.sort((x, y) => (recKey(y.latest) < recKey(x.latest) ? -1 : recKey(y.latest) > recKey(x.latest) ? 1 : x.name.localeCompare(y.name)));
-    if (!dspUi.openInit && groups.length) { dspUi.open = new Set([groups[0].id]); dspUi.openInit = true; }
-    // "Nov 24 – Nov 30, 2025": the year is written once when both dates share it.
-    const label = dspUi.from === dspUi.to ? dspFmtDay(dspUi.to)
-      : dspUi.from.slice(0, 4) === dspUi.to.slice(0, 4) ? `${dspFmtDay(dspUi.from).replace(/,\s*\d{4}$/, "")} – ${dspFmtDay(dspUi.to)}` : `${dspFmtDay(dspUi.from)} – ${dspFmtDay(dspUi.to)}`;
-    const histLabel = dspUi.from === dspUi.to ? dspFmtDay(dspUi.to) : `${dspFmtDay(dspUi.from)} – ${dspFmtDay(dspUi.to)}`;
-    const statusOpts = [["", "All Statuses"], ["scheduled", "Scheduled"], ["in_progress", "In progress"], ["completed", "Completed"], ["unscheduled", "Unscheduled"], ["cancelled", "Cancelled"]];
+    if (!document.getElementById("dsp-body")) return;
+    const rangeText = (f, t) => (f === t ? dspFmtDay(t) : f.slice(0, 4) === t.slice(0, 4) ? `${dspFmtDay(f).replace(/,\s*\d{4}$/, "")} – ${dspFmtDay(t)}` : `${dspFmtDay(f)} – ${dspFmtDay(t)}`);
+    const statusOpts = [["", "All Statuses"], ["scheduled", "Scheduled"], ["in_progress", "In Progress"], ["completed", "Completed"], ["unscheduled", "Unscheduled"], ["cancelled", "Cancelled"]];
+    const chev = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2.5" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
+    const calIc = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>`;
+    const curClient = () => (clientList.find((c) => c.id === dspUi.client) || {}).name || "All Clients";
     body.innerHTML = `
-      <div class="dsp-bar">
-        <label class="dsp-field dsp-search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
-          <input id="dsp-q" type="search" placeholder="Search client, technician, issue or work performed" value="${esc(dspUi.q)}"></label>
-        <div class="dsp-datewrap">
-          <button type="button" class="dsp-datebtn" id="dsp-datebtn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg><span>${esc(label)}</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2.5" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-          <div class="dsp-datepop hidden" id="dsp-datepop">
-            <label>From</label><input id="dsp-from" type="date" value="${dspUi.from}">
-            <label>To</label><input id="dsp-to" type="date" value="${dspUi.to}">
-            <button type="button" class="btn primary small" id="dsp-dateok">Done</button>
-          </div>
-        </div>
-        <div class="dsp-quick">
-          <button data-dsp-range="today" class="${dspUi.range === "today" ? "active" : ""}">Today</button><button data-dsp-range="last7" class="${dspUi.range === "last7" ? "active" : ""}">Last 7 days</button><button data-dsp-range="custom" class="${dspUi.range === "custom" ? "active" : ""}">Custom</button>
-        </div>
-        <div class="dsp-brk"></div>
-        <select id="dsp-tech" class="dsp-sel"><option value="">All Technicians</option>${(techs || []).map((t) => `<option value="${t.id}" ${t.id === dspUi.tech ? "selected" : ""}>${esc(t.full_name)}</option>`).join("")}</select>
-        <div class="dsp-datewrap">
-          <button type="button" class="dsp-datebtn dsp-clibtn" id="dsp-clibtn" aria-haspopup="listbox">${dspBuildingIcon}<span id="dsp-clilabel">${esc(clientName || "All Clients")}</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2.5" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-          <div class="dsp-clipop hidden" id="dsp-clipop">
-            <div class="dsp-cli-pick">
-              <input id="dsp-cliq" type="search" placeholder="Find a client" autocomplete="off">
-              <div class="dsp-cli-list" id="dsp-clilist"></div>
-            </div>
-            <div class="dsp-hist" id="dsp-hist"></div>
-          </div>
-        </div>
-        <div class="dsp-datewrap">
-          <button type="button" class="dsp-datebtn" id="dsp-cbtn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg><span>Completed: <span id="dsp-clabel">${esc(dspCLabel(dspUi.cfrom, dspUi.cto))}</span></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2.5" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-          <div class="dsp-datepop hidden" id="dsp-cpop">
-            <label>Completed from</label><input id="dsp-cfrom" type="date" value="${dspUi.cfrom}">
-            <label>Completed to</label><input id="dsp-cto" type="date" value="${dspUi.cto}">
-            <div class="dsp-pop-act"><button type="button" class="btn ghost small" id="dsp-cclear">Any date</button><button type="button" class="btn primary small" id="dsp-cok">Done</button></div>
-          </div>
-        </div>
-        <select id="dsp-status" class="dsp-sel">${statusOpts.map(([v, t]) => `<option value="${v}" ${v === dspUi.status ? "selected" : ""}>${t}</option>`).join("")}</select>
-        <button class="btn primary dsp-apply" id="dsp-apply"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 4h18l-7 8v6l-4 2v-8z"/></svg>Apply Filters</button>
-        <button class="btn ghost" id="dsp-clear">Clear</button>
+      <div class="dsjs-hd"><h2>Job Summary</h2><div class="muted">View dispatch history grouped by client. Expand a client to see individual jobs.</div></div>
+      <div class="dsp-bar dsjs-bar">
+        <div class="dsjs-f dsjs-search"><label for="dsp-q">Search</label><div class="dsp-field"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+          <input id="dsp-q" type="search" placeholder="Search client, technician, issue, or work performed" value="${esc(dspUi.q)}" autocomplete="off"></div></div>
+        <div class="dsjs-f"><label for="dsp-tech">Technician</label><select id="dsp-tech" class="dsp-sel"><option value="">All Technicians</option>${(techs || []).map((t) => `<option value="${t.id}" ${t.id === dspUi.tech ? "selected" : ""}>${esc(t.full_name)}</option>`).join("")}</select></div>
+        <div class="dsjs-f"><label>Client</label><div class="dsp-datewrap">
+          <button type="button" class="dsp-datebtn dsp-clibtn" id="dsp-clibtn" aria-haspopup="listbox">${dspBuildingIcon}<span id="dsp-clilabel">${esc(curClient())}</span>${chev}</button>
+          <div class="dsp-clipop single hidden" id="dsp-clipop"><div class="dsp-cli-pick"><input id="dsp-cliq" type="search" placeholder="Find a client" autocomplete="off"><div class="dsp-cli-list" id="dsp-clilist"></div></div></div></div></div>
+        <div class="dsjs-f"><label>Completed</label><div class="dsp-datewrap">
+          <button type="button" class="dsp-datebtn" id="dsp-cbtn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg><span id="dsp-clabel">${esc(dspCLabel(dspUi.cfrom, dspUi.cto) === "Any date" ? "Any date" : dspCLabel(dspUi.cfrom, dspUi.cto))}</span>${chev}</button>
+          <div class="dsp-datepop hidden" id="dsp-cpop"><label>Completed from</label><input id="dsp-cfrom" type="date" value="${dspUi.cfrom}"><label>Completed to</label><input id="dsp-cto" type="date" value="${dspUi.cto}">
+            <div class="dsp-pop-act"><button type="button" class="btn ghost small" id="dsp-cclear">Any date</button><button type="button" class="btn primary small" id="dsp-cok">Done</button></div></div></div></div>
+        <div class="dsjs-f"><label for="dsp-status">Status</label><select id="dsp-status" class="dsp-sel">${statusOpts.map(([v, t]) => `<option value="${v}" ${v === dspUi.status ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+        <div class="dsjs-f"><label>Date range</label><div class="dsp-datewrap">
+          <button type="button" class="dsp-datebtn" id="dsp-datebtn">${calIc}<span id="dsp-rlabel">${esc(rangeText(dspUi.from, dspUi.to))}</span>${chev}</button>
+          <div class="dsp-datepop hidden" id="dsp-datepop"><label>From</label><input id="dsp-from" type="date" value="${dspUi.from}"><label>To</label><input id="dsp-to" type="date" value="${dspUi.to}"><button type="button" class="btn primary small" id="dsp-dateok">Done</button></div></div></div>
+        <div class="dsjs-f dsjs-clear"><button class="btn ghost" id="dsp-clear" type="button">Clear</button></div>
       </div>
-      <div class="dsph-hd"><div><h2 class="dsp-h">Dispatch History: ${byDone ? esc(dspCLabel(dspUi.cfrom, dspUi.cto)) : esc(histLabel)}${clientName ? ` · ${esc(clientName)}` : ""}</h2>
-        <div class="muted">Historical dispatch records grouped by client. Expand a client to view completed service history.</div></div>
-        <div class="dsph-count" id="dsph-count">${shown.length} ${shown.length === 1 ? "job" : "jobs"} <span class="muted">(${esc(byDone ? dspCLabel(dspUi.cfrom, dspUi.cto) : histLabel)})</span></div></div>
-      <div class="dsph" id="dsp-results">${groups.length ? `
-        <div class="dsph-cols"><span>Client <small>(expand for reports)</small></span><span>Total jobs</span><span>Last service date</span><span>Latest status</span><button type="button" class="dsph-all" id="dsph-all">${dspUi.open.size >= groups.length ? "Collapse all" : "Expand all"}</button></div>
-        ${groups.map((g) => { const open = dspUi.open.has(g.id); return `
-        <section class="dsph-g${open ? " open" : ""}">
-          <button type="button" class="dsph-row" data-dsph="${esc(g.id)}" aria-expanded="${open}">
-            <span class="dsph-chev" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M9 6l6 6-6 6"/></svg></span>
-            <span class="dsph-cli">${dspIcon(g.name)}<b>${esc(g.name)}</b></span>
-            <span class="dsph-n">${g.rows.length} ${g.rows.length === 1 ? "job" : "jobs"}</span>
-            <span class="dsph-d">${g.last ? esc(dspFmtDay(dspDoneYmd(g.last))) : "—"}${g.lastIsDone ? "" : ` <small class="muted">(${esc(dspEff(g.last) === "scheduled" ? "scheduled" : "not completed")})</small>`}</span>
-            <span class="dsph-s">${dspStatus(dspEff(g.latest))}</span>
-          </button>
-          <div class="dsph-detail"${open ? "" : " hidden"}>
-            <div class="dsph-dt">Service History for ${esc(g.name)} <span class="muted">(${g.rows.length} ${g.rows.length === 1 ? "job" : "jobs"})</span></div>
-            <div class="dsph-tw"><table>
-              <thead><tr><th>Completion date</th><th>Technician</th><th>Original issue / concern</th><th>Work done / repair performed</th><th>Status</th></tr></thead>
-              <tbody>${g.rows.map((r) => { const eff = dspEff(r); return `<tr>
-                <td>${eff === "completed" ? esc(dspFmtDay(dspDoneYmd(r))) : `<span class="muted">Not completed</span>${r.scheduled_at ? `<div class="muted">${esc(dspEff(r) === "scheduled" ? "Scheduled " : "")}${esc(dspFmtDay(dspDoneYmd(r)))}</div>` : ""}`}</td>
-                <td>${esc(r.tech?.full_name || "Unassigned")}${r.senior?.full_name ? `<div class="muted">Senior: ${esc(r.senior.full_name)}</div>` : ""}</td>
-                <td>${esc(r.service_details || "—")}</td>
-                <td>${r._work ? esc(r._work) : `<span class="muted">${eff === "completed" ? "No work notes recorded" : "—"}</span>`}</td>
-                <td>${dspStatus(eff)}</td></tr>`; }).join("")}</tbody>
-            </table></div>
-          </div>
-        </section>`; }).join("")}` : `<div class="empty">No jobs match these filters.</div>`}</div>`;
-    const readControls = () => {
-      dspUi.q = document.getElementById("dsp-q").value;
-      dspUi.tech = document.getElementById("dsp-tech").value;
-      dspUi.status = document.getElementById("dsp-status").value;
-    };
-    // Expand / collapse a client. This only shows or hides rows that are already loaded, so nothing is refetched.
-    const setOpen = (sec, on) => { sec.classList.toggle("open", on); sec.querySelector("[data-dsph]").setAttribute("aria-expanded", on); sec.querySelector(".dsph-detail").hidden = !on; on ? dspUi.open.add(sec.querySelector("[data-dsph]").dataset.dsph) : dspUi.open.delete(sec.querySelector("[data-dsph]").dataset.dsph); };
-    const secs = [...body.querySelectorAll(".dsph-g")];
-    const allBtn = document.getElementById("dsph-all");
-    const syncAll = () => { if (allBtn) allBtn.textContent = secs.every((x) => x.classList.contains("open")) ? "Collapse all" : "Expand all"; };
-    body.querySelectorAll("[data-dsph]").forEach((b) => b.addEventListener("click", () => { setOpen(b.closest(".dsph-g"), !b.closest(".dsph-g").classList.contains("open")); syncAll(); }));
-    if (allBtn) allBtn.addEventListener("click", () => { const on = !secs.every((x) => x.classList.contains("open")); secs.forEach((x) => setOpen(x, on)); syncAll(); });
-    const pop = document.getElementById("dsp-datepop");
-    const cpop = document.getElementById("dsp-cpop"), clipop = document.getElementById("dsp-clipop");
-    const pops = [pop, cpop, clipop];
-    const openOnly = (el) => pops.forEach((x) => { if (x !== el) x.classList.add("hidden"); });
-    document.getElementById("dsp-datebtn").addEventListener("click", () => { openOnly(pop); pop.classList.toggle("hidden"); });
+      <div id="dsp-out"></div>`;
+
+    // ---- fetch the jobs for the date range (or completed range), then filter + draw ----
+    const out = () => document.getElementById("dsp-out");
+    async function load() {
+      const byDone = Boolean(dspUi.cfrom || dspUi.cto);
+      const qFrom = byDone ? (dspUi.cfrom || "2000-01-01") : dspUi.from, qTo = byDone ? (dspUi.cto || dspAddDays(dspYmd(new Date()), 1)) : dspUi.to;
+      const key = qFrom + "|" + qTo;
+      if (dspS.key === key && dspS.visits) return;
+      const tok = ++dspS.tok;
+      if (out()) out().innerHTML = `<div class="empty">Loading jobs…</div>`;
+      const loadSummary = (cols) => db.from("service_visits").select(cols).gte("scheduled_at", dspDayStart(qFrom)).lt("scheduled_at", dspDayStart(dspAddDays(qTo, 1))).order("scheduled_at", { ascending: true }).limit(1000);
+      const SUM = "id,reference,client_id,state,service_details,scheduled_at,dispatch_status,technician_id,senior_technician_id,clients(name,address),tech:profiles!technician_id(full_name),senior:profiles!senior_technician_id(full_name)";
+      const sr = await dspTry([SUM + ",scheduled_end_at,work_done,work_performed", SUM + ",scheduled_end_at,work_done", SUM + ",scheduled_end_at", SUM, "id,reference,client_id,service_details,scheduled_at,technician_id,clients(name,address),tech:profiles!technician_id(full_name)"], loadSummary);
+      if (tok !== dspS.tok) return;
+      if (sr.error) { dspS.visits = null; dspS.key = ""; if (out()) out().innerHTML = `<div class="notice">Could not load jobs: ${esc(sr.error.message)}</div>`; return; }
+      const rows = dspVisits(sr.data);
+      await dspLoadWork(rows);
+      if (tok !== dspS.tok) return;
+      dspS.visits = rows; dspS.key = key;
+    }
+    function paint() {
+      if (!out() || !dspS.visits) return;
+      const byDone = Boolean(dspUi.cfrom || dspUi.cto), term = dspUi.q.trim().toLowerCase();
+      // All filters must match. The technician filter only narrows the jobs inside each client; it never groups by technician.
+      const shown = dspS.visits.filter((r) =>
+        (!dspUi.tech || r.technician_id === dspUi.tech || r.senior_technician_id === dspUi.tech) &&
+        (!dspUi.status || dspEff(r) === dspUi.status) &&
+        (!dspUi.client || r.client_id === dspUi.client) &&
+        (!byDone || (dspIsDone(r) && dspInDone(r, dspUi.cfrom, dspUi.cto))) &&
+        (!term || [r.clients?.name, r.tech?.full_name, r.senior?.full_name, r.service_details, r._work, r.reference].filter(Boolean).join(" ").toLowerCase().includes(term)));
+      const recKey = (r) => dspDoneYmd(r) + "|" + (r.scheduled_at || "");
+      const byClient = new Map();
+      for (const r of shown) { if (!byClient.has(r.client_id)) byClient.set(r.client_id, { id: r.client_id, name: r.clients?.name || "Unknown client", rows: [] }); byClient.get(r.client_id).rows.push(r); }
+      const groups = [...byClient.values()];
+      for (const g of groups) {
+        g.rows.sort((x, y) => (recKey(x) < recKey(y) ? 1 : recKey(x) > recKey(y) ? -1 : 0));
+        const lastDone = g.rows.find((r) => dspEff(r) === "completed");
+        g.last = lastDone || g.rows[0]; g.lastIsDone = Boolean(lastDone); g.latest = g.rows[0];
+      }
+      groups.sort((x, y) => (recKey(y.latest) < recKey(x.latest) ? -1 : recKey(y.latest) > recKey(x.latest) ? 1 : x.name.localeCompare(y.name)));
+      // Until the user opens or closes a client themselves, the newest client is open (as in the reference).
+      if (!dspUi.touched) dspUi.open = new Set(groups.length ? [groups[0].id] : []);
+      const heading = byDone ? `Completed ${dspCLabel(dspUi.cfrom, dspUi.cto)}` : rangeText(dspUi.from, dspUi.to);
+      out().innerHTML = `
+        <h2 class="dsjs-title">${esc(heading)}</h2>
+        <div class="dsjs-sub">${groups.length} ${groups.length === 1 ? "client" : "clients"} • ${shown.length} ${shown.length === 1 ? "job" : "jobs"}</div>
+        <div class="dsph" id="dsp-results">${groups.length ? `
+          <div class="dsph-cols"><span>Client <small>(expand for job details)</small></span><span>Jobs</span><span>Last service date</span><span>Latest status</span></div>
+          ${groups.map((g) => { const open = dspUi.open.has(g.id); return `
+          <section class="dsph-g${open ? " open" : ""}">
+            <button type="button" class="dsph-row" data-dsph="${esc(g.id)}" aria-expanded="${open}">
+              <span class="dsph-chev" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M9 6l6 6-6 6"/></svg></span>
+              <span class="dsph-cli">${dspIcon(g.name)}<b>${esc(g.name)}</b></span>
+              <span class="dsph-n">${g.rows.length}</span>
+              <span class="dsph-d">${g.last ? esc(dspFmtDay(dspDoneYmd(g.last))) : "—"}${g.lastIsDone ? "" : ` <small class="muted">(not completed)</small>`}</span>
+              <span class="dsph-s">${dsphPill(dspEff(g.latest))}</span>
+            </button>
+            <div class="dsph-detail"${open ? "" : " hidden"}>
+              <div class="dsph-tw"><table>
+                <thead><tr><th>Completion date</th><th>Technician</th><th>Issue / concern</th><th>Work performed</th><th>Status</th></tr></thead>
+                <tbody>${g.rows.map((r) => { const eff = dspEff(r); return `<tr>
+                  <td>${eff === "completed" ? esc(dspFmtDay(dspDoneYmd(r))) : `<span class="muted">Not completed</span>${r.scheduled_at ? `<div class="muted">${eff === "scheduled" ? "Scheduled " : ""}${esc(dspFmtDay(dspDoneYmd(r)))}</div>` : ""}`}</td>
+                  <td>${esc(r.tech?.full_name || "Unassigned")}${r.senior?.full_name ? `<div class="muted">Senior: ${esc(r.senior.full_name)}</div>` : ""}</td>
+                  <td>${esc(r.service_details || "—")}</td>
+                  <td>${r._work ? esc(r._work) : `<span class="muted">${eff === "completed" ? "No work notes recorded" : "—"}</span>`}</td>
+                  <td>${dsphPill(eff)}</td></tr>`; }).join("")}</tbody>
+              </table></div>
+            </div>
+          </section>`; }).join("")}` : `<div class="empty">No jobs match these filters.</div>`}</div>`;
+      out().querySelectorAll("[data-dsph]").forEach((b) => b.addEventListener("click", () => {
+        const sec = b.closest(".dsph-g"), on = !sec.classList.contains("open");
+        sec.classList.toggle("open", on); b.setAttribute("aria-expanded", on); sec.querySelector(".dsph-detail").hidden = !on;
+        dspUi.touched = true; on ? dspUi.open.add(b.dataset.dsph) : dspUi.open.delete(b.dataset.dsph);
+      }));
+    }
+    const refresh = async () => { await load(); paint(); };
+
+    // ---- controls ----
+    const pop = document.getElementById("dsp-datepop"), cpop = document.getElementById("dsp-cpop"), clipop = document.getElementById("dsp-clipop");
+    const pops = [pop, cpop, clipop], openOnly = (el) => pops.forEach((x) => { if (x !== el) x.classList.add("hidden"); });
     if (dspUi.docClick) document.removeEventListener("click", dspUi.docClick);
     dspUi.docClick = (e) => { if (!document.body.contains(pop)) return document.removeEventListener("click", dspUi.docClick); if (!e.target.closest(".dsp-datewrap")) openOnly(null); };
     document.addEventListener("click", dspUi.docClick);
-    // Lists inside a popover re-render on click, so keep those clicks from counting as outside clicks.
     pops.forEach((x) => x.addEventListener("click", (e) => e.stopPropagation()));
-    // Client dropdown: pick a client on the left, see that client's completed jobs on the right.
-    const histEl = document.getElementById("dsp-hist"), listEl = document.getElementById("dsp-clilist");
+    let tm = null;
+    document.getElementById("dsp-q").addEventListener("input", (e) => { dspUi.q = e.target.value; clearTimeout(tm); tm = setTimeout(paint, 180); });
+    document.getElementById("dsp-tech").addEventListener("change", (e) => { dspUi.tech = e.target.value; paint(); });
+    document.getElementById("dsp-status").addEventListener("change", (e) => { dspUi.status = e.target.value; paint(); });
+    // Client: one filter, defaults to All Clients
+    const listEl = document.getElementById("dsp-clilist");
     const renderClients = () => {
       const t = document.getElementById("dsp-cliq").value.trim().toLowerCase();
-      const items = [{ id: "", name: "All Clients" }, ...clientList.filter((c) => !t || (c.name || "").toLowerCase().includes(t))];
-      listEl.innerHTML = items.map((c) => `<button type="button" data-cid="${esc(c.id)}" class="${c.id === dspUi.client ? "active" : ""}" title="${esc(c.name)}">${esc(c.name)}</button>`).join("");
+      listEl.innerHTML = [{ id: "", name: "All Clients" }, ...clientList.filter((c) => !t || (c.name || "").toLowerCase().includes(t))].map((c) => `<button type="button" data-cid="${esc(c.id)}" class="${c.id === dspUi.client ? "active" : ""}" title="${esc(c.name)}">${esc(c.name)}</button>`).join("");
     };
-    const renderHist = async () => {
-      const id = dspUi.client;
-      if (!id) { histEl.innerHTML = `<div class="muted dsp-hist-empty">Choose a client to see their completed jobs.</div>`; return; }
-      histEl.innerHTML = `<div class="muted dsp-hist-empty">Loading completed jobs…</div>`;
-      let rows;
-      try { rows = await dspLoadHistory(id); } catch (err) { if (dspUi.client === id) histEl.innerHTML = `<div class="notice">Could not load history: ${esc(err.message)}</div>`; return; }
-      if (dspUi.client !== id) return;
-      const tech = document.getElementById("dsp-tech").value, cf = document.getElementById("dsp-cfrom").value, ct = document.getElementById("dsp-cto").value;
-      const list = rows.filter((v) => (!tech || v.technician_id === tech) && dspInDone(v, cf, ct));
-      histEl.innerHTML = `<div class="dsp-hist-hd"><b>${esc(clientName || (clientList.find((c) => c.id === id) || {}).name || "Client")}</b><span class="muted">${list.length} completed job${list.length === 1 ? "" : "s"}${list.length !== rows.length ? ` (of ${rows.length})` : ""}</span></div>` +
-        (list.length ? list.map((v) => `<div class="dsp-hi">
-          <div class="dsp-hi-top"><b>${esc(dspFmtDay(dspDoneYmd(v)))}</b>${dspStatus("completed")}</div>
-          <dl><dt>Technician</dt><dd>${esc(v.tech?.full_name || "Unassigned")}${v.senior?.full_name ? ` <span class="muted">· Senior: ${esc(v.senior.full_name)}</span>` : ""}</dd>
-          <dt>Concern</dt><dd>${esc(v.service_details || "—")}</dd>
-          <dt>Work done</dt><dd>${v.work_done ? esc(v.work_done) : `<span class="muted">No work notes recorded</span>`}</dd></dl>
-        </div>`).join("") : `<div class="muted dsp-hist-empty">No completed jobs match the technician and date filters.</div>`);
-    };
-    document.getElementById("dsp-clibtn").addEventListener("click", () => { openOnly(clipop); clipop.classList.toggle("hidden"); if (!clipop.classList.contains("hidden")) { renderClients(); renderHist(); } });
+    document.getElementById("dsp-clibtn").addEventListener("click", () => { openOnly(clipop); clipop.classList.toggle("hidden"); if (!clipop.classList.contains("hidden")) { renderClients(); document.getElementById("dsp-cliq").focus(); } });
     document.getElementById("dsp-cliq").addEventListener("input", renderClients);
     listEl.addEventListener("click", (e) => {
       const b = e.target.closest("[data-cid]"); if (!b) return;
-      dspUi.client = b.dataset.cid;
-      document.getElementById("dsp-clilabel").textContent = dspUi.client ? (clientList.find((c) => c.id === dspUi.client) || {}).name : "All Clients";
-      renderClients(); renderHist();
+      dspUi.client = b.dataset.cid; document.getElementById("dsp-clilabel").textContent = curClient(); clipop.classList.add("hidden"); paint();
     });
-    document.getElementById("dsp-tech").addEventListener("change", () => { if (!clipop.classList.contains("hidden")) renderHist(); });
-    // Completed date range
-    const cLabelUpdate = () => { document.getElementById("dsp-clabel").textContent = dspCLabel(document.getElementById("dsp-cfrom").value, document.getElementById("dsp-cto").value); if (!clipop.classList.contains("hidden")) renderHist(); };
-    document.getElementById("dsp-cbtn").addEventListener("click", () => { openOnly(cpop); cpop.classList.toggle("hidden"); });
-    ["dsp-cfrom", "dsp-cto"].forEach((id) => document.getElementById(id).addEventListener("change", cLabelUpdate));
-    document.getElementById("dsp-cclear").addEventListener("click", () => { document.getElementById("dsp-cfrom").value = ""; document.getElementById("dsp-cto").value = ""; cLabelUpdate(); });
-    document.getElementById("dsp-cok").addEventListener("click", () => document.getElementById("dsp-apply").click());
-    document.getElementById("dsp-dateok").addEventListener("click", () => document.getElementById("dsp-apply").click());
-    body.querySelectorAll("[data-dsp-range]").forEach((b) => b.addEventListener("click", () => {
-      readControls();
-      if (b.dataset.dspRange === "custom") { dspUi.range = "custom"; pop.classList.remove("hidden"); body.querySelectorAll("[data-dsp-range]").forEach((x) => x.classList.toggle("active", x === b)); return; }
-      dspUi.range = b.dataset.dspRange;
-      if (dspUi.range !== "custom") { const [f, t] = dspPreset(dspUi.range); dspUi.from = f; dspUi.to = t; }
-      renderDispatchSummary();
-    }));
-    document.getElementById("dsp-apply").addEventListener("click", () => {
-      readControls();
-      let from = document.getElementById("dsp-from").value || dspUi.from;
-      let to = document.getElementById("dsp-to").value || dspUi.to;
-      if (from > to) [from, to] = [to, from];
-      dspUi.from = from; dspUi.to = to;
+    // Date range: one picker; applies as soon as both dates are valid
+    const rangeChanged = () => {
+      let f = document.getElementById("dsp-from").value, t = document.getElementById("dsp-to").value;
+      if (!f || !t) return;
+      if (f > t) [f, t] = [t, f];
+      dspUi.from = f; dspUi.to = t; document.getElementById("dsp-rlabel").textContent = rangeText(f, t); refresh();
+    };
+    document.getElementById("dsp-datebtn").addEventListener("click", () => { openOnly(pop); pop.classList.toggle("hidden"); });
+    ["dsp-from", "dsp-to"].forEach((id) => document.getElementById(id).addEventListener("change", rangeChanged));
+    document.getElementById("dsp-dateok").addEventListener("click", () => pop.classList.add("hidden"));
+    // Completed date: replaces the date range while it is set
+    const completedChanged = () => {
       let cf = document.getElementById("dsp-cfrom").value, ct = document.getElementById("dsp-cto").value;
       if (cf && ct && cf > ct) [cf, ct] = [ct, cf];
-      dspUi.cfrom = cf; dspUi.cto = ct;
-      const [pf, pt] = dspPreset("last7"), [tf, tt] = dspPreset("today");
-      dspUi.range = from === tf && to === tt ? "today" : from === pf && to === pt ? "last7" : "custom";
-      renderDispatchSummary();
-    });
-    document.getElementById("dsp-q").addEventListener("keydown", (e) => { if (e.key === "Enter") document.getElementById("dsp-apply").click(); });
+      dspUi.cfrom = cf; dspUi.cto = ct; document.getElementById("dsp-clabel").textContent = dspCLabel(cf, ct); refresh();
+    };
+    document.getElementById("dsp-cbtn").addEventListener("click", () => { openOnly(cpop); cpop.classList.toggle("hidden"); });
+    ["dsp-cfrom", "dsp-cto"].forEach((id) => document.getElementById(id).addEventListener("change", completedChanged));
+    document.getElementById("dsp-cclear").addEventListener("click", () => { document.getElementById("dsp-cfrom").value = ""; document.getElementById("dsp-cto").value = ""; completedChanged(); });
+    document.getElementById("dsp-cok").addEventListener("click", () => cpop.classList.add("hidden"));
     document.getElementById("dsp-clear").addEventListener("click", () => {
-      dspUi.q = ""; dspUi.tech = ""; dspUi.status = ""; dspUi.client = ""; dspUi.cfrom = ""; dspUi.cto = ""; dspUi.range = "last7"; dspUi.open = new Set(); dspUi.openInit = false;
+      dspUi.q = ""; dspUi.tech = ""; dspUi.status = ""; dspUi.client = ""; dspUi.cfrom = ""; dspUi.cto = ""; dspUi.range = "last7"; dspUi.open = new Set(); dspUi.touched = false;
       const [f, t] = dspPreset("last7"); dspUi.from = f; dspUi.to = t;
       renderDispatchSummary();
     });
+    await refresh();
   }
 
   // Refresh both lists and their counts after a job changes between "Existing Client Concerns" and "Assigned Jobs".
