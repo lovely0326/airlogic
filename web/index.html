@@ -308,6 +308,10 @@
   .rc-ph { position: relative; border-radius: 10px; overflow: hidden; background: #f1f5f9; aspect-ratio: 4 / 3; }
   .rc-ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .rc-ph .rc-x { position: absolute; top: 6px; right: 6px; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.3); width: 24px; height: 24px; display: grid; place-items: center; padding: 0; font-size: 16px; border-radius: 50%; }
+  .eqt-sec th { background: #e6f4f1; color: #0f5d52; text-align: left; font-size: 13px; font-weight: 700; padding: 8px 12px; letter-spacing: .01em; position: sticky; left: 0; }
+  .eqt-act.na { background: #f4f5f7; color: #8a93a5; font-size: 12px; font-style: italic; text-align: center; }
+  .eqt-stat { margin-top: 6px; display: flex; gap: 6px; align-items: center; justify-content: center; flex-wrap: wrap; } .eqt-stat small { color: #64748b; font-size: 11.5px; font-weight: 500; }
+  .eqt-act.empty { color: #8a93a5; font-size: 12.5px; }
   .rpt-unit { margin: 16px 0 6px; }
   .ru-hd { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 2px 8px; font-size: 16px; font-weight: 700; color: #1f2937; padding-bottom: 6px; border-bottom: 2px solid #e6f4f1; }
   .ru-hd span.muted { font-size: 12.5px; font-weight: 500; color: #64748b; }
@@ -2520,16 +2524,57 @@
       </div>`;
   }
 
+  // ---- Reading sections: every reading belongs to one of these, whatever older names the data still carries ----
+  const RD_SECTIONS = ["Outdoor Unit — Power Off", "Outdoor Unit — Operating", "Indoor Unit", "Line Set & Interconnecting Cable", "Air Side", "Refrigerant Side", "Manometer Pressure"];
+  const RD_OUTDOOR = new Set(["Outdoor Unit — Power Off", "Outdoor Unit — Operating", "Refrigerant Side", "Manometer Pressure"]);
+  const RD_OLD = { "outdoor off": 0, "outdoor on": 1, "indoor": 2, "lines": 3, "electrical": 1, "air": 4, "refrigerant": 5 };
+  function rdSection(c) {
+    const n = Number(String(c.key || "").replace(/\D/g, "")) || 0;
+    if (/^k\d+$/.test(String(c.key || ""))) {
+      if (n >= 1 && n <= 8) return RD_SECTIONS[0];
+      if (n >= 9 && n <= 12) return RD_SECTIONS[1];
+      if (n >= 13 && n <= 16) return RD_SECTIONS[2];
+      if (n >= 17 && n <= 21) return RD_SECTIONS[3];
+      if (n >= 22 && n <= 37) return RD_SECTIONS[4];
+      if (n >= 38 && n <= 49) return RD_SECTIONS[5];
+      if (n >= 50 && n <= 52) return RD_SECTIONS[6];
+    }
+    return rdSectionName(c.section);
+  }
+  function rdSectionName(raw) {
+    const t = String(raw || "").replace(/^ph\s*\d+\s*[—-]\s*/i, "").replace(/^fieldpiece\s*[—-]\s*/i, "").trim().toLowerCase();
+    if (RD_OLD[t] != null) return RD_SECTIONS[RD_OLD[t]];
+    if (/outdoor.*off/.test(t)) return RD_SECTIONS[0]; if (/outdoor.*(on|operat)/.test(t)) return RD_SECTIONS[1];
+    if (/indoor/.test(t)) return RD_SECTIONS[2]; if (/line/.test(t)) return RD_SECTIONS[3];
+    if (/air/.test(t)) return RD_SECTIONS[4]; if (/refrig/.test(t)) return RD_SECTIONS[5]; if (/manometer|pressure/.test(t)) return RD_SECTIONS[6];
+    return raw || "Other";
+  }
+  // Does this reading make sense for this unit? Indoor-only units have no outdoor or refrigerant checks; heating readings are for heat pumps.
+  function rdApplies(c, unit, section) {
+    if (c.value != null && c.value !== "") return true;   // never hide something that was recorded
+    if (unit.indoorOnly && RD_OUTDOOR.has(section)) return false;
+    const n = Number(String(c.key || "").replace(/\D/g, "")) || 0;
+    if ((n === 35 || n === 36) && !unit.heats) return false;
+    return true;
+  }
+  const rdUnitInfo = (eq, lines) => {
+    const name = String(eq?.name || "") + " " + String(eq?.equipment_categories?.name || eq?.category || "");
+    const ls = lines || [];
+    return { indoorOnly: /indoor only|fan ?coil|\bahu\b|air handl/i.test(name) || (ls.length > 0 && !ls.some((c) => c.phase === 1 || c.phase === 2)), heats: /heat ?pump|reverse|heating/i.test(name) };
+  };
+
   let inspState = { unit: null, page: 0 };
   function inspectionForm(list, idx) {
     const j = list[idx];
-    const items = (j.checklist_lines || []).slice().sort((x, y) => (x.phase ?? 0) - (y.phase ?? 0) || String(x.key).localeCompare(String(y.key)));
+    const ui = rdUnitInfo(j.equipment, j.checklist_lines);
+    const items = (j.checklist_lines || []).filter((c) => rdApplies(c, ui, rdSection(c))).sort((x, y) => (x.phase ?? 0) - (y.phase ?? 0) || (Number(String(x.key).replace(/\D/g, "")) || 0) - (Number(String(y.key).replace(/\D/g, "")) || 0));
     const groups = [];
     items.forEach((c) => {
-      let g = groups.find((x) => x.name === c.section);
-      if (!g) { g = { name: c.section, rows: [] }; groups.push(g); }
+      const name = rdSection(c); let g = groups.find((x) => x.name === name);
+      if (!g) { g = { name, rows: [] }; groups.push(g); }
       g.rows.push(c);
     });
+    groups.sort((a, b) => { const ia = RD_SECTIONS.indexOf(a.name), ib = RD_SECTIONS.indexOf(b.name); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); });
     const pagesHtml = groups.map((g, k) => `<div class="insp-page" data-title="${esc(g.name)}" ${k ? "hidden" : ""}>
         <div class="insp-sec">${esc(g.name)}</div>
         <div class="insp-grid">${g.rows.map((c) => `<label class="insp-row">
@@ -2644,31 +2689,52 @@
   const eqFmtWhen = (iso) => iso ? new Date(iso).toLocaleString("en-US", { timeZone: "Asia/Manila", year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "—";
 
   // Header cell group + two value columns (Actual, Mfr. Std.) for every unit, rows for every reading or inspection item.
+  // Per-unit status for the table header: no unit is called "logged" or "normal" until something was actually recorded.
+  function eqUnitStatus(j) {
+    const ui = rdUnitInfo(j.equipment, j.checklist_lines);
+    const need = (j.checklist_lines || []).filter((c) => rdApplies(c, ui, rdSection(c)) && Number(String(c.key).replace(/\D/g, "")) !== 21);
+    const done = need.filter((c) => c.value != null && c.value !== "").length + (j.reading_lines || []).filter((r) => r.value != null && r.value !== "").length;
+    const total = need.length + (j.reading_lines || []).length;
+    if (!done) return { cls: "s-off", text: "Not recorded yet", sub: "" };
+    return done >= total && total ? { cls: "s-ok", text: "Recorded", sub: `${done} of ${total}` } : { cls: "s-warn", text: "In progress", sub: `${done} of ${total} recorded` };
+  }
   function eqTableHtml() {
     const { units, measRows, chkRows } = eqCtx;
     if (!units.length) return `<div class="empty">No units match these filters.</div>`;
-    const head1 = units.map((u) => `<th colspan="2" class="eqt-unit">
+    const head1 = units.map((u) => { const stt = eqUnitStatus(u.job); return `<th colspan="2" class="eqt-unit">
       <div class="eqt-model">${esc([u.brand !== "—" ? u.brand : "", u.model].filter(Boolean).join(" ") || u.name)}</div>
       ${u.type || u.brand !== "—" ? `<span class="eqt-chip">${esc([u.brand !== "—" ? u.brand : "", u.type].filter(Boolean).join(" · "))}</span>` : ""}
-      <div class="eqt-id">${esc(u.name)}</div><div class="eqt-sub">${esc(u.sub)}</div></th>`).join("");
+      <div class="eqt-id">${esc(u.name)}</div><div class="eqt-sub">${esc(u.sub)}</div>
+      <div class="eqt-stat"><span class="spill ${stt.cls}">${esc(stt.text)}</span>${stt.sub ? `<small>${esc(stt.sub)}</small>` : ""}</div></th>`; }).join("");
     const head2 = units.map(() => `<th class="eqt-h2">Actual</th><th class="eqt-h2">Mfr. Std.</th>`).join("");
-    const cell = (val, bad) => `<td class="eqt-act${val == null || val === "" ? " empty" : ""}${bad ? " bad" : ""}">${val == null || val === "" ? "—" : esc(val)}</td>`;
-    const chkBody = chkRows.map((c) => `<tr><th scope="row" class="eqt-lbl">${esc(c.label || c.key)}</th>${units.map((u) => {
-      const r = (u.job.checklist_lines || []).find((x) => x.key === c.key), v = r ? r.value : null;
-      const std = (r && r.standard) || c.standard || "";
-      return cell(v, v != null && !(/^normal$/i.test(v) || v === "—" || (std && String(v).trim().toLowerCase() === String(std).trim().toLowerCase()))) + `<td class="eqt-std">${esc(std) || "—"}</td>`;
-    }).join("")}</tr>`).join("");
-    const measBody = measRows.map((m) => `<tr><th scope="row" class="eqt-lbl">${esc(m.name)}</th>${units.map((u) => {
+    const na = `<td class="eqt-act na" colspan="2">Not applicable to this unit</td>`;
+    const cell = (val, bad) => `<td class="eqt-act${val == null || val === "" ? " empty" : ""}${bad ? " bad" : ""}">${val == null || val === "" ? "Not recorded" : esc(val)}</td>`;
+    const stdOf = (s) => { const t = String(s || "").trim(); return !t || t === "—" ? "Not set for this unit" : /^per btu rating$/i.test(t) ? "Per unit rating" : t; };
+    const rows = [];
+    chkRows.forEach((c) => rows.push({ sec: rdSection(c), order: (c.phase ?? 0) * 1000 + (Number(String(c.key).replace(/\D/g, "")) || 0), html: (sec) => `<tr><th scope="row" class="eqt-lbl">${esc(c.label || c.key)}</th>${units.map((u) => {
+      const r = (u.job.checklist_lines || []).find((x) => x.key === c.key);
+      if (!r || !rdApplies(r, rdUnitInfo(u.job.equipment, u.job.checklist_lines), sec)) return na;
+      const v = r.value, std = r.standard || c.standard || "";
+      return cell(v, v != null && !(/^(normal|no leak)$/i.test(v) || v === "—" || (std && String(v).trim().toLowerCase() === String(std).trim().toLowerCase()))) + `<td class="eqt-std">${esc(stdOf(std))}</td>`;
+    }).join("")}</tr>`, has: (sec) => units.some((u) => { const r = (u.job.checklist_lines || []).find((x) => x.key === c.key); return r && rdApplies(r, rdUnitInfo(u.job.equipment, u.job.checklist_lines), sec); }) }));
+    measRows.forEach((m) => { const sec = rdSectionName(m.section); rows.push({ sec, order: 100000 + (m.sequence ?? 0), html: () => `<tr><th scope="row" class="eqt-lbl">${esc(m.name)}</th>${units.map((u) => {
       const r = (u.job.reading_lines || []).find((x) => x.measurement_fields?.name === m.name);
-      return cell(r && r.value != null ? `${r.value}${m.unit ? " " + m.unit : ""}` : null, r && r.is_out_of_range) + `<td class="eqt-std">${esc(m.standard) || "—"}</td>`;
-    }).join("")}</tr>`).join("");
-    return `<table class="eqt"><thead><tr><th rowspan="2" class="eqt-corner">Inspection Component / Reading</th>${head1}</tr><tr>${head2}</tr></thead><tbody>${chkBody}${measBody}</tbody></table>`;
+      return cell(r && r.value != null ? `${r.value}${m.unit ? " " + m.unit : ""}` : null, r && r.is_out_of_range) + `<td class="eqt-std">${esc(stdOf(m.standard))}</td>`;
+    }).join("")}</tr>`, has: () => true }); });
+    const ncol = units.length * 2 + 1;
+    let body = "";
+    const secs = [...new Set(rows.map((r) => r.sec))].sort((a, b) => { const ia = RD_SECTIONS.indexOf(a), ib = RD_SECTIONS.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); });
+    secs.forEach((sec) => {
+      const mine = rows.filter((r) => r.sec === sec && r.has(sec)).sort((a, b) => a.order - b.order);
+      if (mine.length) body += `<tr class="eqt-sec"><th colspan="${ncol}">${esc(sec)}</th></tr>` + mine.map((r) => r.html(sec)).join("");
+    });
+    return `<table class="eqt"><thead><tr><th rowspan="2" class="eqt-corner">Inspection Component / Reading</th>${head1}</tr><tr>${head2}</tr></thead><tbody>${body}</tbody></table>`;
   }
 
   function equipTab(list, v) {
     // Only units that belong to this visit's client.
     const mine = list.filter((j) => !j.equipment?.client_id || !v?.client_id || j.equipment.client_id === v.client_id);
-    if (!mine.length) return `<div class="panel"><div class="empty">No equipment added to this visit yet.</div></div>`;
+    if (!mine.length) return `<div class="panel"><div class="empty">No equipment has been added to this visit yet.</div></div>`;
     const units = mine.map((j) => ({
       job: j, name: j.equipment?.name || "Unit", model: j.equipment?.model || "", serial: j.equipment?.serial_number || "",
       sub: j.equipment?.sublocations?.name || "—", brand: j.equipment?.equipment_brands?.name || "—", type: j.equipment?.equipment_categories?.name || "—"

@@ -242,7 +242,7 @@
   function renderHistoryTable(histJobs, activeSection) {
     if (!histJobs) return `<div class="notice">Reading history needs internet connection.</div>`;
     if (!histJobs.length) return `<div class="notice">No reading history for this unit yet.</div>`;
-    const SECTION_ORDER = ["Outdoor ON", "Outdoor OFF", "Indoor", "Lines"];
+    const SECTION_ORDER = ["Outdoor OFF", "Outdoor ON", "Indoor", "Lines", "Air", "Electrical", "Refrigerant"];
     const rawSections = [...new Set(histJobs.flatMap((j) => (j.reading_lines || []).map((r) => r.measurement_fields?.section)).filter(Boolean))];
     const allSections = [...rawSections].sort((a, b) => {
       const ai = SECTION_ORDER.indexOf(a), bi = SECTION_ORDER.indexOf(b);
@@ -279,7 +279,7 @@
       }).join("");
       return `<tr><td class="hist-field"><b>${esc(f.name)}</b>${f.unit ? `<br><small>${esc(f.unit)}</small>` : ""}<br><small class="hist-std">${esc(f.standard) || "—"}</small></td>${cells}</tr>`;
     });
-    const tabs = allSections.map((s) => `<button class="sec-tab ${s === section ? "on" : ""}" data-hist-sec="${esc(s)}">${esc(s)}</button>`).join("");
+    const tabs = allSections.map((s) => `<button class="sec-tab ${s === section ? "on" : ""}" data-hist-sec="${esc(s)}">${esc(rdSectionName(s))}</button>`).join("");
     return `<div class="sec-tabs">${tabs}</div>
       <div class="hist-wrap"><table class="hist-tbl">
         <thead><tr><th class="hist-field-col">Field &amp; Standard</th>${dateHeaders}</tr></thead>
@@ -701,18 +701,44 @@
     if (/^(normal|clean)$/i.test(std)) return { kind: "cond", opts: COND_OPTS };
     return { kind: "text" };
   }
-  // The part of the AC a line belongs to, from its phase. Indoor-only units have no outdoor part.
-  function lineGroup(c) {
-    const ph = c.phase ?? 0;
-    if (ph === 3) return { id: "in", name: "Indoor Unit", order: 1, out: false };
-    if (ph === 1) return { id: "out1", name: "Outdoor Unit · power off", order: 2, out: true };
-    if (ph === 2) return { id: "out2", name: "Outdoor Unit · running", order: 3, out: true };
-    if (ph === 4) return keyNo(c) === 21 ? { id: "notes", name: "Technician notes", order: 5, out: false } : { id: "line", name: "Refrigerant line set & piping", order: 4, out: false };
-    if (ph === 5) return { id: "perf", name: "Performance readings · air side", order: 6, out: false, adv: true };
-    if (ph === 6) return { id: "perf2", name: "Performance readings · refrigerant side", order: 7, out: true, adv: true };
-    if (ph === 7) return { id: "perf3", name: "Performance readings · manometer", order: 8, out: true, adv: true };
-    return { id: "o:" + (c.section || "other"), name: c.section || "Other", order: 9, out: false };
+  // ---- Reading sections: every reading belongs to one of these, whatever older names the data still carries ----
+  const RD_SECTIONS = ["Outdoor Unit — Power Off", "Outdoor Unit — Operating", "Indoor Unit", "Line Set & Interconnecting Cable", "Air Side", "Refrigerant Side", "Manometer Pressure"];
+  const RD_OUTDOOR = new Set(["Outdoor Unit — Power Off", "Outdoor Unit — Operating", "Refrigerant Side", "Manometer Pressure"]);
+  const RD_OLD = { "outdoor off": 0, "outdoor on": 1, "indoor": 2, "lines": 3, "electrical": 1, "air": 4, "refrigerant": 5 };
+  function rdSection(c) {
+    const n = Number(String(c.key || "").replace(/\D/g, "")) || 0;
+    if (/^k\d+$/.test(String(c.key || ""))) {
+      if (n >= 1 && n <= 8) return RD_SECTIONS[0];
+      if (n >= 9 && n <= 12) return RD_SECTIONS[1];
+      if (n >= 13 && n <= 16) return RD_SECTIONS[2];
+      if (n >= 17 && n <= 21) return RD_SECTIONS[3];
+      if (n >= 22 && n <= 37) return RD_SECTIONS[4];
+      if (n >= 38 && n <= 49) return RD_SECTIONS[5];
+      if (n >= 50 && n <= 52) return RD_SECTIONS[6];
+    }
+    return rdSectionName(c.section);
   }
+  function rdSectionName(raw) {
+    const t = String(raw || "").replace(/^ph\s*\d+\s*[—-]\s*/i, "").replace(/^fieldpiece\s*[—-]\s*/i, "").trim().toLowerCase();
+    if (RD_OLD[t] != null) return RD_SECTIONS[RD_OLD[t]];
+    if (/outdoor.*off/.test(t)) return RD_SECTIONS[0]; if (/outdoor.*(on|operat)/.test(t)) return RD_SECTIONS[1];
+    if (/indoor/.test(t)) return RD_SECTIONS[2]; if (/line/.test(t)) return RD_SECTIONS[3];
+    if (/air/.test(t)) return RD_SECTIONS[4]; if (/refrig/.test(t)) return RD_SECTIONS[5]; if (/manometer|pressure/.test(t)) return RD_SECTIONS[6];
+    return raw || "Other";
+  }
+  // Does this reading make sense for this unit? Indoor-only units have no outdoor or refrigerant checks; heating readings are for heat pumps.
+  function rdApplies(c, unit, section) {
+    if (c.value != null && c.value !== "") return true;   // never hide something that was recorded
+    if (unit.indoorOnly && RD_OUTDOOR.has(section)) return false;
+    const n = Number(String(c.key || "").replace(/\D/g, "")) || 0;
+    if ((n === 35 || n === 36) && !unit.heats) return false;
+    return true;
+  }
+  const rdUnitInfo = (eq, lines) => {
+    const name = String(eq?.name || "") + " " + String(eq?.equipment_categories?.name || eq?.category || "");
+    const ls = lines || [];
+    return { indoorOnly: /indoor only|fan ?coil|\bahu\b|air handl/i.test(name) || (ls.length > 0 && !ls.some((c) => c.phase === 1 || c.phase === 2)), heats: /heat ?pump|reverse|heating/i.test(name) };
+  };
   const parseCond = (v, opts) => {
     if (v == null || v === "") return { opt: null, note: "" };
     const [h, ...r] = String(v).split(" — "), hit = opts.find((o) => o.toLowerCase() === h.trim().toLowerCase() || (o === "Normal" && /^clean$/i.test(h.trim())));
@@ -720,10 +746,7 @@
   };
   const numPart = (v, unit) => { const t = String(v ?? "").trim(); return unit && t.toLowerCase().endsWith(unit.toLowerCase()) ? t.slice(0, t.length - unit.length).trim() : t; };
   const isSample = (x) => Boolean(x.visit.is_demo) || /^(DSP-DEMO|CP-)/.test(String(x.visit.reference || ""));
-  const isIndoorOnly = (j) => {
-    const ls = j.checklist_lines || [];
-    return /indoor only|fan ?coil|\bahu\b|air handl/i.test(j.equipment?.name || "") || (ls.length > 0 && !ls.some((c) => c.phase === 1 || c.phase === 2));
-  };
+  const isIndoorOnly = (j) => rdUnitInfo(j.equipment, j.checklist_lines).indoorOnly;
 
   function lineHtml(c, locked) {
     const k = lineKind(c), id = esc(c.id), flag = c._conflict ? `<small class="pend-tag bad">⚠ The website has a different value — open More › Sync to choose</small>` : c._pending ? `<small class="pend-tag">● not sent yet</small>` : "";
@@ -754,24 +777,22 @@
     if (kind === "measure") { const t = el.querySelector("[data-num]").value.trim(); return t ? (Number.isFinite(Number(t.replace(",", "."))) ? t.replace(",", ".") + " " + el.dataset.unit : t) : null; }
     return el.querySelector("[data-text]").value.trim() || null;
   }
+  const shownLines = (j) => { const u = rdUnitInfo(j.equipment, j.checklist_lines); return (j.checklist_lines || []).filter((c) => rdApplies(c, u, rdSection(c))); };
   function checkedCount(j) {
-    const ls = (j.checklist_lines || []).filter((c) => !(isIndoorOnly(j) && lineGroup(c).out));
-    const need = ls.filter((c) => !lineGroup(c).adv && lineKind(c).kind !== "notes");
+    const need = shownLines(j).filter((c) => lineKind(c).kind !== "notes");
     return { done: need.filter((c) => { const k = lineKind(c), v = k.kind === "cond" ? parseCond(c.value, k.opts).opt : c.value; return v != null && v !== "" && !/^not checked/i.test(v); }).length, total: need.length };
   }
 
   function unitForm(x, j) {
     const locked = isLocked(x.visit), eq = j.equipment || {}, indoorOnly = isIndoorOnly(j);
     const groups = [];
-    (j.checklist_lines || []).slice().sort((a, b) => (a.phase ?? 0) - (b.phase ?? 0) || keyNo(a) - keyNo(b)).forEach((c) => {
-      const gi = lineGroup(c); if (indoorOnly && gi.out) return;
-      let g = groups.find((y) => y.id === gi.id); if (!g) { g = { ...gi, rows: [] }; groups.push(g); } g.rows.push(c);
+    shownLines(j).slice().sort((a, b) => (a.phase ?? 0) - (b.phase ?? 0) || keyNo(a) - keyNo(b)).forEach((c) => {
+      const name = rdSection(c); let g = groups.find((y) => y.name === name); if (!g) { g = { name, rows: [] }; groups.push(g); } g.rows.push(c);
     });
-    groups.sort((a, b) => a.order - b.order);
+    groups.sort((a, b) => { const ia = RD_SECTIONS.indexOf(a.name), ib = RD_SECTIONS.indexOf(b.name); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); });
     const prog = checkedCount(j), model = eq.model ? esc(eq.model) : "—", serial = String(eq.serial_number || "").replace(/^…/, "");
     const body = (g) => g.rows.map((c) => lineHtml(c, locked)).join("");
-    const main = groups.filter((g) => !g.adv).map((g) => `<div class="sec">${esc(g.name)}</div><div class="card rd-card">${body(g)}</div>`).join("");
-    const adv = groups.filter((g) => g.adv);
+    const main = groups.map((g) => `<div class="sec">${esc(g.name)}</div><div class="card rd-card">${body(g)}</div>`).join("");
     return `<button class="back" data-back-unit>← ${esc(x.visit.clients?.name)}</button>
       <div class="title">${esc(eq.name)}</div>
       <div class="card rd-id">
@@ -786,7 +807,6 @@
       ${locked ? `<div class="notice" style="margin-bottom:10px">This visit is ${esc(STAGES[stageOf(x.visit)][1].toLowerCase())}, so it can't be edited.</div>` : ""}
       ${(j.checklist_lines || []).length ? `<div class="rd-prog" id="rd-prog">${prog.done} of ${prog.total} checks recorded</div>` : `<div class="notice">This unit has no inspection form yet. Tap <b>Sync</b> while online.</div>`}
       ${main}
-      ${adv.length ? `<details class="rd-adv"><summary>Performance readings <small>optional · ${adv.reduce((n, g) => n + g.rows.length, 0)} fields</small></summary>${adv.map((g) => `<div class="sec">${esc(g.name)}</div><div class="card rd-card">${body(g)}</div>`).join("")}</details>` : ""}
       <div class="msg" id="msg"></div>` + unitFindingsCard(x, j);
   }
 
