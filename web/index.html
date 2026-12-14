@@ -831,7 +831,7 @@
   .dsp-cli-list button.active { background: #e6f4f1; color: #0f766e; font-weight: 600; }
   /* Job Summary (client-grouped dispatch history) */
   .dsjs-hd { margin: 2px 0 12px; } .dsjs-hd h2 { margin: 0; font-size: 24px; } 
-  .dsjs-bar { display: grid; grid-template-columns: minmax(240px, 2fr) repeat(5, minmax(130px, 1fr)) auto; gap: 12px; align-items: end; padding: 14px; }
+  .dsjs-bar { display: grid; grid-template-columns: minmax(240px, 2fr) repeat(3, minmax(150px, 1fr)) auto; gap: 12px; align-items: end; padding: 14px; }
   .dsjs-f label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px; color: #0f172a; text-transform: none; letter-spacing: 0; } .dsjs-f .dsp-datewrap { display: block; } .dsjs-f .dsp-datebtn, .dsjs-f select.dsp-sel { width: 100%; height: 42px; justify-content: space-between; } .dsjs-f .dsp-field { height: 42px; }
   .dsjs-f .dsp-datebtn > span { overflow: hidden; text-overflow: ellipsis; flex: 1; text-align: left; } .dsjs-f .dsp-datepop { top: 70px; } .dsjs-f .dsp-clipop { top: 70px; }
   .dsjs-clear .btn { height: 42px; border: 1.5px solid #0f766e; color: #0f766e; font-weight: 700; padding: 0 20px; background: #fff; }
@@ -3198,13 +3198,6 @@
         <div class="dsjs-f dsjs-search"><label for="dsp-q">Search</label><div class="dsp-field"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
           <input id="dsp-q" type="search" placeholder="Search client, technician, issue, or work performed" value="${esc(dspUi.q)}" autocomplete="off"></div></div>
         <div class="dsjs-f"><label for="dsp-tech">Viewing</label><select id="dsp-tech" class="dsp-sel"><option value="">All</option><option value="allc" ${dspUi.byClient && !dspUi.client ? "selected" : ""}>All Clients</option><optgroup label="Technicians">${(techs || []).map((t) => `<option value="t:${t.id}" ${!dspUi.client && !dspUi.byClient && t.id === dspUi.tech ? "selected" : ""}>${esc(t.full_name)}</option>`).join("")}</optgroup><optgroup label="Clients">${clientList.map((c) => `<option value="c:${esc(c.id)}" ${c.id === dspUi.client ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</optgroup></select></div>
-        <div class="dsjs-f"><label>Client</label><div class="dsp-datewrap">
-          <button type="button" class="dsp-datebtn dsp-clibtn" id="dsp-clibtn" aria-haspopup="listbox">${dspBuildingIcon}<span id="dsp-clilabel">${esc(curClient())}</span>${chev}</button>
-          <div class="dsp-clipop single hidden" id="dsp-clipop"><div class="dsp-cli-pick"><input id="dsp-cliq" type="search" placeholder="Find a client" autocomplete="off"><div class="dsp-cli-list" id="dsp-clilist"></div></div></div></div></div>
-        <div class="dsjs-f"><label>Completed</label><div class="dsp-datewrap">
-          <button type="button" class="dsp-datebtn" id="dsp-cbtn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg><span id="dsp-clabel">${esc(dspCLabel(dspUi.cfrom, dspUi.cto) === "Any date" ? "Any date" : dspCLabel(dspUi.cfrom, dspUi.cto))}</span>${chev}</button>
-          <div class="dsp-datepop hidden" id="dsp-cpop"><label>Completed from</label><input id="dsp-cfrom" type="date" value="${dspUi.cfrom}"><label>Completed to</label><input id="dsp-cto" type="date" value="${dspUi.cto}">
-            <div class="dsp-pop-act"><button type="button" class="btn ghost small" id="dsp-cclear">Any date</button><button type="button" class="btn primary small" id="dsp-cok">Done</button></div></div></div></div>
         <div class="dsjs-f"><label for="dsp-status">Status</label><select id="dsp-status" class="dsp-sel">${statusOpts.map(([v, t]) => `<option value="${v}" ${v === dspUi.status ? "selected" : ""}>${t}</option>`).join("")}</select></div>
         <div class="dsjs-f"><label>Date range</label><div class="dsp-datewrap">
           <button type="button" class="dsp-datebtn" id="dsp-datebtn">${calIc}<span id="dsp-rlabel">${esc(rangeText(dspUi.from, dspUi.to))}</span>${chev}</button>
@@ -3323,8 +3316,8 @@
     const refresh = async () => { await load(); paint(); };
 
     // ---- controls ----
-    const pop = document.getElementById("dsp-datepop"), cpop = document.getElementById("dsp-cpop"), clipop = document.getElementById("dsp-clipop");
-    const pops = [pop, cpop, clipop], openOnly = (el) => pops.forEach((x) => { if (x !== el) x.classList.add("hidden"); });
+    const pop = document.getElementById("dsp-datepop");
+    const pops = [pop], openOnly = (el) => pops.forEach((x) => { if (x !== el) x.classList.add("hidden"); });
     if (dspUi.docClick) document.removeEventListener("click", dspUi.docClick);
     dspUi.docClick = (e) => { if (!document.body.contains(pop)) return document.removeEventListener("click", dspUi.docClick); if (!e.target.closest(".dsp-datewrap")) openOnly(null); };
     document.addEventListener("click", dspUi.docClick);
@@ -3335,21 +3328,9 @@
     document.getElementById("dsp-tech").addEventListener("change", (e) => {
       const v = e.target.value;   // "", "t:<technician id>" or "c:<client id>"; picking one clears the other
       dspUi.tech = v.startsWith("t:") ? v.slice(2) : ""; dspUi.client = v.startsWith("c:") ? v.slice(2) : ""; dspUi.byClient = v === "allc";
-      document.getElementById("dsp-clilabel").textContent = curClient(); paint();
+      paint();
     });
     document.getElementById("dsp-status").addEventListener("change", (e) => { dspUi.status = e.target.value; paint(); });
-    // Client: one filter, defaults to All Clients
-    const listEl = document.getElementById("dsp-clilist");
-    const renderClients = () => {
-      const t = document.getElementById("dsp-cliq").value.trim().toLowerCase();
-      listEl.innerHTML = [{ id: "", name: "All Clients" }, ...clientList.filter((c) => !t || (c.name || "").toLowerCase().includes(t))].map((c) => `<button type="button" data-cid="${esc(c.id)}" class="${c.id === dspUi.client ? "active" : ""}" title="${esc(c.name)}">${esc(c.name)}</button>`).join("");
-    };
-    document.getElementById("dsp-clibtn").addEventListener("click", () => { openOnly(clipop); clipop.classList.toggle("hidden"); if (!clipop.classList.contains("hidden")) { renderClients(); document.getElementById("dsp-cliq").focus(); } });
-    document.getElementById("dsp-cliq").addEventListener("input", renderClients);
-    listEl.addEventListener("click", (e) => {
-      const b = e.target.closest("[data-cid]"); if (!b) return;
-      dspUi.client = b.dataset.cid; dspUi.byClient = !b.dataset.cid; document.getElementById("dsp-clilabel").textContent = curClient(); syncViewing(); clipop.classList.add("hidden"); paint();
-    });
     // Date range: one picker; applies as soon as both dates are valid
     const rangeChanged = () => {
       let f = document.getElementById("dsp-from").value, t = document.getElementById("dsp-to").value;
@@ -3360,16 +3341,6 @@
     document.getElementById("dsp-datebtn").addEventListener("click", () => { openOnly(pop); pop.classList.toggle("hidden"); });
     ["dsp-from", "dsp-to"].forEach((id) => document.getElementById(id).addEventListener("change", rangeChanged));
     document.getElementById("dsp-dateok").addEventListener("click", () => pop.classList.add("hidden"));
-    // Completed date: replaces the date range while it is set
-    const completedChanged = () => {
-      let cf = document.getElementById("dsp-cfrom").value, ct = document.getElementById("dsp-cto").value;
-      if (cf && ct && cf > ct) [cf, ct] = [ct, cf];
-      dspUi.cfrom = cf; dspUi.cto = ct; document.getElementById("dsp-clabel").textContent = dspCLabel(cf, ct); refresh();
-    };
-    document.getElementById("dsp-cbtn").addEventListener("click", () => { openOnly(cpop); cpop.classList.toggle("hidden"); });
-    ["dsp-cfrom", "dsp-cto"].forEach((id) => document.getElementById(id).addEventListener("change", completedChanged));
-    document.getElementById("dsp-cclear").addEventListener("click", () => { document.getElementById("dsp-cfrom").value = ""; document.getElementById("dsp-cto").value = ""; completedChanged(); });
-    document.getElementById("dsp-cok").addEventListener("click", () => cpop.classList.add("hidden"));
     document.getElementById("dsp-clear").addEventListener("click", () => {
       dspUi.q = ""; dspUi.tech = ""; dspUi.status = ""; dspUi.client = ""; dspUi.byClient = false; dspUi.cfrom = ""; dspUi.cto = ""; dspUi.range = "last7"; dspUi.open = new Set(); dspUi.touched = false;
       const [f, t] = dspPreset("last7"); dspUi.from = f; dspUi.to = t;
