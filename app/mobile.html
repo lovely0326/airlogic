@@ -39,7 +39,8 @@
   .dl { border: 0; background: rgba(255,255,255,.14); color: #fff; font: inherit; font-size: 13px; font-weight: 600; padding: 7px 12px; border-radius: 999px; min-height: 34px; }
 
   /* content */
-  main { container-type: inline-size; flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 14px 16px calc(96px + env(safe-area-inset-bottom)); overscroll-behavior: contain; }
+  main { scrollbar-width: none; container-type: inline-size; flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 14px 16px calc(96px + env(safe-area-inset-bottom)); overscroll-behavior: contain; }
+  main::-webkit-scrollbar { display: none; width: 0; height: 0; }
   .title { font-size: 28px; font-weight: 800; letter-spacing: -.02em; margin: 6px 0 14px; color: var(--text); }
 
   /* list card (iOS-style grouped list) */
