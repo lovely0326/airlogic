@@ -4,10 +4,22 @@
 -- The visit-level columns on service_visits stay in place: they hold older notes and are still shown on the report.
 -- Safe to run more than once. It never overwrites text that is already on a unit.
 
+-- A text "recommendations" column can already exist on service_jobs from an earlier setup. Turn it into a list
+-- (empty text becomes an empty list; any text that is there is kept as one list item) before adding the rest.
+do $$ begin
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'service_jobs' and column_name = 'recommendations' and data_type = 'text') then
+    alter table service_jobs alter column recommendations type jsonb
+      using (case when recommendations is null or btrim(recommendations) = '' then '[]'::jsonb else jsonb_build_array(recommendations) end);
+  end if;
+end $$;
+
 alter table service_jobs
   add column if not exists diagnosis text,
   add column if not exists work_performed jsonb not null default '[]'::jsonb,
-  add column if not exists recommendations jsonb not null default '[]'::jsonb;
+  add column if not exists recommendations jsonb;
+update service_jobs set work_performed = '[]'::jsonb where work_performed is null;
+update service_jobs set recommendations = '[]'::jsonb where recommendations is null;
+alter table service_jobs alter column recommendations set default '[]'::jsonb, alter column recommendations set not null;
 
 alter table service_report_photos
   add column if not exists job_id uuid references service_jobs(id) on delete cascade;

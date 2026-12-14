@@ -9,7 +9,7 @@ from service_jobs j join service_visits v on v.id = j.visit_id
 where c.job_id = j.id
   and j.reference like 'DSP-DEMO-%-EQ%'
   and v.is_demo
-  and v.started_at is null
+  and j.started_at is null
   and v.state not in ('review','approved','invoiced')
   and c.value is not null;
 
