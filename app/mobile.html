@@ -323,6 +323,15 @@
   .jd-approved { color: var(--ok); }
   .jd-units-hd { font-size: 11px; font-weight: 700; letter-spacing: .07em; color: var(--sub); padding: 8px 14px 4px; text-transform: uppercase; }
   .jd-units { background: var(--card); border-radius: var(--radius); overflow: hidden; margin-bottom: 10px; }
+  /* Mark Done on each equipment card */
+  .jd-ucard { border-bottom: 1px solid var(--sep); background: var(--card); } .jd-ucard:last-child { border-bottom: 0; } .jd-ucard .jd-unit-row { border-bottom: 0; }
+  .jd-ucard.jd-unit-done { background: #f6fbf7; }
+  .jd-ufoot { padding: 0 14px 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .jd-markdone { width: 100%; min-height: 52px; font-size: 17px; font-weight: 700; border-radius: 12px; }
+  .jd-done-info { flex: 1; min-width: 0; font-size: 14px; color: #166534; overflow-wrap: anywhere; } .jd-done-info b { font-weight: 800; }
+  .jd-reopen { flex: none; min-height: 44px; min-width: 76px; border: 1.5px solid #cdd3dc; border-radius: 12px; background: #fff; color: var(--text); font: inherit; font-size: 14px; font-weight: 600; padding: 0 14px; cursor: pointer; }
+  .jd-filters { display: flex; gap: 8px; margin: 0 0 10px; } .jd-filter { flex: 1; min-height: 44px; border: 1.5px solid #cdd3dc; border-radius: 999px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; color: var(--text); cursor: pointer; }
+  .jd-filter span { color: var(--sub); font-weight: 700; margin-left: 2px; } .jd-filter.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); } .jd-filter.on span { color: var(--accent); }
   .jd-unit-row { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 11px 14px; background: var(--card); border: none; border-bottom: 1px solid var(--sep); text-align: left; cursor: pointer; gap: 8px; font: inherit; color: var(--text); }
   .jd-unit-row:last-child { border-bottom: 0; }
   .jd-unit-row:active { background: var(--accent-soft); }

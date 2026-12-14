@@ -118,7 +118,8 @@
   }
 
   // ---------- helpers ----------
-  const jobDone = (j) => (j.checklist_lines || []).length > 0 && (j.checklist_lines || []).every((c) => c.value != null);
+  // A unit is done when the technician taps Mark Done (or, for visits already submitted before that button existed, when every reading was filled in).
+  const jobDone = (j) => Boolean(j.completed_at || j._legacyDone);
   const doneCount = (x) => x.jobs.filter(jobDone).length;
 
   let st = {
@@ -605,12 +606,19 @@
       if (!locGroups.has(loc)) locGroups.set(loc, []);
       locGroups.get(loc).push(j);
     });
-    const equipRows = [...locGroups].map(([loc, items]) => {
-      const locDone = items.filter((j) => jobDone(j)).length;
+    const flt = st.jobFilter === "pending" || st.jobFilter === "done" ? st.jobFilter : "all";
+    const keep = (j) => flt === "all" || (flt === "done") === jobDone(j);
+    const equipRows = [...locGroups].map(([loc, all]) => {
+      const locDone = all.filter((j) => jobDone(j)).length, items = all.filter(keep);
+      if (!items.length) return "";
       const rows = items.map((j) => {
         const eq = j.equipment;
         const isDone = jobDone(j), pend = (j.checklist_lines || []).some((c) => c._pending);
-        return `<button class="jd-unit-row ${isDone ? "jd-unit-done" : ""}" data-vunit="${esc(vid)}:${esc(j.id)}"
+        const doneAt = j.completed_at ? new Date(j.completed_at).toLocaleString("en", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+        const foot = isDone
+          ? `<div class="jd-ufoot is-done"><div class="jd-done-info">✅ <b>Done</b> · ${esc(j.completed_by_name || "Technician")}${doneAt ? " · " + esc(doneAt) : ""}${j._donePending ? ` <span class="pend-tag">● not sent</span>` : ""}${j._doneConflict ? ` <span class="pend-tag bad">⚠ check</span>` : ""}</div>${locked ? "" : `<button type="button" class="jd-reopen" data-reopen="${esc(vid)}:${esc(j.id)}">Reopen</button>`}</div>`
+          : locked ? "" : `<div class="jd-ufoot"><button type="button" class="btn teal jd-markdone" data-markdone="${esc(vid)}:${esc(j.id)}">✓ Mark Done</button></div>`;
+        return `<div class="jd-ucard ${isDone ? "jd-unit-done" : ""}"><button class="jd-unit-row" data-vunit="${esc(vid)}:${esc(j.id)}"
           data-equip-id="${esc(eq?.id || "")}"
           data-equip-name="${esc(eq?.name || "")}"
           data-equip-serial="${esc(eq?.serial_number || "")}"
@@ -620,11 +628,13 @@
             <div class="jd-unit-sub">${esc(eq?.model || "")} · ···${esc(String(eq?.serial_number || "").slice(-4))}${pend || j._pending ? ` · <span class="pend-tag">● not sent</span>` : ""}${hasFindings(x, j) ? ` · <span class="fd-chip">📝 Findings</span>` : ""}</div>
           </div>
           <span class="jd-state ${isDone ? "is-done" : "is-pending"}">${isDone ? "✅ Done" : "○ Pending"}</span>
-        </button>`;
+        </button>${foot}</div>`;
       }).join("");
-      return `<div class="unit-sub-hd">${esc(loc.toUpperCase())} · ${locDone}/${items.length} done</div>${rows}`;
+      return `<div class="unit-sub-hd">${esc(loc.toUpperCase())} · ${locDone}/${all.length} done</div>${rows}`;
     }).join("");
     const canSubmit = !locked && done === total && total > 0;
+    const filterBar = total > 0 ? `<div class="jd-filters" role="tablist" aria-label="Show equipment">${[["all", "All", total], ["pending", "Pending", total - done], ["done", "Completed", done]].map(([k, l, n]) => `<button type="button" role="tab" aria-selected="${flt === k}" class="jd-filter ${flt === k ? "on" : ""}" data-jfilter="${k}">${l} <span>${n}</span></button>`).join("")}</div>` : "";
+    const emptyMsg = flt === "pending" ? "All equipment on this visit is done. ✅" : flt === "done" ? "No equipment marked done yet." : "";
     const c = v.clients || {};
     const concern = v.customer_concern || v.request_details || v.service_details || "";
     const end = v.scheduled_end_at ? ` – ${esc(fmtTime(v.scheduled_end_at))}` : "";
@@ -644,9 +654,9 @@
       ${concern ? `<div class="jd-concern"><b>Customer concern</b><br>${esc(concern)}</div>` : ""}
       ${stage === "returned" ? `<div class="jd-review-notes">↩ <b>Reviewer notes:</b><br>${esc(v.review_notes)}</div>` : ""}
       <div class="jd-action">${actionBtn}</div>
-      ${total > 0 ? `<div class="jd-units-hd">Equipment (${total})</div><div class="jd-units">${equipRows}</div>` : `<div class="notice">The equipment for this visit is not on this phone yet. Tap <b>Sync</b> while online.</div>`}
+      ${total > 0 ? `<div class="jd-units-hd">Equipment (${total})</div>${filterBar}<div class="jd-units">${equipRows || `<div class="notice">${emptyMsg}</div>`}</div>` : `<div class="notice">The equipment for this visit is not on this phone yet. Tap <b>Sync</b> while online.</div>`}
       ${visitNotesLegacy(x)}
-      ${canSubmit ? `<div class="jd-submit-row"><button class="btn teal" data-submitjob="${esc(vid)}">Submit for Review →</button></div>` : (!locked && total > 0 ? `<div class="sub" style="color:#6b7587;margin:8px 2px">Finish every unit to submit this visit.</div>` : "")}`;
+      ${canSubmit ? `<div class="jd-submit-row"><div class="sub" style="color:#15803d;margin:0 2px 8px;font-weight:600">All ${total} units are done. Submit the visit when you are ready.</div><button class="btn teal" data-submitjob="${esc(vid)}">Submit for Review →</button></div>` : (!locked && total > 0 ? `<div class="sub" style="color:#6b7587;margin:8px 2px">Tap Mark Done on each unit to submit this visit (${done} of ${total} done).</div>` : "")}`;
   }
 
   function reviewView(visits) {
@@ -705,7 +715,7 @@
     const s = air.status(), cs = air.conflicts();
     const last = s.lastSyncedAt ? new Date(s.lastSyncedAt).toLocaleString("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Not yet";
     const confl = cs.map((c) => {
-      const what = c.type === "line" ? lineInfo(visits, c.lineId) : c.type === "visit" ? "Visit findings" : c.type === "photo" ? "Photo" : c.type === "job" ? "Unit findings" + (c.name ? " — " + c.name : "") : "Visit status";
+      const what = c.type === "line" ? lineInfo(visits, c.lineId) : c.type === "visit" ? "Visit findings" : c.type === "photo" ? "Photo" : c.type === "job" ? "Unit findings" + (c.name ? " — " + c.name : "") : c.type === "jobdone" ? "Unit marked done" : "Visit status";
       const both = c.kind === "changed";
       return `<div class="cf"><div class="cf-t">${esc(what)}</div><div class="cf-m">${esc(c.message || "")}</div>
         ${both ? `<div class="cf-v"><span>Mine</span> ${esc(shown(c.mine))}</div><div class="cf-v"><span>Website</span> ${esc(shown(c.theirs))}</div>` : ""}
@@ -1292,6 +1302,15 @@
     render();
   }
 
+  async function markUnitDone(ref, isDone) {
+    const [vid, jid] = ref.split(":"), top = page.scrollTop;
+    try {
+      const x = (await air.view()).find((v) => v.visit.id === vid), j = x?.jobs.find((q) => q.id === jid);
+      if (await air.setJobDone(vid, jid, isDone)) toast(isDone ? `${j?.equipment?.name || "Unit"} marked done.` : `${j?.equipment?.name || "Unit"} reopened.`);
+    } catch (e) { alert(e.message); }
+    await render(); page.scrollTop = top;
+  }
+
   async function submitForReview(visitId) {
     const x = (await air.view()).find((v) => v.visit.id === visitId);
     if (!x || isLocked(x.visit)) { toast("This visit can't be submitted."); render(); return; }
@@ -1558,7 +1577,7 @@
 
   // ---------- Jobs list: search, date filter, results ----------
   let lastVisits = [];
-  function openJobCard(b) { if (page.querySelector(".jobs-top")) st.jobsScroll = page.scrollTop; st.jobId = b.dataset.job; render(); }
+  function openJobCard(b) { if (page.querySelector(".jobs-top")) st.jobsScroll = page.scrollTop; st.jobId = b.dataset.job; st.jobFilter = "all"; render(); }
   function showAllJobs() { st.jobQuery = ""; st.jobFilter = "all"; st.jobFilterPicked = true; st.jobScrollReset = true; render(); }
   function paintJobs(visits) {
     const box = document.getElementById("job-results"); if (!box) return;
@@ -1601,6 +1620,9 @@
     const backJob = page.querySelector("[data-back-job]");
     if (backJob) backJob.onclick = async () => { st.jobId = null; st.formVisit = null; st.tab = "jobs"; render(); };
     // Start job: records the start time (sent to the website when online)
+    page.querySelectorAll("[data-markdone]").forEach((b) => b.onclick = () => withBusy(b, "Saving…", () => markUnitDone(b.dataset.markdone, true)));
+    page.querySelectorAll("[data-reopen]").forEach((b) => b.onclick = () => markUnitDone(b.dataset.reopen, false));
+    page.querySelectorAll("[data-jfilter]").forEach((b) => b.onclick = () => { const top = page.scrollTop; st.jobFilter = b.dataset.jfilter; render().then(() => { page.scrollTop = top; }); });
     page.querySelectorAll("[data-startjob]").forEach((b) => b.onclick = () => startJob(b.dataset.startjob));
     // Submit for review
     page.querySelectorAll("[data-submitjob]").forEach((b) => b.onclick = () => withBusy(b, "Submitting…", () => submitForReview(b.dataset.submitjob)));
