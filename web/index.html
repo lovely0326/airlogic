@@ -1895,8 +1895,9 @@
       if (inv?.status === "unpaid" || v.state === "invoiced") return "invoice";
       return "report";
     }
-    if (v.state === "review") return "review";
-    if (v.dispatch_status === "in_progress" || v.dispatch_status === "completed" || v.started_at || v.state === "in_progress") return "in_progress";
+    // The technician closed the visit on the phone (all units done, or submitted): it waits for the manager.
+    if (v.state === "review" || v.dispatch_status === "completed") return "review";
+    if (v.dispatch_status === "in_progress" || v.started_at || v.state === "in_progress") return "in_progress";
     if (v.dispatch_status === "scheduled" || v.technician_id || v.technician_name) return "scheduled";
     return "unscheduled";
   }
@@ -2027,7 +2028,7 @@
       if (act === "edit") { openDispatchEditor(v.client_id, v.id, false); return; }
       if (act === "report") { rpt.pendingSel = v.id; render("report"); return; }
       if (act === "approve") {
-        const r = await withBusy(btn, "Approving…", async () => db.from("service_visits").update({ state: "approved", review_notes: null, reviewed_by: await reviewer(), reviewed_at: new Date().toISOString() }).eq("id", id).eq("state", "review").select("id"));
+        const r = await withBusy(btn, "Approving…", async () => db.from("service_visits").update({ state: "approved", review_notes: null, reviewed_by: await reviewer(), reviewed_at: new Date().toISOString() }).eq("id", id).in("state", ["review", "draft", "open", "in_progress"]).select("id"));
         if (r.error) throw r.error;
         if (!r.data?.length) { toast("This visit is no longer waiting for review. Refreshing."); await vsRefresh(true); return; }
         toast("Approved. The service report is ready.", "ok");
@@ -2039,7 +2040,7 @@
         $("#vs-c").onclick = closeDialog;
         $("#vs-s").onclick = async () => {
           const notes = $("#vs-notes").value.trim(); if (!notes) { $("#vs-err").textContent = "Please say what needs to change."; return; }
-          const r = await withBusy($("#vs-s"), "Sending…", async () => db.from("service_visits").update({ state: "draft", review_notes: notes, reviewed_by: await reviewer(), reviewed_at: new Date().toISOString() }).eq("id", id).eq("state", "review").select("id"));
+          const r = await withBusy($("#vs-s"), "Sending…", async () => db.from("service_visits").update({ state: "draft", dispatch_status: "in_progress", review_notes: notes, reviewed_by: await reviewer(), reviewed_at: new Date().toISOString() }).eq("id", id).in("state", ["review", "draft", "open", "in_progress"]).select("id"));
           if (r.error) { $("#vs-err").textContent = r.error.message; return; }
           closeDialog(); toast(r.data?.length ? "Sent back to the technician." : "This visit is no longer waiting for review.", r.data?.length ? "ok" : "error"); await vsRefresh(true);
         };
@@ -4059,8 +4060,8 @@
     // 3. Visits a technician closed on the phone and submitted for review (manager / senior / admin)
     if (isSeniorOrAbove()) {
       const { data: rev } = await dspTry(["id,reference,state,finished_at,visit_date,clients(name),tech:profiles!technician_id(full_name)", "id,reference,state,visit_date,clients(name),technician_name"],
-        (c) => db.from("service_visits").select(c).eq("state", "review").order("visit_date", { ascending: false }).limit(20));
-      (rev || []).forEach((v) => {
+        (c) => db.from("service_visits").select(c + ",dispatch_status").or("state.eq.review,dispatch_status.eq.completed").order("visit_date", { ascending: false }).limit(40));
+      (rev || []).filter((v) => !["approved", "invoiced", "cancelled"].includes(v.state)).forEach((v) => {
         const key = notifKey("rev", v.id);
         items.unshift({
           key, read: notifSeen.has(key), type: "decom", icon: "📋", visitId: v.id, route: "visits",
