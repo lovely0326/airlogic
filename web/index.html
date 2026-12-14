@@ -3184,7 +3184,7 @@
     const calIc = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>`;
     const curClient = () => (clientList.find((c) => c.id === dspUi.client) || {}).name || "All Clients";
     body.innerHTML = `
-      <div class="dsjs-hd"><h2>Job Summary</h2><div class="muted">View dispatch history grouped by client. Expand a client to see individual jobs.</div></div>
+      <div class="dsjs-hd"><h2>Job Summary</h2><div class="muted">Dispatch history listed by technician. Pick a client to see that client's jobs.</div></div>
       <div class="dsp-bar dsjs-bar">
         <div class="dsjs-f dsjs-search"><label for="dsp-q">Search</label><div class="dsp-field"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
           <input id="dsp-q" type="search" placeholder="Search client, technician, issue, or work performed" value="${esc(dspUi.q)}" autocomplete="off"></div></div>
@@ -3223,16 +3223,8 @@
       if (tok !== dspS.tok) return;
       dspS.visits = rows; dspS.key = key;
     }
-    function paint() {
-      if (!out() || !dspS.visits) return;
-      const byDone = Boolean(dspUi.cfrom || dspUi.cto), term = dspUi.q.trim().toLowerCase();
-      // All filters must match. The technician filter only narrows the jobs inside each client; it never groups by technician.
-      const shown = dspS.visits.filter((r) =>
-        (!dspUi.tech || r.technician_id === dspUi.tech || r.senior_technician_id === dspUi.tech) &&
-        (!dspUi.status || dspEff(r) === dspUi.status) &&
-        (!dspUi.client || r.client_id === dspUi.client) &&
-        (!byDone || (dspIsDone(r) && dspInDone(r, dspUi.cfrom, dspUi.cto))) &&
-        (!term || [r.clients?.name, r.tech?.full_name, r.senior?.full_name, r.service_details, r._work, r.reference].filter(Boolean).join(" ").toLowerCase().includes(term)));
+    // With a client selected: that client's jobs, as an expandable client row.
+    function paintClient(shown, byDone) {
       const recKey = (r) => dspDoneYmd(r) + "|" + (r.scheduled_at || "");
       const byClient = new Map();
       for (const r of shown) { if (!byClient.has(r.client_id)) byClient.set(r.client_id, { id: r.client_id, name: r.clients?.name || "Unknown client", rows: [] }); byClient.get(r.client_id).rows.push(r); }
@@ -3276,6 +3268,47 @@
         const sec = b.closest(".dsph-g"), on = !sec.classList.contains("open");
         sec.classList.toggle("open", on); b.setAttribute("aria-expanded", on); sec.querySelector(".dsph-detail").hidden = !on;
         dspUi.touched = true; on ? dspUi.open.add(b.dataset.dsph) : dspUi.open.delete(b.dataset.dsph);
+      }));
+    }
+    function paint() {
+      if (!out() || !dspS.visits) return;
+      const byDone = Boolean(dspUi.cfrom || dspUi.cto), term = dspUi.q.trim().toLowerCase();
+      // All filters must match. The technician filter only narrows the jobs inside each client; it never groups by technician.
+      const shown = dspS.visits.filter((r) =>
+        (!dspUi.tech || r.technician_id === dspUi.tech || r.senior_technician_id === dspUi.tech) &&
+        (!dspUi.status || dspEff(r) === dspUi.status) &&
+        (!dspUi.client || r.client_id === dspUi.client) &&
+        (!byDone || (dspIsDone(r) && dspInDone(r, dspUi.cfrom, dspUi.cto))) &&
+        (!term || [r.clients?.name, r.tech?.full_name, r.senior?.full_name, r.service_details, r._work, r.reference].filter(Boolean).join(" ").toLowerCase().includes(term)));
+      if (dspUi.client) { paintClient(shown, byDone); return; }
+      // Flat tables, one per technician, always open (no expand/collapse).
+      const sv = (r) => dspSortVal(r, dspSort.key);
+      const byTech = new Map();
+      for (const r of shown) { const k = r.technician_id || "none"; if (!byTech.has(k)) byTech.set(k, { name: r.tech?.full_name || "Unassigned", rows: [] }); byTech.get(k).rows.push(r); }
+      const groups = [...byTech.values()].sort((x, y) => y.rows.length - x.rows.length || x.name.localeCompare(y.name));
+      for (const g of groups) g.rows.sort((x, y) => (sv(x) > sv(y) ? 1 : sv(x) < sv(y) ? -1 : 0) * dspSort.dir);
+      const label = byDone ? dspCLabel(dspUi.cfrom, dspUi.cto) : rangeText(dspUi.from, dspUi.to);
+      const heading = byDone ? `Completed Jobs: ${label}` : `Assignment Results: ${label}`;
+      out().innerHTML = `
+        <h2 class="dsp-h">${esc(heading)}${dspUi.client ? ` · ${esc(curClient())}` : ""}</h2>
+        <div class="muted">Historical dispatch records for the selected date range (${shown.length} ${shown.length === 1 ? "job" : "jobs"})</div>
+        <div class="dsp-results" id="dsp-results">${groups.length ? groups.map((g) => `
+          <div class="dsp-group">
+            <div class="dsp-group-hd"><b>${esc(g.name)}</b><span class="muted">${g.rows.length} ${g.rows.length === 1 ? "job" : "jobs"} (${esc(label)})</span></div>
+            <table>
+              <thead><tr>${[["date", "Date"], ["time", "Time"], ["client", "Client"], ["concern", "Service / Concern"], ["tech", "Assigned Technician"], ["status", "Job Status"]].map(([k, t]) => `<th data-dsp-sort="${k}" class="dsp-sortable">${t} <span class="dsp-arrows">${dspSort.key === k ? (dspSort.dir > 0 ? "&#9650;" : "&#9660;") : "&#8645;"}</span></th>`).join("")}</tr></thead>
+              <tbody>${g.rows.map((r) => `<tr>
+                <td>${r.scheduled_at ? esc(dspWhen(r.scheduled_at)) : "—"}</td>
+                <td>${esc(dspRange(r))}</td>
+                <td><span class="dsp-cli">${dspIcon(r.clients?.name)}<b>${esc(r.clients?.name || "—")}</b></span></td>
+                <td>${esc(r.service_details || "—")}${r._work && dspEff(r) === "completed" ? `<div class="muted">Work: ${esc(r._work)}</div>` : ""}</td>
+                <td>${esc(r.tech?.full_name || "Unassigned")}${r.senior?.full_name ? `<div class="muted">Senior: ${esc(r.senior.full_name)}</div>` : ""}</td>
+                <td>${dspStatus(dspEff(r))}</td>
+              </tr>`).join("")}</tbody>
+            </table>
+          </div>`).join("") : `<div class="empty">No jobs match these filters.</div>`}</div>`;
+      out().querySelectorAll("[data-dsp-sort]").forEach((th) => th.addEventListener("click", () => {
+        dspSort.dir = dspSort.key === th.dataset.dspSort ? -dspSort.dir : 1; dspSort.key = th.dataset.dspSort; paint();
       }));
     }
     const refresh = async () => { await load(); paint(); };
