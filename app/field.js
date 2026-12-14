@@ -606,7 +606,7 @@
       if (!locGroups.has(loc)) locGroups.set(loc, []);
       locGroups.get(loc).push(j);
     });
-    const flt = st.jobFilter === "pending" || st.jobFilter === "done" ? st.jobFilter : "all";
+    const flt = st.eqFilter === "pending" || st.eqFilter === "done" ? st.eqFilter : "all";
     const keep = (j) => flt === "all" || (flt === "done") === jobDone(j);
     const equipRows = [...locGroups].map(([loc, all]) => {
       const locDone = all.filter((j) => jobDone(j)).length, items = all.filter(keep);
@@ -1577,7 +1577,7 @@
 
   // ---------- Jobs list: search, date filter, results ----------
   let lastVisits = [];
-  function openJobCard(b) { if (page.querySelector(".jobs-top")) st.jobsScroll = page.scrollTop; st.jobId = b.dataset.job; st.jobFilter = "all"; render(); }
+  function openJobCard(b) { if (page.querySelector(".jobs-top")) st.jobsScroll = page.scrollTop; st.jobId = b.dataset.job; st.eqFilter = "all"; render(); }
   function showAllJobs() { st.jobQuery = ""; st.jobFilter = "all"; st.jobFilterPicked = true; st.jobScrollReset = true; render(); }
   function paintJobs(visits) {
     const box = document.getElementById("job-results"); if (!box) return;
@@ -1622,7 +1622,7 @@
     // Start job: records the start time (sent to the website when online)
     page.querySelectorAll("[data-markdone]").forEach((b) => b.onclick = () => withBusy(b, "Saving…", () => markUnitDone(b.dataset.markdone, true)));
     page.querySelectorAll("[data-reopen]").forEach((b) => b.onclick = () => markUnitDone(b.dataset.reopen, false));
-    page.querySelectorAll("[data-jfilter]").forEach((b) => b.onclick = () => { const top = page.scrollTop; st.jobFilter = b.dataset.jfilter; render().then(() => { page.scrollTop = top; }); });
+    page.querySelectorAll("[data-jfilter]").forEach((b) => b.onclick = () => { const top = page.scrollTop; st.eqFilter = b.dataset.jfilter; render().then(() => { page.scrollTop = top; }); });
     page.querySelectorAll("[data-startjob]").forEach((b) => b.onclick = () => startJob(b.dataset.startjob));
     // Submit for review
     page.querySelectorAll("[data-submitjob]").forEach((b) => b.onclick = () => withBusy(b, "Submitting…", () => submitForReview(b.dataset.submitjob)));
