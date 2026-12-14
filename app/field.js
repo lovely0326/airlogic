@@ -655,7 +655,7 @@
         ${info ? `<div class="jd-info">${info}</div>` : ""}
         <div class="jd-status-row">${statusBadge(v)} <span class="jd-progress">${done} of ${total} units done · ${pct}%</span></div>
       </div>
-      ${canManageEquip() && !locked ? `<button type="button" class="btn teal jd-addeq" data-goadd="1">+ Add Equipment</button>` : ""}
+      ${canManageEquip() ? `<button type="button" class="btn teal jd-addeq" data-goadd="1">+ Add Equipment</button>` : ""}
       ${stage === "returned" ? `<div class="jd-review-notes">↩ <b>Reviewer notes:</b><br>${esc(v.review_notes)}</div>` : ""}
       <div class="jd-action">${actionBtn}</div>
       ${total > 0 ? `<div class="jd-units-hd">Equipment (${total})</div>${filterBar}<div class="jd-units">${equipRows || `<div class="notice">${emptyMsg}</div>`}</div>` : `<div class="notice">No equipment is linked to this visit yet.<br><button class="btn teal" style="margin-top:10px" data-addunits="${esc(v.id)}">Load this client's equipment</button><div class="sub" id="addunits-msg" style="margin-top:8px"></div></div>`}
@@ -696,6 +696,7 @@
         <div class="jd-time">🧑‍🔧 ${esc(v.technician_name || "—")}</div>
         <div class="jd-status-row">${statusBadge(v)} <span class="jd-progress">${done}/${total} units completed</span></div>
       </div>
+      ${canManageEquip() ? `<button type="button" class="btn teal jd-addeq" data-goadd="1">+ Add Equipment</button>` : ""}
       <div class="rv-units">${unitRows}</div>
       ${finds}
       ${v.state === "review" ? `<div class="rv-notes-wrap">
@@ -1025,6 +1026,7 @@
       <div class="jd-time">${esc(fmtDay(v.visit_date))} · 🧑‍🔧 ${esc(v.technician_name || "Technician not recorded")}</div>
       <div class="jd-status-row"><span class="job-badge ${cls}">${esc(label)}</span><span class="jd-progress">${jobs.length} ${jobs.length === 1 ? "unit" : "units"} serviced</span></div>
       ${v.customer_concern ? `<div class="jd-concern"><b>Reported concern</b><br>${esc(v.customer_concern)}</div>` : ""}</div>
+      ${canManageEquip() ? `<button type="button" class="btn teal jd-addeq" data-goadd="1">+ Add Equipment</button>` : ""}
       <div class="rv-units">${blocks || `<div class="notice">No units were recorded on this visit.</div>`}</div>
       ${loose.length ? `<div class="jd-concern"><b>Other photos from this visit</b><div class="ph-grid">${loose.map((p) => `<div class="ph"><img src="${esc(p.image)}" alt="Visit photo"></div>`).join("")}</div></div>` : ""}`;
   }
@@ -1037,6 +1039,7 @@
     let d; try { d = await fetchReport(id); } catch (e) { d = { error: e }; }
     if (!st.histReport || st.histReport.visit !== id || st.tab !== "history") return;
     page.innerHTML = histReportHtml(d, unit);
+    wireGoAdd();
     page.querySelector("[data-hist-back]").onclick = leave;
     page.scrollTop = 0;
   }
@@ -1625,6 +1628,14 @@
     const cl = page.querySelector("[data-jclear]"); if (cl) cl.onclick = showAllJobs;
   }
 
+  // "+ Add Equipment" on a job, review or history screen opens the Add / Delete page.
+  function wireGoAdd() {
+    page.querySelectorAll("[data-goadd]").forEach((b) => b.onclick = () => {
+      st.tab = "adddel"; st.formJob = null; st.jobId = null; st.reviewId = null; st.formVisit = null; st.equip = null; st.histReport = null;
+      closeSheet(); render();
+    });
+  }
+
   function bindPage(visits) {
     // Job card → job detail
     page.querySelectorAll("[data-job]").forEach((b) => b.onclick = () => openJobCard(b));
@@ -1636,10 +1647,7 @@
     page.querySelectorAll("[data-reopen]").forEach((b) => b.onclick = () => markUnitDone(b.dataset.reopen, false));
     page.querySelectorAll("[data-jfilter]").forEach((b) => b.onclick = () => { const top = page.scrollTop; st.eqFilter = b.dataset.jfilter; render().then(() => { page.scrollTop = top; }); });
     page.querySelectorAll("[data-startjob]").forEach((b) => b.onclick = () => startJob(b.dataset.startjob));
-    page.querySelectorAll("[data-goadd]").forEach((b) => b.onclick = () => {
-      st.tab = "adddel"; st.formJob = null; st.jobId = null; st.reviewId = null; st.formVisit = null; st.equip = null; st.histReport = null;
-      closeSheet(); render();
-    });
+    wireGoAdd();
     page.querySelectorAll("[data-addunits]").forEach((b) => b.onclick = async () => {
       const msg = document.getElementById("addunits-msg"); b.disabled = true; if (msg) msg.textContent = "Loading equipment…";
       let r; try { r = await air.addClientUnits(b.dataset.addunits); } catch (e) { r = { ok: false, message: e.message || "Could not load the equipment." }; }
