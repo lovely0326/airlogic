@@ -568,9 +568,11 @@
       <div class="fd-f"><label for="fd-diag">Diagnosis / findings</label><textarea id="fd-diag" data-fd="diagnosis" rows="3" ${ro} placeholder="What did you find on this unit?">${esc(j.diagnosis || "")}</textarea></div>
       <div class="fd-f"><label for="fd-work">Work performed <small>one item per line</small></label><textarea id="fd-work" data-fd="work_performed" rows="4" ${ro} placeholder="e.g. Cleaned indoor filter">${esc(work.join("\n"))}</textarea></div>
       <div class="fd-f"><label for="fd-recs">Recommendations <small>one item per line</small></label><textarea id="fd-recs" data-fd="recommendations" rows="3" ${ro} placeholder="e.g. Replace capacitor at next visit">${esc(recs.join("\n"))}</textarea></div>`;
-    return `<div class="jd-units-hd">Findings &amp; work · ${esc(j.equipment?.name || "this unit")}</div><div class="card fd-card" id="fd-card">${body}
+    return `<div class="fd-panel" id="fd-panel" role="dialog" aria-modal="true" aria-label="Findings and work" hidden>
+      <div class="fd-sheet"><div class="fd-sheet-hd"><b>Findings &amp; work · ${esc(j.equipment?.name || "this unit")}</b><button type="button" class="fd-close" id="fd-close" aria-label="Close">✕</button></div>
+      <div class="card fd-card" id="fd-card">${body}
       <div class="fd-f"><label>Photos <small>${photos.length} of 12 · saved as soon as you add them</small></label><div class="ph-grid" id="ph-grid">${photoGrid(x, j)}</div></div>
-      ${locked ? "" : `<div class="fd-save"><button type="button" class="btn teal" id="fd-save">Save findings &amp; work</button><div class="fd-state" id="fd-state" role="status" aria-live="polite"></div></div>`}</div>`;
+      ${locked ? "" : `<div class="fd-save"><button type="button" class="btn teal" id="fd-save">Save findings &amp; work</button><div class="fd-state" id="fd-state" role="status" aria-live="polite"></div></div>`}</div></div></div>`;
   }
   // Read-only version, used when a reviewer looks at a submitted report.
   function unitFindingsReadonly(x, j) {
@@ -628,7 +630,7 @@
           data-equip-sub="${esc(eq?.sublocations?.name || "")}">
           <div>
             <div class="jd-unit-name">${esc(eq?.name)}</div>
-            <div class="jd-unit-sub">${esc(eq?.model || "")} · ···${esc(String(eq?.serial_number || "").slice(-4))}${pend || j._pending ? ` · <span class="pend-tag">● not sent</span>` : ""}${hasFindings(x, j) ? ` · <span class="fd-chip">📝 Findings</span>` : ""}</div>
+            <div class="jd-unit-sub">${esc(eq?.model || "")} · ···${esc(String(eq?.serial_number || "").slice(-4))}${pend || j._pending ? ` · <span class="pend-tag">● not sent</span>` : ""}</div>
           </div>
         </button><div class="jd-uside"><span class="jd-state ${isDone ? "is-done" : "is-pending"}">${isDone ? "✅ Done" : "○ Pending"}</span>${mark}</div></div>${foot}</div>`;
       }).join("");
@@ -1152,7 +1154,7 @@
     const tabs = groups.length ? `<div class="rd-tabs" role="tablist" aria-label="Reading sections">${tabBtn(ALL, groups.flatMap((g) => g.rows))}${groups.map((g) => tabBtn(g.name, g.rows)).join("")}</div>` : "";
     const main = groups.map((g) => `<div class="rd-pane" role="tabpanel" id="rdp-${groups.indexOf(g)}" data-pane="${esc(g.name)}" ${active === ALL || g.name === active ? "" : "hidden"}><div class="sec rd-sec">${esc(g.name)}</div><div class="card rd-card">${body(g)}</div></div>`).join("");
     return `<button class="back" data-back-unit>← ${esc(x.visit.clients?.name)}</button>
-      <div class="title">${esc(eq.name)}</div>
+      <div class="u-top"><div class="title">${esc(eq.name)}</div><button type="button" class="fd-open${hasFindings(x, j) ? " has" : ""}" id="fd-open" aria-haspopup="dialog">📝 Findings</button></div>
       ${tabs}
       ${locked ? `<div class="notice" style="margin-bottom:10px">This visit is ${esc(STAGES[stageOf(x.visit)][1].toLowerCase())}, so it can't be edited.</div>` : ""}
       ${(j.checklist_lines || []).length ? `<div class="rd-progw"><div class="rd-prog" id="rd-prog">${prog.done} of ${prog.total} readings complete${isSample(x) ? ` <span class="rd-samp">· sample unit</span>` : ""}</div><div class="rd-bar"><i id="rd-bar" style="width:${prog.total ? Math.round(100 * prog.done / prog.total) : 0}%"></i></div></div>` : `<div class="notice">This unit has no inspection form yet. Tap <b>Sync</b> while online.</div>`}
@@ -1262,6 +1264,13 @@
     });
   }
   function wireUnitFindings() {
+    const panel = document.getElementById("fd-panel"), openBtn = document.getElementById("fd-open");
+    if (panel && openBtn) {
+      const close = () => { panel.hidden = true; openBtn.focus(); };
+      openBtn.onclick = () => { panel.hidden = false; panel.querySelector("textarea")?.focus(); };
+      document.getElementById("fd-close").onclick = close;
+      panel.onclick = (e) => { if (e.target === panel) close(); };
+    }
     page.querySelectorAll("[data-fd]:not([readonly])").forEach((el) => el.oninput = () => { st.fdDirty = true; fdState(); });
     const save = document.getElementById("fd-save");
     if (save) save.onclick = () => withBusy(save, "Saving…", saveUnitFindings);
