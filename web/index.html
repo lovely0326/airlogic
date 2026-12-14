@@ -345,6 +345,10 @@
   .eqt-filters { gap: 10px 14px; }
   .rc-sum { display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 0; padding: 10px 4px; align-items: center; }
   .rc-sum > div { padding: 0 14px; border-left: 1px solid #e3e8ef; min-width: 0; } .rc-sum > div:first-child { border-left: 0; }
+  .dsp-loading { padding: 40px 24px; text-align: center; color: #475569; font-weight: 600; display: flex; gap: 10px; align-items: center; justify-content: center; }
+  .spin.dark { border-color: rgba(15,23,42,.2); border-top-color: #0f766e; }
+  .toast:has(.toast-undo) { pointer-events: auto; }
+  .toast-undo { margin-left: 12px; background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.7); border-radius: 8px; padding: 3px 12px; font: inherit; font-weight: 700; cursor: pointer; }
   .rc-times { display: block; font-size: 11.5px; color: #64748b; margin-top: 2px; }
   .rc-sum label { margin: 0 0 2px; } .rc-sum b { font-size: 14px; display: block; }
   .rc-grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-bottom: 10px; }
@@ -2925,7 +2929,8 @@
       dspHideTip();
       const jobId = (edit || assign).dataset.dspEdit || (assign || edit).dataset.dspAssign;
       const j = dspMgmt.jobs.find((x) => x.v.id === jobId);
-      if (j) openDispatchEditor(j.c.id, jobId, Boolean(assign));
+      if (!j) return;
+      if (assign) openAssignDialog(j.v.id); else openDispatchEditor(j.c.id, jobId, false);
     });
     root.addEventListener("mouseover", (e) => { const el = e.target.closest("[data-dsp-job]"); if (el && !el.contains(e.relatedTarget)) dspShowTip(el); });
     root.addEventListener("mouseout", (e) => { const el = e.target.closest("[data-dsp-job]"); if (el && !el.contains(e.relatedTarget)) dspHideTip(); });
@@ -3123,9 +3128,82 @@
     });
   }
 
+  // Refresh both lists and their counts after a job changes between "Existing Client Concerns" and "Assigned Jobs".
+  function dspRefreshLists() {
+    const a = document.getElementById("dsp-clist"), b = document.getElementById("dsp-alist");
+    if (a) a.innerHTML = dspConcernListHtml();
+    if (b) b.innerHTML = dspAssignedHtml();
+    const counts = document.querySelectorAll("#dsp-mgmt .dsp-panel-hd .dsp-count");
+    const n = dspMgmt.jobs.filter((x) => !dspIsAssigned(x.v)).length;
+    if (counts[0]) counts[0].textContent = n;
+    if (counts[1]) counts[1].textContent = dspMgmt.jobs.length - n;
+  }
+  // A toast with an Undo button (stays 10 seconds).
+  function toastUndo(msg, onUndo) {
+    const t = document.createElement("div");
+    t.className = "toast show ok"; t.innerHTML = `<span>${esc(msg)}</span> <button type="button" class="toast-undo">Undo</button>`;
+    document.body.appendChild(t);
+    const gone = () => { t.classList.remove("show"); setTimeout(() => t.remove(), 300); };
+    t.querySelector(".toast-undo").onclick = async (e) => { e.target.disabled = true; e.target.textContent = "Undoing…"; try { await onUndo(); } finally { gone(); } };
+    setTimeout(gone, 10000);
+  }
+  // Assign: pick who and when, then the job moves straight to "Assigned Jobs". Edit Client is a separate button.
+  async function openAssignDialog(jobId) {
+    const j = dspMgmt.jobs.find((x) => x.v.id === jobId);
+    if (!j) return;
+    openDialog(`<div class="dsp-loading"><span class="spin dark"></span> Loading technicians…</div>`);
+    document.getElementById("dialog").classList.add("dsp-dlg");
+    const { data: techs, error } = await q.techs();
+    if (error) { closeDialog(); toast(error.message, "error"); return; }
+    const seniors = (techs || []).filter((t) => t.role === "senior_tech"), v = j.v;
+    const hm = (t) => new Date(t).toLocaleTimeString("en-GB", { timeZone: "Asia/Manila", hour: "2-digit", minute: "2-digit" });
+    openDialog(`
+      <div class="dsp-dlg-hd"><div><h1>Assign job</h1><div class="muted">${esc(j.c.name)} · ${esc(v.service_details || "Service concern")}</div></div>
+        <button type="button" class="dsp-x" id="as-x" aria-label="Close">&times;</button></div>
+      <div class="dsp-dlg-body">
+        <section class="dsp-sec"><div class="dsp-two">
+          <div><label>Senior Technician</label><select id="as-senior">${dspOpts(seniors, v.senior_technician_id, "— Unassigned —")}</select></div>
+          <div><label>Field Technician</label><select id="as-field">${dspOpts(techs, v.technician_id, "— Unassigned —")}</select></div></div></section>
+        <section class="dsp-sec"><h3>Schedule</h3><div class="dsp-three">
+          <div><label>Visit date</label><input id="as-date" type="date" value="${v.scheduled_at ? dspYmd(v.scheduled_at) : ""}"></div>
+          <div><label>Start time</label><input id="as-time" type="time" value="${v.scheduled_at ? hm(v.scheduled_at) : ""}"></div>
+          <div><label>End time</label><input id="as-end" type="time" value="${v.scheduled_end_at ? hm(v.scheduled_end_at) : ""}"></div></div>
+          <div class="muted dsp-hint">Times are Manila time. End time defaults to 2 hours. The job then shows in the technician's phone.</div></section>
+      </div>
+      <div class="dsp-dlg-ft"><div class="err" id="as-err"></div><button class="btn ghost" id="as-cancel">Cancel</button><button class="btn primary" id="as-go">Assign</button></div>`);
+    document.getElementById("dialog").classList.add("dsp-dlg");
+    document.getElementById("as-x").onclick = closeDialog; document.getElementById("as-cancel").onclick = closeDialog;
+    document.getElementById("as-field").focus();
+    document.getElementById("as-go").onclick = (e) => assignJob(j, techs, e.currentTarget);
+  }
+  async function assignJob(j, techs, btn) {
+    const val = (id) => (document.getElementById(id)?.value || "").trim(), fail = (m) => { document.getElementById("as-err").textContent = m; };
+    const seniorId = val("as-senior") || null, fieldId = val("as-field") || null, date = val("as-date"), time = val("as-time"), endVal = val("as-end");
+    if (!seniorId && !fieldId) return fail("Choose a technician to assign.");
+    if (!date || !time) return fail("Set a visit date and start time so the job shows in the technician's phone.");
+    const scheduled_at = `${date}T${time}:00+08:00`;
+    const scheduled_end_at = endVal ? new Date(`${date}T${endVal}:00+08:00`).toISOString() : new Date(new Date(scheduled_at).getTime() + 2 * 3600 * 1000).toISOString();
+    if (new Date(scheduled_end_at) <= new Date(scheduled_at)) return fail("End time must be after the start time.");
+    const v = j.v, name = (id) => techs.find((t) => t.id === id)?.full_name || null;
+    const before = { technician_id: v.technician_id ?? null, technician_name: v.technician_name ?? null, senior_technician_id: v.senior_technician_id ?? null, scheduled_at: v.scheduled_at ?? null, scheduled_end_at: v.scheduled_end_at ?? null, dispatch_status: v.dispatch_status || "unscheduled", assigned_by: v.assigned_by ?? null, assigned_at: v.assigned_at ?? null };
+    const after = { technician_id: fieldId, technician_name: name(fieldId), senior_technician_id: seniorId, scheduled_at, scheduled_end_at, dispatch_status: v.dispatch_status === "in_progress" ? "in_progress" : "scheduled", assigned_by: me.id, assigned_at: new Date().toISOString() };
+    const write = async (f) => { let r = await db.from("service_visits").update(f).eq("id", v.id).select("id"); if (dspMissingCol(r.error)) { const { scheduled_end_at: _x, ...rest } = f; r = await db.from("service_visits").update(rest).eq("id", v.id).select("id"); } return r; };
+    const res = await withBusy(btn, "Assigning…", () => write(after));
+    if (res.error) return fail(res.error.message);
+    if (!res.data?.length) return fail("This job could not be changed. It may have been removed. Reload the page.");
+    const apply = (f) => { Object.assign(v, f); v.tech = f.technician_id ? { full_name: name(f.technician_id) || f.technician_name } : null; v.senior = f.senior_technician_id ? { full_name: name(f.senior_technician_id) } : null; dspRefreshLists(); };
+    apply(after); closeDialog();
+    toastUndo(`Assigned ${j.c.name}. It is now in Assigned Jobs.`, async () => {
+      const r = await write(before);
+      if (r.error) { toast(r.error.message, "error"); return; }
+      apply(before); toast("Assignment undone. The job is back in Existing Client Concerns.", "ok");
+    });
+  }
+
   // Create a new client (openDispatchEditor(null)) or edit one. Saves the client and its open job together.
   async function openDispatchEditor(clientId = null, jobId = null, assign = false) {
     const creating = !clientId;
+    openDialog(`<div class="dsp-loading"><span class="spin dark"></span> Loading…</div>`);
     const [{ data: client }, { data: techs }, { data: cv }] = await Promise.all([
       creating ? Promise.resolve({ data: {} }) : db.from("clients").select(DSP_CLIENT_COLS).eq("id", clientId).single()
         .then((r) => (dspMissingCol(r.error) ? db.from("clients").select(DSP_CLIENT_BASE).eq("id", clientId).single() : r)),
