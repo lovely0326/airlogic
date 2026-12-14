@@ -39,7 +39,7 @@
   .dl { border: 0; background: rgba(255,255,255,.14); color: #fff; font: inherit; font-size: 13px; font-weight: 600; padding: 7px 12px; border-radius: 999px; min-height: 34px; }
 
   /* content */
-  main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 14px 16px calc(96px + env(safe-area-inset-bottom)); overscroll-behavior: contain; }
+  main { container-type: inline-size; flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 14px 16px calc(96px + env(safe-area-inset-bottom)); overscroll-behavior: contain; }
   .title { font-size: 28px; font-weight: 800; letter-spacing: -.02em; margin: 6px 0 14px; color: var(--text); }
 
   /* list card (iOS-style grouped list) */
@@ -223,11 +223,13 @@
   .jempty b { font-size: 16px; color: var(--text); }
   .jempty p { margin: 0; font-size: 14px; }
   .jempty-btn { margin-top: 10px; min-height: 48px; padding: 0 22px; border: 0; border-radius: 999px; background: var(--accent); color: #fff; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
-  @media (max-width: 375px) {
+  @container (max-width: 350px) {
     .jf-btn { padding: 0 6px; font-size: 13px; gap: 3px; } .jf-btn .ji { display: none; } .jf-n { min-width: 16px; padding: 1px 4px; font-size: 11px; }
-    .jobs-top { padding-left: 12px; padding-right: 12px; margin-left: -16px; margin-right: -16px; }
+    .jobs-top { padding-left: 12px; padding-right: 12px; }
   }
-  @media (max-width: 340px) { .job-filters { gap: 4px; } .jf-btn { font-size: 12.5px; padding: 0 5px; gap: 2px; } }
+  @container (max-width: 300px) { .job-filters { gap: 4px; } .jf-btn { font-size: 12.5px; padding: 0 5px; gap: 2px; } }
+  /* with the date boxes open the bar is tall, so let it scroll away with the list instead of eating the screen */
+  .jobs-top.tall { position: relative; top: 0; }
   /* status badges */
   .job-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 999px; white-space: nowrap; flex: none; }
   .job-badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }

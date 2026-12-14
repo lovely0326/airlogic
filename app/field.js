@@ -361,7 +361,7 @@
     const visits = all.filter((x) => isMine(x.visit));
     if (!visits.length) {
       const s = air.status();
-      return `<div class="notice">${s.code === "syncing" ? "Loading your visits…" : "No visits assigned to you yet. Pull down or open <b>More</b> and tap <b>Sync now</b> to check for new ones."}</div>`;
+      return `<div class="notice">${s.code === "syncing" ? "Loading your visits…" : "No visits assigned to you yet. Open <b>More</b> and tap <b>Sync now</b> to check for new ones."}</div>`;
     }
     // Until the technician picks a filter themselves, open on the first one that has jobs, so a newly assigned
     // job for another day is not hidden behind an empty "Today".
@@ -375,7 +375,7 @@
         <label>From<input type="date" id="job-from" value="${esc(st.jobFrom)}" max="${esc(st.jobTo)}"></label>
         <label>To<input type="date" id="job-to" value="${esc(st.jobTo)}" min="${esc(st.jobFrom)}"></label>
       </div>` : "";
-    return `<div class="jobs-top">
+    return `<div class="jobs-top${st.jobFilter === "custom" ? " tall" : ""}">
       <div class="jsearch">${JIC.search}<input id="job-q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Client, job no., location, issue" aria-label="Search jobs by client, job number, location or issue" value="${esc(st.jobQuery)}"><button type="button" class="jclear" id="job-qx" aria-label="Clear search"${st.jobQuery ? "" : " hidden"}>${JIC.x}</button></div>
       <div class="job-filters" role="group" aria-label="Date filter">${chip("today", "Today")}${chip("upcoming", "Upcoming")}${chip("all", "All")}${chip("custom", "Custom", JIC.cal)}</div>
       ${range}
