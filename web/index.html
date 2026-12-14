@@ -207,6 +207,32 @@
   .reg-card td.num { font-variant-numeric: tabular-nums; color: #374151; }
   .spill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 4px 11px; border-radius: 999px; }
   .spill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  /* Masterlist */
+  .ml-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+  .ml-head h1 { margin: 0; font-size: 24px; } .ml-head .sub { color: #64748b; margin-top: 2px; font-size: 14px; }
+  .ml-head .btn.primary { padding: 11px 18px; font-size: 14px; }
+  .ml-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  .ml-tools .search { flex: 1 1 280px; width: auto; min-width: 0; border-radius: 999px; padding: 10px 16px; }
+  .ml-tools select { flex: none; width: auto; border: 1px solid var(--line); border-radius: 999px; padding: 10px 14px; font: inherit; background: #fff; }
+  .ml-count { margin-left: auto; color: #64748b; font-size: 13px; }
+  .ml-card { background: #fff; border: 1px solid #e3e8ef; border-radius: 12px; overflow: clip; }
+  .ml-scroll { max-height: calc(100vh - 250px); min-height: 220px; overflow: auto; }
+  .ml-card table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .ml-card th { position: sticky; top: 0; z-index: 2; background: #f8fafc; text-align: left; font-size: 12px; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; padding: 10px 14px; border-bottom: 1px solid #e3e8ef; }
+  .ml-card td { padding: 12px 14px; border-top: 1px solid #eef2f7; vertical-align: top; }
+  .ml-card tbody tr:first-child td { border-top: 0; }
+  .ml-card tbody tr.ml-row { cursor: pointer; } .ml-card tbody tr.ml-row:hover { background: #f4faf8; }
+  .ml-card tr.ml-off td { color: #7b8794; } .ml-card tr.ml-off .ml-name b { color: #5b6573; }
+  .ml-name b { display: block; font-size: 14.5px; } .ml-name small { color: #7b8794; }
+  .ml-new { display: inline-block; margin-left: 6px; font-size: 10.5px; font-weight: 800; color: #0f766e; background: #e6f4f1; padding: 2px 7px; border-radius: 999px; vertical-align: middle; }
+  .ml-c div { line-height: 1.5; } .ml-c .muted { color: #7b8794; }
+  .ml-act { text-align: right; white-space: nowrap; }
+  .ml-dlg label { display: block; margin: 12px 0 4px; font-size: 13px; font-weight: 700; }
+  .ml-dlg input, .ml-dlg textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; }
+  .ml-dlg .ml-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } @media (max-width: 600px) { .ml-dlg .ml-2 { grid-template-columns: 1fr; } }
+  .ml-status { display: flex; gap: 8px; margin-top: 4px; } .ml-status label { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; padding: 9px 14px; border: 1.5px solid var(--line); border-radius: 10px; cursor: pointer; flex: 1; }
+  .ml-status input { width: auto; } .ml-status label:has(input:checked) { border-color: #0f766e; background: #e6f4f1; color: #0f766e; }
+  .ml-use { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: #f4f7fb; color: #475569; font-size: 13px; }
   .spill.s-ok { color: #1a7f4b; background: #e8f6ee; }
   .spill.s-warn { color: #8a5d00; background: #fdf3d8; }
   .spill.s-off { color: #7a1f1f; background: #fbe9e9; }
@@ -1024,6 +1050,7 @@
     <div class="wordmark">Standard&nbsp;<span>Airlogic</span></div>
     <button class="tab" data-route="visits">Visits</button>
     <button class="tab" data-route="dispatch" id="tab-dispatch" hidden>Dispatch</button>
+    <button class="tab" data-route="masterlist" id="tab-masterlist" hidden>Masterlist</button>
     <button class="tab" data-route="equipment">Equipment</button>
     <button class="tab" data-route="report">Service Report</button>
     <button class="tab" data-route="invoices">Invoice</button>
@@ -1074,7 +1101,12 @@
 
   // ---------- data access (Supabase tables) ----------
   const q = {
-    clients: () => db.from("clients").select("id,name,address,email,phone").order("name"),
+    clients: async () => {   // clients that can get new work: inactive ones are left out
+      let r = await db.from("clients").select("id,name,address,email,phone,active").order("name");
+      if (dspMissingCol(r.error)) r = await db.from("clients").select("id,name,address,email,phone").order("name");
+      if (!r.error) r.data = (r.data || []).filter((c) => c.active !== false);
+      return r;
+    },
     equipment: () => db.from("equipment").select("id,name,model,serial_number,install_year,status,client_id,sublocation_id,clients(name),sublocations(name),equipment_brands(name),decommission_reason,decommission_requested_by,decommission_requested_at,decommission_decided_at,decommission_reviewer_id,reviewer:profiles!decommission_reviewer_id(full_name),requester:profiles!decommission_requested_by(full_name)").order("name"),
     // Decommission workflow (migration 020)
     seniors: () => db.from("profiles").select("id,full_name").eq("role", "senior_tech").order("full_name"),
@@ -1151,6 +1183,34 @@
         <div class="card" id="list">${table(["Client", "Address", "Email", "Phone"],
           (data || []).map((c) => `<tr data-filter="${esc(c.name)} ${esc(c.address)}"><td><b>${esc(c.name)}</b></td><td>${esc(c.address)}</td><td>${esc(c.email)}</td><td>${esc(c.phone)}</td></tr>`),
           "No clients yet. Add your first client.")}</div>`;
+    },
+
+    // Masterlist: every client in one searchable list. One shared client record, edited in place.
+    async masterlist() {
+      const load = (cols) => db.from("clients").select(cols).order("name").limit(5000);
+      const cr = await dspTry(["id,name,address,email,phone,contact_person,is_new,active", "id,name,address,email,phone,contact_person,is_new", "id,name,address,email,phone,contact_person", "id,name,address,email,phone"], load);
+      if (cr.error) throw cr.error;
+      const [vr, er, ir] = await Promise.all([
+        db.from("service_visits").select("client_id").limit(20000),
+        db.from("equipment").select("client_id").limit(10000),
+        db.from("invoices").select("client_id").limit(20000)
+      ]);
+      const count = (r) => { const m = new Map(); (r.data || []).forEach((x) => m.set(x.client_id, (m.get(x.client_id) || 0) + 1)); return m; };
+      mlUi.clients = cr.data || [];
+      mlUi.activeOk = mlUi.clients.length ? "active" in mlUi.clients[0] : true;   // false until migration 041 adds the column
+      mlUi.use = { visits: count(vr), units: count(er), invoices: count(ir) };
+      return `
+        <div class="ml-head"><div><h1>Masterlist</h1><div class="sub">Every client in one place. Changes here update Job Management, schedules, service reports, equipment and invoices.</div></div>
+          <button class="btn primary" id="ml-add">+ Add Client</button></div>
+        ${mlUi.activeOk ? "" : `<div class="notice" style="margin-bottom:12px">Marking clients inactive needs database migration 041. Until it is run, every client shows as active.</div>`}
+        <div class="ml-tools">
+          <input class="search" id="ml-q" type="search" placeholder="Search name, contact, phone, email or address" autocomplete="off" value="${esc(mlUi.q)}">
+          <select id="ml-status" aria-label="Status"><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select>
+          <span class="ml-count" id="ml-count"></span>
+        </div>
+        <div class="ml-card"><div class="ml-scroll"><table>
+          <thead><tr><th>Client</th><th>Contact</th><th>Address</th><th>Status</th><th></th></tr></thead>
+          <tbody id="ml-body"></tbody></table></div></div>`;
     },
 
     // Equipment Registry: All Equipment (grouped, filterable), Waiting for Approval, Activity Log side panel
@@ -1354,7 +1414,7 @@
       if (dspUi.tab === "management") {
         const loadClients = (cols) => db.from("clients").select(cols).order("name");
         const loadVisits = (cols) => db.from("service_visits").select(cols).order("scheduled_at", { ascending: true, nullsFirst: false }).limit(2000);
-        let [cr, vr] = await Promise.all([dspTry([DSP_CLIENT_COLS + ",is_new,created_at", DSP_CLIENT_COLS], loadClients), dspTry([DSP_VISIT_COLS + ",scheduled_end_at" + DSP_VISIT_EXTRA + DSP_VISIT_LINK, DSP_VISIT_COLS + ",scheduled_end_at" + DSP_VISIT_EXTRA, DSP_VISIT_COLS + ",scheduled_end_at", DSP_VISIT_COLS, DSP_VISIT_BASE], loadVisits)]);
+        let [cr, vr] = await Promise.all([dspTry([DSP_CLIENT_COLS + ",is_new,created_at,active", DSP_CLIENT_COLS + ",is_new,created_at", DSP_CLIENT_COLS], loadClients), dspTry([DSP_VISIT_COLS + ",scheduled_end_at" + DSP_VISIT_EXTRA + DSP_VISIT_LINK, DSP_VISIT_COLS + ",scheduled_end_at" + DSP_VISIT_EXTRA, DSP_VISIT_COLS + ",scheduled_end_at", DSP_VISIT_COLS, DSP_VISIT_BASE], loadVisits)]);
         if (dspMissingCol(cr.error)) cr = await db.from("clients").select(DSP_CLIENT_BASE).order("name");
         if (cr.error || vr.error) throw (cr.error || vr.error);
         body = dispatchManagementHtml(cr.data || [], dspVisits(vr.data));
@@ -1431,7 +1491,7 @@
     const pill = document.getElementById("who-role-pill");
     if (pill) pill.innerHTML = label ? `<span class="role-pill ${cls}">${esc(label)}</span>` : "";
     document.querySelectorAll(".tab[data-route]").forEach((t) => {
-      t.hidden = (t.dataset.route === "invoices" && !isManager()) || (t.dataset.route === "dispatch" && !isSeniorOrAbove());
+      t.hidden = (t.dataset.route === "invoices" && !isManager()) || ((t.dataset.route === "dispatch" || t.dataset.route === "masterlist") && !isSeniorOrAbove());
     });
   }
 
@@ -1780,7 +1840,77 @@
     applyEqFilters();
   }
 
+  // ---------- Masterlist ----------
+  const mlUi = { q: "", status: "all", clients: [], use: { visits: new Map(), units: new Map(), invoices: new Map() }, activeOk: true };
+  const mlIsActive = (c) => c.active !== false;
+  function mlPaint() {
+    const body = document.getElementById("ml-body"); if (!body) return;
+    const term = mlUi.q.trim().toLowerCase();
+    const rows = mlUi.clients.filter((c) => (mlUi.status === "all" || (mlUi.status === "active") === mlIsActive(c)) &&
+      (!term || [c.name, c.contact_person, c.phone, c.email, c.address].filter(Boolean).join(" ").toLowerCase().includes(term)));
+    const n = mlUi.clients.length;
+    document.getElementById("ml-count").textContent = rows.length === n ? `${n} ${n === 1 ? "client" : "clients"}` : `${rows.length} of ${n} clients`;
+    body.innerHTML = rows.length ? rows.map((c) => {
+      const v = mlUi.use.visits.get(c.id) || 0, u = mlUi.use.units.get(c.id) || 0;
+      const contact = [c.contact_person && `<div><b>${esc(c.contact_person)}</b></div>`, c.phone && `<div>${esc(c.phone)}</div>`, c.email && `<div class="muted">${esc(c.email)}</div>`].filter(Boolean).join("");
+      return `<tr class="ml-row${mlIsActive(c) ? "" : " ml-off"}" data-ml="${esc(c.id)}">
+        <td class="ml-name"><b>${esc(c.name)}${c.is_new ? `<span class="ml-new">New</span>` : ""}</b><small>${v} ${v === 1 ? "visit" : "visits"} · ${u} ${u === 1 ? "unit" : "units"}</small></td>
+        <td class="ml-c">${contact || `<span class="muted">No contact details</span>`}</td>
+        <td>${c.address ? esc(c.address) : `<span class="muted">—</span>`}</td>
+        <td><span class="spill ${mlIsActive(c) ? "s-ok" : "s-off"}">${mlIsActive(c) ? "Active" : "Inactive"}</span></td>
+        <td class="ml-act"><button class="btn btn-sm" data-ml-edit="${esc(c.id)}">Edit</button></td></tr>`;
+    }).join("") : `<tr><td colspan="5" class="empty">${n ? "No clients match your search." : "No clients yet. Use Add Client to create the first one."}</td></tr>`;
+  }
+  function mlDialog(id) {
+    const c = id ? mlUi.clients.find((x) => x.id === id) : null;
+    if (id && !c) return;
+    const v = mlUi.use.visits.get(id) || 0, u = mlUi.use.units.get(id) || 0, inv = mlUi.use.invoices.get(id) || 0;
+    openDialog(`<div class="ml-dlg"><h1>${c ? "Edit client" : "Add client"}</h1>
+      <label for="ml-f-name">Client name</label><input id="ml-f-name" value="${esc(c?.name || "")}" autocomplete="off">
+      <div class="ml-2"><div><label for="ml-f-person">Contact person</label><input id="ml-f-person" value="${esc(c?.contact_person || "")}"></div>
+        <div><label for="ml-f-phone">Phone</label><input id="ml-f-phone" value="${esc(c?.phone || "")}"></div></div>
+      <label for="ml-f-email">Email</label><input id="ml-f-email" type="email" value="${esc(c?.email || "")}">
+      <label for="ml-f-address">Address</label><textarea id="ml-f-address" rows="2">${esc(c?.address || "")}</textarea>
+      ${mlUi.activeOk ? `<label>Status</label><div class="ml-status"><label><input type="radio" name="ml-st" value="active" ${!c || mlIsActive(c) ? "checked" : ""}> Active</label><label><input type="radio" name="ml-st" value="inactive" ${c && !mlIsActive(c) ? "checked" : ""}> Inactive</label></div>
+        <div class="muted" style="font-size:12.5px;margin-top:6px">Inactive clients are kept with all their visits, reports, equipment and invoices. They just don't show up when you create new work.</div>` : ""}
+      ${c ? `<div class="ml-use">Linked records, all updated by this edit: ${v} ${v === 1 ? "visit" : "visits"}, ${u} equipment ${u === 1 ? "unit" : "units"}, ${inv} ${inv === 1 ? "invoice" : "invoices"}.</div>` : ""}
+      <div class="err" id="ml-err"></div>
+      <div class="row"><button class="btn ghost" id="ml-cancel">Cancel</button><button class="btn primary" id="ml-save">${c ? "Save changes" : "Add client"}</button></div></div>`);
+    $("#ml-f-name").focus();
+    $("#ml-cancel").onclick = closeDialog;
+    $("#ml-save").onclick = async () => {
+      const val = (k) => $("#ml-f-" + k).value.trim();
+      const name = val("name"); const err = $("#ml-err"); err.textContent = "";
+      if (!name) { err.textContent = "Client name is required."; return; }
+      const dup = mlUi.clients.find((x) => x.id !== id && (x.name || "").trim().toLowerCase() === name.toLowerCase());
+      if (dup) { err.textContent = `"${dup.name}" is already in the Masterlist. Edit that client instead of adding a second one.`; return; }
+      const fields = { name, contact_person: val("person") || null, phone: val("phone") || null, email: val("email") || null, address: val("address") || null };
+      const stEl = document.querySelector('input[name="ml-st"]:checked');
+      if (mlUi.activeOk && stEl) fields.active = stEl.value === "active";
+      let r;
+      try {
+        r = await withBusy($("#ml-save"), "Saving…", async () => {
+          if (c) return db.from("clients").update(fields).eq("id", id);
+          let x = await dspInsertClient(fields, true);
+          if (dspMissingCol(x.error)) { const { active, ...older } = fields; x = await dspInsertClient(older, true); }   // before migration 041
+          return x;
+        });
+      } catch (e) { r = { error: e }; }
+      if (r?.error) { err.textContent = r.error.message || "Could not save this client."; return; }
+      closeDialog(); toast(c ? "Client saved. It is updated everywhere that client is used." : "Client added.", "ok"); render("masterlist");
+    };
+  }
+  function wireMasterlist() {
+    mlPaint();
+    const q = $("#ml-q"), sel = $("#ml-status"); sel.value = mlUi.status;
+    q.addEventListener("input", () => { mlUi.q = q.value; mlPaint(); });
+    sel.addEventListener("change", () => { mlUi.status = sel.value; mlPaint(); });
+    $("#ml-add").onclick = () => mlDialog(null);
+    $("#ml-body").addEventListener("click", (e) => { const t = e.target.closest("[data-ml]"); if (t) mlDialog(t.dataset.ml); });
+  }
+
   function wirePage() {
+    if (current === "masterlist") { wireMasterlist(); return; }
     if (current === "settings") {
       $("#set-live").onchange = (e) => { try { localStorage.setItem("al-live", e.target.checked ? "on" : "off"); } catch (x) { /* ignore */ } toast(e.target.checked ? "Automatic refresh is on." : "Automatic refresh is off.", "ok"); render("settings"); };
       $("#set-refresh").onclick = () => { $("#set-ref-msg").textContent = "Refreshed " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + ". Open Service Report or Dispatch to see the latest."; };
@@ -3584,7 +3714,7 @@
     return r;
   }
   async function openConcernEditor() {
-    const clients = dspMgmt.clients || [];
+    const clients = (dspMgmt.clients || []).filter((c) => c.active !== false);
     openDialog(`
       <div class="dsp-dlg-hd">
         <div><h1>New Concern</h1><div class="muted">Log a customer's issue. Assign a technician and schedule from the list afterwards.</div></div>
