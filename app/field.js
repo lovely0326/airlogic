@@ -659,7 +659,6 @@
       ${stage === "returned" ? `<div class="jd-review-notes">↩ <b>Reviewer notes:</b><br>${esc(v.review_notes)}</div>` : ""}
       <div class="jd-action">${actionBtn}</div>
       ${total > 0 ? `<div class="jd-units-hd">Equipment (${total})</div>${filterBar}<div class="jd-units">${equipRows || `<div class="notice">${emptyMsg}</div>`}</div>` : `<div class="notice">No equipment is linked to this visit yet.<br><button class="btn teal" style="margin-top:10px" data-addunits="${esc(v.id)}">Load this client's equipment</button><div class="sub" id="addunits-msg" style="margin-top:8px"></div></div>`}
-      ${visitNotesLegacy(x)}
       ${canSubmit ? `<div class="jd-submit-row"><div class="sub" style="color:#15803d;margin:0 2px 8px;font-weight:600">All ${total} units are done. Submit the visit when you are ready.</div><button class="btn teal" data-submitjob="${esc(vid)}">Submit for Review →</button></div>` : (!locked && total > 0 ? `<div class="sub" style="color:#6b7587;margin:8px 2px">Tap Mark Done on each unit to submit this visit (${done} of ${total} done).</div>` : "")}`;
   }
 
@@ -1193,7 +1192,7 @@
   // ---- Findings & work for one AC unit: its own Save button, saved under that unit ----
   function readFindings() {
     const f = {};
-    page.querySelectorAll("[data-fd]").forEach((el) => { f[el.dataset.fd] = el.dataset.fd === "diagnosis" ? el.value : splitLines(el.value); });
+    document.querySelectorAll("[data-fd]").forEach((el) => { f[el.dataset.fd] = el.dataset.fd === "diagnosis" ? el.value : splitLines(el.value); });
     return f;
   }
   // Saved -> Syncing -> Synced. "Synced" only once the server has confirmed it and nothing is left waiting.
@@ -1266,17 +1265,19 @@
   function wireUnitFindings() {
     const panel = document.getElementById("fd-panel"), openBtn = document.getElementById("fd-open");
     if (panel && openBtn) {
-      const close = () => { panel.hidden = true; openBtn.focus(); };
-      openBtn.onclick = () => { panel.hidden = false; panel.querySelector("textarea")?.focus(); };
+      // The page sits in a scroll container that would trap a full-screen layer, so the panel is moved to the app frame while open.
+      document.querySelectorAll(".app > .fd-panel").forEach((o) => { if (o !== panel) o.remove(); });
+      const close = () => { panel.hidden = true; page.appendChild(panel); openBtn.focus(); };
+      openBtn.onclick = () => { const app = document.querySelector(".app"); app.appendChild(panel); app.scrollTop = 0; panel.hidden = false; panel.querySelector("textarea")?.focus({ preventScroll: true }); app.scrollTop = 0; };
       document.getElementById("fd-close").onclick = close;
       panel.onclick = (e) => { if (e.target === panel) close(); };
     }
-    page.querySelectorAll("[data-fd]:not([readonly])").forEach((el) => el.oninput = () => { st.fdDirty = true; fdState(); });
+    document.querySelectorAll("[data-fd]:not([readonly])").forEach((el) => el.oninput = () => { st.fdDirty = true; fdState(); });
     const save = document.getElementById("fd-save");
     if (save) save.onclick = () => withBusy(save, "Saving…", saveUnitFindings);
     const grid = () => document.getElementById("ph-grid");
     const bindAdd = () => {
-      const addPh = page.querySelector("[data-add-photo]"), phIn = document.getElementById("ph-in");
+      const addPh = document.querySelector("[data-add-photo]"), phIn = document.getElementById("ph-in");
       if (!addPh || !phIn) return;
       addPh.onclick = () => phIn.click();
       phIn.onchange = async () => {

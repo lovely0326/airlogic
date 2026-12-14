@@ -441,9 +441,9 @@
   .u-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; } .u-top .title { min-width: 0; margin-right: 0; }
   .fd-open { flex: none; margin-top: 8px; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1.5px solid #0f766e; background: #e6f4f1; color: #0f766e; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; position: relative; }
   .fd-open.has::after { content: ""; position: absolute; top: 4px; right: 6px; width: 9px; height: 9px; border-radius: 50%; background: #f59e0b; border: 2px solid #fff; box-sizing: content-box; }
-  .fd-panel { position: fixed; inset: 0; z-index: 60; background: rgba(15, 23, 42, .45); display: flex; align-items: flex-end; justify-content: center; }
+  .fd-panel { position: absolute; inset: 0; z-index: 60; background: rgba(15, 23, 42, .45); display: flex; align-items: flex-end; justify-content: center; }
   .fd-panel[hidden] { display: none; }
-  .fd-sheet { width: 100%; max-width: 520px; max-height: 88vh; overflow-y: auto; background: #f2f2f7; border-radius: 18px 18px 0 0; padding: 0 0 18px; animation: sheetUp .22s ease-out; }
+  .fd-sheet { width: 100%; max-width: 520px; max-height: 88%; overflow-y: auto; background: #f2f2f7; border-radius: 18px 18px 0 0; padding: 0 0 18px; animation: sheetUp .22s ease-out; }
   .fd-sheet-hd { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px; background: #f2f2f7; font-size: 16px; }
   .fd-close { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: #e2e8f0; font-size: 16px; cursor: pointer; }
   .rv-unit-find { margin-top: 6px; font-size: 13px; line-height: 1.45; color: #374151; } .rv-unit-find.muted { color: var(--hint); }
