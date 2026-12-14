@@ -70,8 +70,15 @@
   // Every active unit with its client and room, for the History tab (works offline once downloaded).
   async function downloadRegistry() {
     if (!navigator.onLine) return;
-    const reg = await sb.from("equipment").select("id,name,model,serial_number,install_year,client_id,clients(name),sublocations(name)").eq("active", true).order("name").limit(3000);
-    if (!reg.error) await kvSet("registry", reg.data || []);
+    const lists = [
+      "id,name,model,serial_number,install_year,client_id,refrigerant,compressor_brand,clients(name,address),sublocations(name),equipment_brands(name),equipment_categories(name),equipment_hp(label)",
+      "id,name,model,serial_number,install_year,client_id,clients(name,address),sublocations(name)",
+      "id,name,model,serial_number,install_year,client_id,clients(name),sublocations(name)",
+    ];
+    for (const cols of lists) {
+      const reg = await sb.from("equipment").select(cols).eq("active", true).order("name").limit(3000);
+      if (!reg.error) { await kvSet("registry", reg.data || []); return; }
+    }
   }
 
   const SYNC_CLS = { synced: "ok", syncing: "wait", waiting: "wait", failed: "bad" };
@@ -285,6 +292,167 @@
         <thead><tr><th class="hist-field-col">Field &amp; Standard</th>${dateHeaders}</tr></thead>
         <tbody>${rows.join("")}</tbody>
       </table></div>`;
+  }
+
+  // ---------- Units area: All Locations → client equipment → unit readings (read-only) ----------
+  const normTxt = (t) => String(t || "").toLowerCase();
+  async function fetchUnitReadCounts(ids) {
+    if (!ids.length) return {};
+    const key = "readCounts", cache = (await kvGet(key)) || {};
+    if (!navigator.onLine) return cache;
+    const { data, error } = await sb.from("service_jobs").select("equipment_id, visit_date, checklist_lines(value), reading_lines(value)").in("equipment_id", ids).limit(5000);
+    if (error) return cache;
+    const best = {};
+    (data || []).forEach((j) => {
+      const n = (j.checklist_lines || []).filter((c) => c.value != null && c.value !== "").length + (j.reading_lines || []).filter((r) => r.value != null && r.value !== "").length;
+      if (!n) return;
+      const cur = best[j.equipment_id];
+      if (!cur || String(j.visit_date || "") > cur.d) best[j.equipment_id] = { n, d: String(j.visit_date || "") };
+    });
+    const out = { ...cache }; ids.forEach((id) => { out[id] = best[id] ? best[id].n : 0; });
+    await kvSet(key, out); return out;
+  }
+  // Every saved reading for one unit, newest visit first. Cached so it still opens offline.
+  async function fetchUnitReadings(equipmentId) {
+    const ck = "ur:" + equipmentId;
+    if (!navigator.onLine) return { rows: (await kvGet(ck)) || null, offline: true };
+    const { data, error } = await sb.from("service_jobs")
+      .select("id, service_visits(visit_date, technician_name, reference, state), checklist_lines(key,label,value,standard,phase,section), reading_lines(value,is_out_of_range,measurement_fields(name,unit,standard,section,sequence))")
+      .eq("equipment_id", equipmentId).order("visit_date", { foreignTable: "service_visits", ascending: false }).limit(40);
+    if (error) return { rows: (await kvGet(ck)) || null, error: true };
+    const jobs = (data || []).filter((j) => (j.checklist_lines || []).some((c) => c.value != null && c.value !== "") || (j.reading_lines || []).some((r) => r.value != null && r.value !== ""))
+      .sort((a, b) => String(b.service_visits?.visit_date || "").localeCompare(String(a.service_visits?.visit_date || ""))).slice(0, 10);
+    await kvSet(ck, jobs); return { rows: jobs };
+  }
+  // Rows for the table: one per inspection item, grouped by section, with a value per visit. Only items someone actually recorded.
+  function buildReadingTable(jobs) {
+    const secs = new Map();
+    const put = (sec, id, label, unit, std, order, ji, val, bad) => {
+      if (val == null || val === "") return;
+      if (!secs.has(sec)) secs.set(sec, new Map());
+      const m = secs.get(sec); if (!m.has(id)) m.set(id, { label, unit, std, order, vals: {} });
+      const r = m.get(id); r.vals[ji] = { v: String(val), bad }; if (!r.std && std) r.std = std;
+    };
+    jobs.forEach((j, ji) => {
+      (j.checklist_lines || []).forEach((c) => { const sec = rdSection(c), n = keyNo(c); put(sec, "c:" + c.key, c.label || c.key, UNITS[c.key] || "", c.standard, (c.phase ?? 0) * 1000 + n, ji, c.value, false); });
+      (j.reading_lines || []).forEach((r) => { const f = r.measurement_fields; if (f) put(rdSectionName(f.section), "r:" + f.name, f.name, f.unit || "", f.standard, 100000 + (f.sequence || 0), ji, r.value, r.is_out_of_range); });
+    });
+    const order = [...secs.keys()].sort((a, b) => { const ia = RD_SECTIONS.indexOf(a), ib = RD_SECTIONS.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); });
+    return order.map((name) => ({ name, rows: [...secs.get(name).values()].sort((a, b) => a.order - b.order) }));
+  }
+  const stdTxt = (t) => { const x = String(t || "").trim(); return !x || x === "—" ? "—" : /^per btu rating$/i.test(x) ? "Per rating" : x; };
+  function readingsTableHtml(jobs, secName) {
+    const tables = buildReadingTable(jobs);
+    if (!tables.length) return `<div class="notice">No readings have been saved for this unit yet.</div>`;
+    const sec = tables.find((t) => t.name === secName) || tables[0];
+    const chips = tables.map((t) => `<button type="button" class="ur-chip ${t.name === sec.name ? "on" : ""}" data-ursec="${esc(t.name)}">${esc(t.name)}</button>`).join("");
+    const head = jobs.map((j) => { const d = j.service_visits?.visit_date ? new Date(j.service_visits.visit_date) : null;
+      return `<th>${d ? esc(d.toLocaleString("en", { month: "short", day: "numeric" }) + " '" + String(d.getFullYear()).slice(2)) : "—"}<small>${d ? esc(d.toLocaleString("en", { weekday: "short" }) + " " + d.toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hour12: false })) : ""}</small><small>${esc(j.service_visits?.technician_name || "")}</small></th>`; }).join("");
+    const body = sec.rows.map((r) => `<tr><th scope="row" class="ur-item"><b>${esc(r.label)}</b>${r.unit ? ` <span>(${esc(r.unit)})</span>` : ""}</th><td class="ur-std">${esc(stdTxt(r.std))}</td>${jobs.map((_, i) => {
+      const x = r.vals[i]; if (!x) return `<td class="ur-v none">—</td>`;
+      const good = /^(normal|no leak|clean)$/i.test(x.v.split(" — ")[0]);
+      return `<td class="ur-v ${x.bad ? "bad" : good ? "ok" : /^(needs|leak)/i.test(x.v) ? "warn" : ""}">${good && x.v.indexOf(" — ") < 0 ? "✓" : esc(x.v)}</td>`; }).join("")}</tr>`).join("");
+    return `<div class="ur-chips" role="tablist" aria-label="Reading categories">${chips}</div>
+      <div class="ur-wrap"><table class="ur-tbl"><thead><tr><th class="ur-item">Inspection Item (Unit)</th><th>Manufacturer Standard</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+  }
+
+  async function unitsRegistry(visits) {
+    let reg = (await kvGet("registry")) || [];
+    if (!reg.length && navigator.onLine) { try { await downloadRegistry(); reg = (await kvGet("registry")) || []; } catch (e) { /* use what is on the phone */ } }
+    return historyUnits(visits, reg).map((u) => ({ ...u.eq, _sub: u.sub, _client: u.client, _cid: u.eq.client_id || u.client, _addr: u.eq.clients?.address || "" }));
+  }
+  function clientList(units) {
+    const m = new Map();
+    units.forEach((u) => { if (!m.has(u._cid)) m.set(u._cid, { id: u._cid, name: u._client, addr: u._addr, units: [] }); const c = m.get(u._cid); if (!c.addr && u._addr) c.addr = u._addr; c.units.push(u); });
+    return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }
+  const unitMatches = (u, q) => !q || normTxt([u.name, u.model, u.serial_number, u._sub].join(" ")).includes(q);
+  function locationsHtml(clients, q) {
+    const words = normTxt(q).split(/\s+/).filter(Boolean);
+    const hit = (c) => !words.length || words.every((w) => normTxt(c.name + " " + c.addr).includes(w) || c.units.some((u) => unitMatches(u, w)));
+    const list = clients.filter(hit);
+    if (!list.length) return `<div class="notice">Nothing matches "${esc(q)}".</div>`;
+    return list.map((c) => {
+      const um = words.length ? c.units.filter((u) => words.every((w) => unitMatches(u, w)) && !words.every((w) => normTxt(c.name + " " + c.addr).includes(w))) : [];
+      return `<button class="loc-card" data-uc="${esc(c.id)}"><span class="loc-ic" aria-hidden="true">🏢</span><span class="loc-tx"><b>${esc(c.name)}</b>
+        ${c.addr ? `<small>📍 ${esc(c.addr)}</small>` : ""}<small>❄ ${c.units.length} equipment unit${c.units.length === 1 ? "" : "s"}</small>
+        ${um.length ? `<small class="loc-hit">Matches: ${esc(um.slice(0, 3).map((u) => u.name).join(", "))}${um.length > 3 ? "…" : ""}</small>` : ""}</span><span class="unit-chev">›</span></button>`; }).join("");
+  }
+  function clientUnitsHtml(c, q, subSel, counts) {
+    const words = normTxt(q).split(/\s+/).filter(Boolean);
+    const units = c.units.filter((u) => words.every((w) => unitMatches(u, w)));
+    const subs = [...new Set(c.units.map((u) => u._sub))].sort((a, b) => a.localeCompare(b));
+    const shown = units.filter((u) => !subSel || u._sub === subSel);
+    const chips = subs.length > 1 ? `<div class="ur-chips"><button type="button" class="ur-chip ${!subSel ? "on" : ""}" data-usub="">All</button>${subs.map((x) => `<button type="button" class="ur-chip ${subSel === x ? "on" : ""}" data-usub="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : "";
+    const by = new Map(); shown.forEach((u) => { if (!by.has(u._sub)) by.set(u._sub, []); by.get(u._sub).push(u); });
+    const rows = [...by].sort((a, b) => a[0].localeCompare(b[0])).map(([sub, list]) => `<div class="unit-sub-hd">${esc(sub.toUpperCase())} (${list.length})</div>` + list.sort((a, b) => String(a.name).localeCompare(String(b.name))).map((u) => {
+      const n = counts ? counts[u.id] : undefined;
+      return `<button class="unit-row" data-ueq="${esc(u.id)}"><div><div class="unit-row-name">${esc(u.name)}</div><div class="unit-row-meta">${esc([u.model, u.serial_number ? "SN " + u.serial_number : ""].filter(Boolean).join(" • ") || "—")}</div><div class="unit-row-meta">${esc(u._sub)}</div></div>
+        <span class="ur-badge ${n > 0 ? "has" : ""}">${n == null ? "…" : n > 0 ? n + (n === 1 ? " reading" : " readings") : "No readings yet"}</span><span class="unit-chev">›</span></button>`; }).join("")).join("");
+    return { chips, rows: rows || `<div class="notice">No units match.</div>` };
+  }
+  function unitDetailsHtml(u) {
+    const f = (k, v) => v ? `<div class="ud-row"><span>${esc(k)}</span><b>${esc(v)}</b></div>` : "";
+    return `<div class="card ud-card">${f("Client", u._client)}${f("Address", u._addr)}${f("Location", u._sub)}${f("Brand", u.equipment_brands?.name)}${f("Type", u.equipment_categories?.name)}${f("Model", u.model)}${f("Serial number", u.serial_number)}${f("Capacity", u.equipment_hp?.label)}${f("Refrigerant", u.refrigerant)}${f("Compressor", u.compressor_brand)}${f("Installed", u.install_year)}</div><div id="svc-log"><div class="notice">Loading service history…</div></div>`;
+  }
+
+  async function renderUnitsArea(visits) {
+    const units = await unitsRegistry(visits);
+    if (!units.length) { page.innerHTML = `<div class="title">Units</div><div class="notice">No units on this phone yet. Connect to the internet and tap <b>Download</b> under More.</div>`; return; }
+    const clients = clientList(units);
+    const client = st.uc != null ? clients.find((c) => String(c.id) === String(st.uc)) : null;
+    const unit = client && st.ueq ? client.units.find((u) => u.id === st.ueq) : null;
+    page.scrollTop = 0;
+
+    if (unit) {                                                   // screen 3: one unit, view-only
+      const sum = [unit.equipment_brands?.name, unit.model, unit.serial_number ? "SN " + unit.serial_number : "", unit._sub].filter(Boolean).join(" • ");
+      page.innerHTML = `<button class="back" data-uback>← ${esc(client.name)}</button>
+        <div class="ur-top"><div><div class="title" style="margin:0">${esc(unit.name)}</div><div class="ur-sum">${esc(sum)}</div></div><span class="ur-ro">🔒 Read-only</span></div>
+        <div class="ur-tabs" role="tablist"><button class="ur-tab ${st.etab !== "details" ? "on" : ""}" data-etab="readings">Readings</button><button class="ur-tab ${st.etab === "details" ? "on" : ""}" data-etab="details">Unit Details</button></div>
+        <div id="ur-body"><div class="notice">Loading readings…</div></div>`;
+      page.querySelector("[data-uback]").onclick = () => { st.ueq = null; st.etab = null; st.rsec = null; render(); };
+      page.querySelectorAll("[data-etab]").forEach((b) => b.onclick = () => { st.etab = b.dataset.etab; renderUnitsArea(visits); });
+      const body = document.getElementById("ur-body");
+      if (st.etab === "details") {
+        body.innerHTML = unitDetailsHtml(unit);
+        fetchUnitServiceLog(unit.id).then((logs) => { const el = document.getElementById("svc-log"); if (el) el.innerHTML = renderServiceLog(logs); }).catch(() => { const el = document.getElementById("svc-log"); if (el) el.innerHTML = `<div class="notice">Could not load service history.</div>`; });
+        return;
+      }
+      const draw = (res) => {
+        const el = document.getElementById("ur-body"); if (!el || st.etab === "details") return;
+        if (!res.rows) { el.innerHTML = `<div class="notice">${res.offline ? "Readings need an internet connection the first time you open a unit." : "Could not load readings."}</div>`; return; }
+        el.innerHTML = (res.offline ? `<div class="notice">Offline — showing the last readings saved on this phone.</div>` : "") + readingsTableHtml(res.rows, st.rsec);
+        el.querySelectorAll("[data-ursec]").forEach((b) => b.onclick = (ev) => { st.rsec = b.dataset.ursec; draw(res); const on = document.querySelector(".ur-chip.on"); if (on) on.scrollIntoView({ inline: "center", block: "nearest" }); });
+        const on = el.querySelector(".ur-chip.on"); if (on) on.scrollIntoView({ inline: "center", block: "nearest" });
+      };
+      fetchUnitReadings(unit.id).then(draw).catch(() => draw({ rows: null, error: true }));
+      return;
+    }
+
+    if (client) {                                                  // screen 2: the client's equipment
+      page.innerHTML = `<button class="back" data-ubackl>← All Locations</button>
+        <div class="title" style="margin-bottom:2px">${esc(client.name)}</div><div class="ur-sum" style="margin-bottom:10px">${client.addr ? "📍 " + esc(client.addr) + " · " : ""}${client.units.length} unit${client.units.length === 1 ? "" : "s"}</div>
+        <input class="u-search" id="u-search" type="search" placeholder="Search units (name, model, serial)…" value="${esc(st.usearch2 || "")}" aria-label="Search units">
+        <div id="u-chips"></div><div id="u-rows" class="unit-list"></div>`;
+      page.querySelector("[data-ubackl]").onclick = () => { st.uc = null; st.usub = null; st.usearch2 = ""; render(); };
+      const counts = (await kvGet("readCounts")) || null;
+      const paint = (cn) => {
+        const r = clientUnitsHtml(client, st.usearch2, st.usub, cn);
+        document.getElementById("u-chips").innerHTML = r.chips; document.getElementById("u-rows").innerHTML = r.rows;
+        page.querySelectorAll("[data-usub]").forEach((b) => b.onclick = () => { st.usub = b.dataset.usub || null; paint(cn); });
+        page.querySelectorAll("[data-ueq]").forEach((b) => b.onclick = () => { st.ueq = b.dataset.ueq; st.etab = null; st.rsec = null; render(); });
+      };
+      let cur = counts; paint(cur);
+      document.getElementById("u-search").oninput = (e) => { st.usearch2 = e.target.value; paint(cur); };
+      fetchUnitReadCounts(client.units.map((u) => u.id)).then((c) => { if (st.uc == null || st.ueq) return; cur = c; paint(cur); });
+      return;
+    }
+
+    page.innerHTML = `<div class="loc-hd"><span class="loc-big" aria-hidden="true">🏢</span><div><div class="title" style="margin:0">All Locations</div><div class="ur-sum">Clients, locations, and their equipment units</div></div></div>
+      <input class="u-search" id="u-search" type="search" placeholder="Search client, location, or unit…" value="${esc(st.usearch || "")}" aria-label="Search locations">
+      <div id="u-list"></div>`;
+    const paint = () => { document.getElementById("u-list").innerHTML = locationsHtml(clients, st.usearch); page.querySelectorAll("[data-uc]").forEach((b) => b.onclick = () => { st.uc = b.dataset.uc; st.usub = null; st.usearch2 = ""; render(); }); };
+    paint(); document.getElementById("u-search").oninput = (e) => { st.usearch = e.target.value; paint(); };
   }
 
   // ---------- screens ----------
@@ -1134,6 +1302,7 @@
       : [all[0], all[2], all[3], all[5]];
     nav.innerHTML = tabs.map(t => `<button data-tab="${t.id}">${t.svg}${esc(t.label)}</button>`).join("");
     nav.querySelectorAll("button").forEach((b) => b.onclick = () => {
+      if (b.dataset.tab === "units" && st.tab === "units") { st.uc = null; st.ueq = null; st.etab = null; st.rsec = null; st.usub = null; st.usearch2 = ""; }
       st.tab = b.dataset.tab;
       st.formJob = null; st.jobId = null; st.reviewId = null; st.formVisit = null; st.equip = null;
       closeSheet(); render();
@@ -1166,38 +1335,6 @@
     }
     if (st.formVisit != null) { st.formJob = null; st.formVisit = null; }   // that unit is gone from this phone
 
-    // Unit history (units tab + equip selected)
-    if (st.tab === "units" && st.equip?.id) {
-      const eq = st.equip;
-      page.innerHTML = `<div class="unit-detail-hd">
-        <button class="back" data-back-equip>← Units</button>
-        <span class="unit-detail-id">${esc(eq.name)} ···${esc(String(eq.serial || "").slice(-4))}</span>
-      </div>
-      <div id="svc-log"><div class="notice">Loading service history…</div></div>
-      <div id="hist-content"><div class="notice">Loading readings…</div></div>`;
-      page.querySelector("[data-back-equip]").onclick = async () => {
-        st.equip = null; st.histSection = null;
-        await render();
-        page.scrollTop = st.unitsScrollTop || 0;
-      };
-      fetchUnitServiceLog(eq.id)
-        .then((logs) => { const el = document.getElementById("svc-log"); if (el) el.innerHTML = renderServiceLog(logs); })
-        .catch(() => { const el = document.getElementById("svc-log"); if (el) el.innerHTML = `<div class="notice">Could not load service history.</div>`; });
-      fetchUnitHistory(eq.id).then((histJobs) => {
-        const content = document.getElementById("hist-content");
-        if (!content) return;
-        function renderAndBind(section) {
-          content.innerHTML = renderHistoryTable(histJobs, section);
-          content.querySelectorAll("[data-hist-sec]").forEach((b) => b.onclick = () => {
-            st.histSection = b.dataset.histSec;
-            renderAndBind(st.histSection);
-          });
-        }
-        renderAndBind(st.histSection);
-      }).catch(() => { const c = document.getElementById("hist-content"); if (c) c.innerHTML = `<div class="notice">Could not load readings.</div>`; });
-      return;
-    }
-
     // Review detail (senior tech)
     if (st.reviewId != null && byId(st.reviewId)) {
       page.innerHTML = reviewDetailView(byId(st.reviewId));
@@ -1214,7 +1351,7 @@
 
     // Tab routing
     if (st.tab === "review") page.innerHTML = reviewView(visits);
-    else if (st.tab === "units") page.innerHTML = unitsView(visits);
+    else if (st.tab === "units") { await renderUnitsArea(visits); return; }
     else if (st.tab === "history") {
       const cached = (await kvGet("unitCounts")) || {}, registry = (await kvGet("registry")) || [];
       page.innerHTML = historyView(visits, cached, registry);

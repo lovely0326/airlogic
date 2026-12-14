@@ -135,6 +135,29 @@
   .rd-tc { font-size: 11.5px; font-weight: 700; opacity: .8; }
   .rd-pane[hidden] { display: none; }
   .rd-pane { scroll-margin-top: 70px; }
+  /* Units area */
+  .loc-hd { display: flex; gap: 12px; align-items: center; margin: 4px 0 12px; } .loc-big { font-size: 34px; }
+  .ur-sum { font-size: 14px; color: var(--sub); margin-top: 2px; overflow-wrap: anywhere; }
+  .u-search { width: 100%; box-sizing: border-box; min-height: 48px; font: inherit; font-size: 16px; padding: 8px 14px; border: 1.5px solid #cdd3dc; border-radius: 12px; background: #fff; color: var(--text); margin-bottom: 12px; }
+  .loc-card { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; font: inherit; background: var(--card); border: 1px solid var(--sep); border-radius: 16px; padding: 14px; margin-bottom: 10px; color: var(--text); cursor: pointer; min-height: 56px; }
+  .loc-ic { font-size: 26px; background: #eef1f5; border-radius: 12px; padding: 10px; } .loc-tx { flex: 1; min-width: 0; }
+  .loc-tx b { display: block; font-size: 18px; margin-bottom: 3px; } .loc-tx small { display: block; font-size: 14px; color: var(--sub); margin-top: 2px; } .loc-tx small.loc-hit { color: var(--accent); font-weight: 600; }
+  .ur-chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 10px; scrollbar-width: none; -webkit-overflow-scrolling: touch; } .ur-chips::-webkit-scrollbar { display: none; }
+  .ur-chip { flex: none; min-height: 40px; border: 1.5px solid #cdd3dc; border-radius: 999px; background: #fff; color: var(--text); font: inherit; font-size: 14px; font-weight: 600; padding: 6px 14px; white-space: nowrap; cursor: pointer; }
+  .ur-chip.on { background: #0f2540; border-color: #0f2540; color: #fff; }
+  .ur-badge { flex: none; font-size: 13px; font-weight: 600; color: var(--sub); background: #eef1f5; border-radius: 999px; padding: 5px 11px; margin-left: 8px; } .ur-badge.has { background: #e3f4ea; color: #1a7f4b; }
+  .ur-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+  .ur-ro { flex: none; font-size: 13px; font-weight: 600; background: #eef1f5; color: #4b5565; border-radius: 10px; padding: 7px 10px; }
+  .ur-tabs { display: flex; border-bottom: 1px solid var(--sep); margin: 4px -16px 12px; padding: 0 16px; }
+  .ur-tab { flex: 1; min-height: 48px; border: 0; background: none; font: inherit; font-size: 16px; font-weight: 600; color: var(--sub); border-bottom: 3px solid transparent; cursor: pointer; } .ur-tab.on { color: var(--accent); border-bottom-color: var(--accent); }
+  .ur-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -16px; border-top: 1px solid var(--sep); }
+  .ur-tbl { border-collapse: collapse; min-width: 100%; width: max-content; font-size: 14px; background: #fff; }
+  .ur-tbl th { background: #0f2540; color: #fff; font-size: 12.5px; font-weight: 600; padding: 8px 10px; text-align: center; border: 1px solid #25405f; vertical-align: top; min-width: 92px; } .ur-tbl th small { display: block; font-weight: 400; font-size: 11.5px; opacity: .85; }
+  .ur-tbl th.ur-item { text-align: left; position: sticky; left: 0; z-index: 2; min-width: 130px; max-width: 150px; }
+  .ur-tbl tbody th.ur-item { background: #fff; color: var(--text); font-size: 14px; font-weight: 400; border: 1px solid var(--sep); border-right: 2px solid var(--sep); padding: 9px 10px; } .ur-item b { font-weight: 700; } .ur-item span { color: var(--sub); }
+  .ur-tbl td { border: 1px solid var(--sep); padding: 9px 10px; text-align: center; font-weight: 600; font-size: 15px; }
+  .ur-std { color: var(--sub); font-weight: 400 !important; font-size: 13px !important; background: #f7f8fa; } .ur-v.ok { color: #1a7f4b; } .ur-v.warn { color: #b26a00; background: #fff6e5; } .ur-v.bad { color: #c0392b; background: #fdf0ef; } .ur-v.none { color: #aab1bd; font-weight: 400; }
+  .ud-card { padding: 4px 16px; } .ud-row { display: flex; justify-content: space-between; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--sep); font-size: 15px; } .ud-row:last-child { border-bottom: 0; } .ud-row span { color: var(--sub); } .ud-row b { text-align: right; overflow-wrap: anywhere; }
   /* Readings page: clean layout */
   .rd-tabs { gap: 0 !important; margin: 0 -16px 0 !important; padding: 0 8px !important; background: #fff !important; border-bottom: 1px solid var(--sep) !important; }
   .rd-tab { border: 0 !important; border-radius: 0 !important; background: none !important; color: #4b5565 !important; font-size: 15px !important; font-weight: 500 !important; padding: 10px 14px !important; min-height: 46px !important; position: relative; }
