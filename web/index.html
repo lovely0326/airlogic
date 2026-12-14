@@ -207,6 +207,55 @@
   .reg-card td.num { font-variant-numeric: tabular-nums; color: #374151; }
   .spill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 4px 11px; border-radius: 999px; }
   .spill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  /* Visits */
+  .vs-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
+  .vs-head h1 { margin: 0; font-size: 30px; letter-spacing: -.02em; } .vs-sub { color: #64748b; margin-top: 2px; font-size: 15px; }
+  .vs-head .btn.primary { padding: 11px 18px; font-size: 14px; }
+  .vs-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+  .vs-card { display: flex; align-items: center; gap: 14px; text-align: left; background: #fff; border: 1px solid #e3e8ef; border-radius: 14px; padding: 16px 18px; cursor: pointer; font: inherit; }
+  .vs-card:hover { border-color: #b7d9d3; } .vs-card small { display: block; color: #475569; font-size: 14px; } .vs-card b { font-size: 30px; line-height: 1.1; color: #0f172a; }
+  .vs-ico { width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center; flex: none; }
+  .i-sched { background: #e0f2fe; color: #0369a1; } .i-rev { background: #fff1d6; color: #b45309; } .i-wip { background: #dbeafe; color: #1d4ed8; } .i-done { background: #dcfce7; color: #15803d; }
+  .vs-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .vs-chip { display: inline-flex; align-items: center; gap: 8px; border: 1px solid #dbe3ec; background: #fff; border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; color: #1f2937; cursor: pointer; }
+  .vs-chip span { background: #eef2f7; border-radius: 999px; padding: 1px 8px; font-size: 13px; color: #475569; }
+  .vs-chip.on { background: #d6f0ea; border-color: #8fd0c4; font-weight: 700; color: #0f4f46; } .vs-chip.on span { background: #0f766e; color: #fff; }
+  .vs-flow { color: #64748b; font-size: 14px; margin: 6px 0 14px; }
+  .vs-bar { display: grid; grid-template-columns: minmax(220px, 2fr) repeat(4, minmax(130px, 1fr)) auto; gap: 12px; align-items: end; margin-bottom: 16px; }
+  .vs-f label { display: block; font-size: 13.5px; font-weight: 700; margin-bottom: 5px; color: #0f172a; }
+  .vs-f select, .vs-datebtn, .vs-field { width: 100%; box-sizing: border-box; height: 42px; border: 1px solid #d5dde8; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; padding: 0 12px; }
+  .vs-field { display: flex; align-items: center; gap: 8px; } .vs-field input { border: 0; outline: 0; background: transparent; font: inherit; width: 100%; padding: 0; }
+  .vs-datebtn { display: flex; align-items: center; gap: 8px; cursor: pointer; text-align: left; } .vs-datebtn span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vs-f .dsp-datepop { top: 48px; }
+  .vs-clear { height: 42px; border: 1.5px solid #0f766e; color: #0f766e; background: #fff; border-radius: 10px; font: inherit; font-weight: 700; padding: 0 20px; cursor: pointer; }
+  .vs-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; } .vs-main.has-panel { grid-template-columns: minmax(0, 1fr) 380px; }
+  .vs-tablewrap { background: #fff; border: 1px solid #e3e8ef; border-radius: 14px; overflow: auto; max-height: calc(100vh - 330px); min-height: 200px; }
+  .vs-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .vs-table th { position: sticky; top: 0; z-index: 2; background: #f6f8fb; text-align: left; font-size: 13px; color: #1f2937; font-weight: 700; padding: 12px 14px; border-bottom: 1px solid #e3e8ef; white-space: nowrap; }
+  .vs-sortable { cursor: pointer; } .vs-arr { color: #94a3b8; font-size: 11px; }
+  .vs-table td { padding: 14px; border-top: 1px solid #eef2f7; vertical-align: middle; }
+  .vs-row { cursor: pointer; } .vs-row:hover { background: #f4faf8; } .vs-row.on { background: #e9f6f2; } .vs-row:focus-visible { outline: 2px solid #0f766e; outline-offset: -2px; }
+  .vs-d { font-weight: 600; } .vs-t { color: #64748b; font-size: 13px; } .vs-warn { color: #b45309; }
+  .vs-cli { display: inline-flex; align-items: center; gap: 8px; } .vs-na { white-space: nowrap; } .vs-na .vs-act { margin-right: 6px; padding: 7px 12px; font-size: 13px; }
+  .vs-pill { display: inline-flex; align-items: center; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+  .vs-p-sched { background: #e0f2fe; color: #075985; } .vs-p-wip { background: #dbeafe; color: #1d4ed8; } .vs-p-rev { background: #fff1d6; color: #b45309; } .vs-p-rep { background: #ede9fe; color: #6d28d9; }
+  .vs-p-inv { background: #dcfce7; color: #166534; } .vs-p-done { background: #d1fae5; color: #065f46; } .vs-p-off { background: #eef2f7; color: #475569; }
+  .vs-empty { padding: 36px 16px; text-align: center; color: #64748b; }
+  .vs-panel { position: sticky; top: 8px; background: #fff; border: 1px solid #e3e8ef; border-radius: 14px; padding: 18px; max-height: calc(100vh - 120px); overflow-y: auto; }
+  .vs-panel[hidden] { display: none; } .vs-panel h2 { margin: 12px 0 2px; font-size: 22px; }
+  .vs-ph { display: flex; justify-content: space-between; align-items: center; } .vs-x { border: 0; background: #eef2f7; width: 34px; height: 34px; border-radius: 50%; cursor: pointer; font-size: 15px; }
+  .vs-kv { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid #eef2f7; } .vs-kv:first-of-type { margin-top: 10px; }
+  .vs-kv small { display: block; font-weight: 700; color: #0f172a; font-size: 13.5px; margin-bottom: 2px; } .vs-kico { width: 24px; text-align: center; flex: none; }
+  .vs-eq { margin: 2px 0; } .vs-ok { color: #15803d; font-weight: 700; font-size: 12.5px; }
+  .vs-notes { border-top: 1px solid #eef2f7; padding-top: 12px; } .vs-notes h3 { margin: 0 0 8px; font-size: 16px; }
+  .vs-note { background: #f4f7fb; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; font-size: 14px; } .vs-note p { margin: 4px 0; } .vs-note ul { margin: 4px 0 4px 18px; padding: 0; }
+  .vs-pact { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; } .vs-pact .btn { width: 100%; justify-content: center; padding: 12px; font-size: 15px; }
+  @media (max-width: 1100px) { .vs-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); } .vs-fs { grid-column: 1 / -1; } .vs-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .vs-main.has-panel { grid-template-columns: minmax(0, 1fr); } .vs-panel { position: fixed; inset: auto 0 0 0; max-height: 80vh; z-index: 40; border-radius: 18px 18px 0 0; box-shadow: 0 -10px 40px rgba(15,23,42,.25); } }
+  @media (max-width: 720px) {
+    .vs-bar { grid-template-columns: 1fr 1fr; } .vs-table thead { display: none; } .vs-table, .vs-table tbody, .vs-table tr, .vs-table td { display: block; width: 100%; box-sizing: border-box; }
+    .vs-table tr { border-top: 1px solid #e3e8ef; padding: 10px 12px; } .vs-table td { border: 0; padding: 4px 0; } .vs-table td::before { content: attr(data-label); display: block; font-size: 11.5px; color: #94a3b8; text-transform: uppercase; letter-spacing: .03em; }
+    .vs-na { white-space: normal; } .vs-tablewrap { max-height: none; }
+  }
   /* Masterlist */
   .ml-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
   .ml-head h1 { margin: 0; font-size: 24px; } .ml-head .sub { color: #64748b; margin-top: 2px; font-size: 14px; }
@@ -1350,42 +1399,29 @@
         </div>`;
     },
 
+    // Visits: the one place to schedule, track and complete client visits.
     async visits() {
-      const { data, error } = await q.visits();
-      if (error) throw error;
-      const rows = data || [];
-      const count = (st) => rows.filter((v) => v.state === st).length;
-      const action = { draft: "Continue", review: "Review", approved: "Invoice", invoiced: "View", rejected: "Revise", cancelled: "View" };
-      const tone = { draft: "s-off", review: "s-warn", approved: "s-ok", invoiced: "s-info", rejected: "s-off", cancelled: "s-off" };
-      const label = (st) => String(st || "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
-      const chips = [["all", "All", rows.length], ["draft", "Draft", count("draft")], ["review", "Review", count("review")], ["approved", "Approved", count("approved")], ["invoiced", "Invoiced", count("invoiced")]];
-      return `
-        <div class="page-hd">
-          <div><h1>Service visits</h1><div class="sub">Track every technician visit from draft to invoice</div></div>
-          ${isSeniorOrAbove() ? `<button class="btn primary" data-add="visit">+ New visit</button>` : ""}
+      await vsLoad(true);
+      const [{ data: techs }, { data: clientRows }] = await Promise.all([q.techs(), db.from("clients").select("id,name").order("name").limit(3000)]);
+      vsUi.techs = techs || []; vsUi.clientList = clientRows || [];
+      if (!vsUi.from) { const t = dspYmd(new Date()); vsUi.from = dspAddDays(t, -7); vsUi.to = dspAddDays(t, 7); }
+      return `<div class="vs" id="vs-root">
+        <div class="vs-head"><div><h1>Visits</h1><div class="vs-sub">Schedule, track, and complete every client visit.</div></div>
+          ${isSeniorOrAbove() ? `<button class="btn primary" id="vs-new">+ Schedule Visit</button>` : ""}</div>
+        <div class="vs-cards" id="vs-cards"></div>
+        <div class="vs-flow">After technician submission: manager review → service report → invoice → completion.</div>
+        <div class="vs-bar">
+          <div class="vs-f vs-fs"><label for="vs-q">Search</label><div class="vs-field"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="vs-q" type="search" placeholder="Search client, visit, or concern" autocomplete="off" value="${esc(vsUi.q)}"></div></div>
+          <div class="vs-f"><label for="vs-tech">Technician</label><select id="vs-tech"><option value="">All Technicians</option>${vsUi.techs.map((t) => `<option value="${esc(t.id)}">${esc(t.full_name)}</option>`).join("")}</select></div>
+          <div class="vs-f"><label for="vs-status">Status</label><select id="vs-status"><option value="">All Statuses</option>${VS_ORDER.map((k) => `<option value="${k}">${VS_STAGES[k][0]}</option>`).join("")}</select></div>
+          <div class="vs-f"><label for="vs-client">Client</label><select id="vs-client"><option value="">All Clients</option>${vsUi.clientList.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}</select></div>
+          <div class="vs-f"><label>Date range</label><div class="dsp-datewrap">
+            <button type="button" class="vs-datebtn" id="vs-datebtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg><span id="vs-rlabel"></span></button>
+            <div class="dsp-datepop hidden" id="vs-datepop"><label>From</label><input id="vs-from" type="date" value="${vsUi.from}"><label>To</label><input id="vs-to" type="date" value="${vsUi.to}"><div class="dsp-pop-act"><button type="button" class="btn ghost small" id="vs-alldates">All dates</button><button type="button" class="btn primary small" id="vs-dateok">Done</button></div></div></div></div>
+          <div class="vs-f vs-fc"><button type="button" class="vs-clear" id="vs-clear">Clear</button></div>
         </div>
-        <div class="kpi-row">
-          <div class="kpi-card"><span>Total visits</span><b>${rows.length}</b></div>
-          <div class="kpi-card k-warn"><span>Awaiting review</span><b>${count("review")}</b></div>
-          <div class="kpi-card"><span>Pending invoice</span><b>${count("approved")}</b></div>
-          <div class="kpi-card k-ok"><span>Invoiced</span><b>${count("invoiced")}</b></div>
-        </div>
-        <div class="list-tools">
-          <div class="chips">${chips.map(([k, t, n]) => `<button class="chip-btn ${k === "all" ? "on" : ""}" data-chip="${k}">${t}<span>${n}</span></button>`).join("")}</div>
-          <input class="search" id="visit-search" placeholder="Search reference, client, technician">
-        </div>
-        <div class="reg-card" id="list">
-          ${rows.length ? `<table><thead><tr><th>Reference</th><th>Date</th><th>Client</th><th>Technician</th><th>Status</th><th></th></tr></thead><tbody>
-            ${rows.map((v) => `<tr class="click" data-visit="${esc(v.id)}" data-state="${esc(v.state)}" data-filter="${esc(v.reference)} ${esc(v.clients?.name)} ${esc(v.technician_name)} ${esc(v.sublocation)}">
-              <td><span class="serial">${esc(v.reference)}</span></td>
-              <td class="muted">${fmtDate(v.visit_date)}</td>
-              <td><div class="unit">${esc(v.clients?.name)}</div><div class="muted">${esc(v.sublocation)}</div></td>
-              <td>${esc(v.technician_name)}</td>
-              <td><span class="spill ${tone[v.state] || "s-off"}">${esc(label(v.state))}</span></td>
-              <td class="r"><button class="btn ghost small" ${["approved", "invoiced"].includes(v.state) ? `data-visit-invoice="${esc(v.id)}" data-state="${esc(v.state)}" data-visit-ref="${esc(v.reference)}"` : ""}>${esc(action[v.state] || "View")} →</button></td>
-            </tr>`).join("")}
-          </tbody></table>` : `<div class="empty">No visits yet. Click + New visit to add one.</div>`}
-        </div>`;
+        <div class="vs-main" id="vs-main"><div class="vs-tablewrap"><div id="vs-table"></div></div><aside class="vs-panel" id="vs-panel" hidden aria-label="Visit details"></aside></div>
+      </div>`;
     },
 
     async settings() {
@@ -1409,9 +1445,8 @@
     },
 
     async dispatch() {
-      const tabs = [["summary", "Job Summary"], ["management", "Job Management"]];
-      let body = `<div id="dsp-body"></div>`;
-      if (dspUi.tab === "management") {
+            let body = `<div id="dsp-body"></div>`;
+      {
         const loadClients = (cols) => db.from("clients").select(cols).order("name");
         const loadVisits = (cols) => db.from("service_visits").select(cols).order("scheduled_at", { ascending: true, nullsFirst: false }).limit(2000);
         let [cr, vr] = await Promise.all([dspTry([DSP_CLIENT_COLS + ",is_new,created_at,active", DSP_CLIENT_COLS + ",is_new,created_at", DSP_CLIENT_COLS], loadClients), dspTry([DSP_VISIT_COLS + ",scheduled_end_at" + DSP_VISIT_EXTRA + DSP_VISIT_LINK, DSP_VISIT_COLS + ",scheduled_end_at" + DSP_VISIT_EXTRA, DSP_VISIT_COLS + ",scheduled_end_at", DSP_VISIT_COLS, DSP_VISIT_BASE], loadVisits)]);
@@ -1421,9 +1456,8 @@
       }
       return `
         <div class="page-hd dsp-hd">
-          <h1>Dispatch</h1>
-          <div class="dsp-tabs">${tabs.map(([k, t]) => `<button data-dsp-tab="${k}" class="${dspUi.tab === k ? "active" : ""}">${t}</button>`).join("")}</div>
-          ${dspUi.tab === "management" ? `<div class="dsp-new"><button class="btn primary" data-dsp-concern>+ New Concern</button><button class="btn primary" data-dsp-new>+ New Client</button></div>` : ""}
+          <h1>Job Management</h1>
+          ${true ? `<div class="dsp-new"><button class="btn primary" data-dsp-concern>+ New Concern</button><button class="btn primary" data-dsp-new>+ New Client</button></div>` : ""}
         </div>
         ${body}`;
     },
@@ -1722,7 +1756,7 @@
     $("#page").innerHTML = `<div class="pad">${skeleton()}</div>`;
     routeBar(true);
     try {
-      $("#page").classList.toggle("fixed-page", ["equipment", "visits", "report"].includes(route) || route === "dispatch");
+      $("#page").classList.toggle("fixed-page", ["equipment", "report"].includes(route) || route === "dispatch");
       $("#page").innerHTML = await pages[route]();
       wirePage();
     } catch (err) {
@@ -1754,6 +1788,12 @@
       const out = await res.json().catch(() => ({}));
       if (!res.ok || !out.success) throw new Error(out.error || `Send failed (HTTP ${res.status})`);
       btn.textContent = "Sent ✓";
+      // Remember that it went out: the invoice moves from Draft to Sent and its visit to Invoice Sent.
+      try {
+        const { data: inv } = await db.from("invoices").select("id,visit_id,status").eq("id", btn.dataset.invId).maybeSingle();
+        if (inv && inv.status === "draft") await db.from("invoices").update({ status: "unpaid" }).eq("id", inv.id);
+        if (inv?.visit_id) await db.from("service_visits").update({ state: "invoiced" }).eq("id", inv.visit_id).eq("state", "approved");
+      } catch (e) { /* the email went out; the status catches up next time */ }
       toast(`Invoice emailed to ${out.sent_to}`, "ok");
       refreshNotifications();
       setTimeout(() => { btn.disabled = false; btn.textContent = orig; }, 3000);
@@ -1840,6 +1880,230 @@
     applyEqFilters();
   }
 
+  // ---------- Visits: one status model shared by Visits, Service Reports and Invoices ----------
+  // Scheduled -> In Progress -> For Review -> Service Report -> Invoice Sent -> Completed (or Cancelled).
+  const VS_STAGES = {
+    scheduled: ["Scheduled", "vs-p-sched"], in_progress: ["In Progress", "vs-p-wip"], review: ["For Review", "vs-p-rev"], report: ["Service Report", "vs-p-rep"],
+    invoice: ["Invoice Sent", "vs-p-inv"], completed: ["Completed", "vs-p-done"], cancelled: ["Cancelled", "vs-p-off"], unscheduled: ["Unscheduled", "vs-p-off"]
+  };
+  const VS_ORDER = ["scheduled", "in_progress", "review", "report", "invoice", "completed", "cancelled", "unscheduled"];
+  // inv is the visit's invoice ({status}) when there is one. Only an approved visit can be at the report, invoice or completed steps.
+  function visitStage(v, inv) {
+    if (v.state === "cancelled" || v.dispatch_status === "cancelled") return "cancelled";
+    if (v.state === "invoiced" || v.state === "approved") {
+      if (inv?.status === "paid") return "completed";
+      if (inv?.status === "unpaid" || v.state === "invoiced") return "invoice";
+      return "report";
+    }
+    if (v.state === "review") return "review";
+    if (v.dispatch_status === "in_progress" || v.dispatch_status === "completed" || v.started_at || v.state === "in_progress") return "in_progress";
+    if (v.dispatch_status === "scheduled" || v.technician_id || v.technician_name) return "scheduled";
+    return "unscheduled";
+  }
+  const vsUi = { rows: null, inv: new Map(), q: "", tech: "", status: "", client: "", from: "", to: "", sort: { key: "when", dir: -1 }, sel: null, techs: [], clientList: [], jobs: new Map() };
+  const vsWhenKey = (v) => v.scheduled_at || v.visit_date || "";
+  const vsStage = (v) => visitStage(v, vsUi.inv.get(v.id));
+  async function vsLoad(force) {
+    if (vsUi.rows && !force) return;
+    const BASE = "id,reference,client_id,state,service_details,scheduled_at,scheduled_end_at,visit_date,dispatch_status,technician_id,senior_technician_id,technician_name,sublocation,tech:profiles!technician_id(full_name),senior:profiles!senior_technician_id(full_name),clients(name,address,phone,email,contact_person)";
+    const load = (cols) => db.from("service_visits").select(cols).order("visit_date", { ascending: false }).limit(3000);
+    const [vr, ir] = await Promise.all([
+      dspTry([BASE + ",started_at,finished_at,review_notes,reviewed_at,work_done,customer_concern,request_details,diagnosis,work_performed,recommendations", BASE + ",review_notes,reviewed_at,work_done", BASE + ",work_done", BASE.replace(",contact_person", ""), "id,reference,client_id,state,visit_date,technician_name,sublocation,service_details,clients(name)"], load),
+      db.from("invoices").select("id,visit_id,number,status").not("visit_id", "is", null).limit(5000)
+    ]);
+    if (vr.error) throw vr.error;
+    vsUi.rows = (vr.data || []).map((v) => ({ dispatch_status: "unscheduled", ...v }));
+    vsUi.inv = new Map((ir.data || []).map((i) => [i.visit_id, i]));
+  }
+  const vsConcern = (v) => v.service_details || v.customer_concern || v.request_details || "Service visit";
+  const vsSub = (v) => { const t = v.customer_concern || v.request_details; return t && t !== v.service_details ? t : (v.state === "cancelled" ? v.review_notes : "") || v.sublocation || ""; };
+  const vsPill = (stage) => { const [t, c] = VS_STAGES[stage] || ["—", "vs-p-off"]; return `<span class="vs-pill ${c}">${esc(t)}</span>`; };
+  const vsDay = (iso) => {
+    if (!iso) return "No date";
+    const d = dspYmd(iso), t = dspYmd(new Date());
+    const base = dspFmtDay(d), wd = new Date(iso).toLocaleDateString("en-US", { timeZone: "Asia/Manila", weekday: "short" });
+    return d === t ? `Today, ${base.replace(/, \d{4}$/, ", " + d.slice(0, 4))}` : d === dspAddDays(t, -1) ? `Yesterday, ${base}` : `${wd}, ${base}`;
+  };
+  const vsTimes = (v) => v.scheduled_at ? (v.scheduled_end_at ? `${dspTime(v.scheduled_at)} – ${dspTime(v.scheduled_end_at)}` : dspTime(v.scheduled_at)) : "";
+  function vsFiltered(ignoreStatus) {
+    const term = vsUi.q.trim().toLowerCase(), has = vsUi.from && vsUi.to;
+    return (vsUi.rows || []).filter((v) => {
+      const day = vsWhenKey(v) ? dspYmd(vsWhenKey(v)) : "";
+      if (has && (!day || day < vsUi.from || day > vsUi.to)) return false;
+      if (vsUi.tech && v.technician_id !== vsUi.tech && v.senior_technician_id !== vsUi.tech) return false;
+      if (vsUi.client && v.client_id !== vsUi.client) return false;
+      if (!ignoreStatus && vsUi.status && vsStage(v) !== vsUi.status) return false;
+      if (term && ![v.reference, v.clients?.name, v.tech?.full_name, v.senior?.full_name, v.technician_name, vsConcern(v), vsSub(v), VS_STAGES[vsStage(v)][0]].filter(Boolean).join(" ").toLowerCase().includes(term)) return false;
+      return true;
+    });
+  }
+  function vsActions(v, stage, small) {
+    const b = (cls, act, text) => `<button type="button" class="btn ${cls}${small ? " vs-act" : ""}" data-vs-act="${act}" data-vid="${esc(v.id)}">${text}</button>`;
+    const out = [];
+    if (stage === "scheduled") { if (isSeniorOrAbove()) out.push(b("ghost", "edit", "Edit visit")); }
+    else if (stage === "in_progress") { if (isSeniorOrAbove()) out.push(b("ghost", "edit", "Edit visit")); }
+    else if (stage === "review") { if (isSeniorOrAbove()) out.push(b("primary", "approve", small ? "Approve" : "Approve &amp; Create Report"), b("ghost", "changes", "Request Changes")); }
+    else if (stage === "report") { out.push(b("ghost", "report", "View report")); if (isManager()) out.push(b("primary", "invoice", vsUi.inv.get(v.id) ? "Open invoice" : "Create invoice")); }
+    else if (stage === "invoice") { out.push(b("ghost", "viewinv", "View invoice")); if (isManager()) out.push(b("primary", "complete", "Mark Completed")); }
+    else if (stage === "completed") { out.push(b("ghost", "report", "View report"), b("ghost", "viewinv", "View invoice")); }
+    else if (stage === "unscheduled") { if (isSeniorOrAbove()) out.push(b("primary", "edit", "Schedule")); }
+    if (!small && isSeniorOrAbove() && ["scheduled", "in_progress", "unscheduled"].includes(stage)) out.push(b("reject", "cancel", "Cancel visit"));
+    return out.join("");
+  }
+  function vsPaintTop() {
+    const base = vsFiltered(true), by = {};
+    base.forEach((v) => { const s = vsStage(v); by[s] = (by[s] || 0) + 1; });
+    const n = (k) => by[k] || 0;
+    const card = (ico, cls, label, val) => `<button type="button" class="vs-card" data-vs-stat="${label.toLowerCase().replace(/ /g, "_")}"><span class="vs-ico ${cls}">${ico}</span><span><small>${label}</small><b>${val}</b></span></button>`;
+    const I = { cal: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>`, rev: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><circle cx="11" cy="14" r="3"/><path d="M13.5 16.5L16 19"/></svg>`, play: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 5l11 7-11 7z"/></svg>`, ok: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12l5 5L20 7"/></svg>` };
+    document.getElementById("vs-cards").innerHTML = card(I.cal, "i-sched", "Scheduled", n("scheduled")) + card(I.rev, "i-rev", "For Review", n("review")) + card(I.play, "i-wip", "In Progress", n("in_progress")) + card(I.ok, "i-done", "Completed", n("completed"));
+    const st = document.getElementById("vs-status"); if (st) st.value = vsUi.status;
+    document.getElementById("vs-rlabel").textContent = vsUi.from && vsUi.to ? (vsUi.from === vsUi.to ? dspFmtDay(vsUi.to) : `${dspFmtDay(vsUi.from).replace(/, \d{4}$/, "")} – ${dspFmtDay(vsUi.to)}`) : "All dates";
+  }
+  function vsPaintTable() {
+    const rows = vsFiltered(false), { key, dir } = vsUi.sort;
+    const val = { when: (v) => vsWhenKey(v), client: (v) => (v.clients?.name || "").toLowerCase(), concern: (v) => vsConcern(v).toLowerCase(), tech: (v) => (v.tech?.full_name || v.technician_name || "").toLowerCase(), status: (v) => VS_ORDER.indexOf(vsStage(v)) }[key];
+    rows.sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * dir);
+    const th = (k, t) => `<th data-vs-sort="${k}" class="vs-sortable">${t} <span class="vs-arr">${vsUi.sort.key === k ? (vsUi.sort.dir > 0 ? "▲" : "▼") : "⇅"}</span></th>`;
+    document.getElementById("vs-table").innerHTML = rows.length ? `<table class="vs-table"><thead><tr>${th("when", "Date &amp; Time")}${th("client", "Client")}${th("concern", "Visit / Concern")}${th("tech", "Technician")}${th("status", "Status")}<th>Next Action</th></tr></thead><tbody>
+      ${rows.map((v) => { const s = vsStage(v); return `<tr class="vs-row${vsUi.sel === v.id ? " on" : ""}" data-vs-row="${esc(v.id)}" tabindex="0">
+        <td data-label="Date &amp; Time"><div class="vs-d">${esc(vsDay(vsWhenKey(v)))}</div><div class="vs-t">${esc(vsTimes(v))}</div></td>
+        <td data-label="Client"><span class="vs-cli">${dspIcon(v.clients?.name)}<b>${esc(v.clients?.name || "—")}</b></span></td>
+        <td data-label="Visit / Concern"><b>${esc(vsConcern(v))}</b>${vsSub(v) ? `<div class="vs-t">${esc(vsSub(v))}</div>` : ""}</td>
+        <td data-label="Technician"><span class="vs-tech">${esc(v.tech?.full_name || v.technician_name || "Unassigned")}</span></td>
+        <td data-label="Status">${vsPill(s)}${s === "in_progress" && v.review_notes && v.state !== "cancelled" ? `<div class="vs-t vs-warn">Changes requested</div>` : ""}</td>
+        <td data-label="Next Action" class="vs-na">${vsActions(v, s, true) || "—"}</td></tr>`; }).join("")}</tbody></table>`
+      : `<div class="vs-empty">${(vsUi.rows || []).length ? "No visits match these filters." : "No visits yet. Use Schedule Visit to add one."}</div>`;
+  }
+  async function vsOpenPanel(id) {
+    vsUi.sel = id;
+    const v = (vsUi.rows || []).find((x) => x.id === id), panel = document.getElementById("vs-panel"), main = document.getElementById("vs-main");
+    if (!v || !panel) return;
+    main.classList.add("has-panel"); panel.hidden = false; vsPaintTable();
+    const stage = vsStage(v);
+    const draw = (jobs) => {
+      const c = v.clients || {};
+      const notes = [];
+      if (jobs?.some((j) => j.diagnosis || (j.work_performed || []).length || (j.recommendations || []).length)) {
+        jobs.forEach((j) => { const w = (j.work_performed || []).filter(Boolean), r = (j.recommendations || []).filter(Boolean); if (!j.diagnosis && !w.length && !r.length) return;
+          notes.push(`<div class="vs-note"><b>${esc(j.equipment?.name || "Unit")}</b>${j.diagnosis ? `<p>${esc(j.diagnosis)}</p>` : ""}${w.length ? `<ul>${w.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}${r.length ? `<div class="vs-t">Recommendations: ${r.map(esc).join("; ")}</div>` : ""}</div>`); });
+      } else {
+        const work = v.work_done || (Array.isArray(v.work_performed) ? v.work_performed.join("; ") : "");
+        if (v.diagnosis || work) notes.push(`<div class="vs-note">${v.diagnosis ? `<p>${esc(v.diagnosis)}</p>` : ""}${work ? `<p>${esc(work)}</p>` : ""}</div>`);
+      }
+      const eq = jobs === null ? `<div class="vs-t">Loading equipment…</div>` : jobs.length ? jobs.map((j) => `<div class="vs-eq"><b>${esc(j.equipment?.name || "Unit")}</b> <span class="vs-t">${esc([j.equipment?.model, j.equipment?.sublocations?.name].filter(Boolean).join(" · "))}</span>${j.completed_at ? ` <span class="vs-ok">✓ Done</span>` : ""}</div>`).join("") : `<div class="vs-t">No equipment is linked to this visit yet.</div>`;
+      const inv = vsUi.inv.get(v.id), when = vsWhenKey(v);
+      const row = (ico, label, body) => `<div class="vs-kv"><span class="vs-kico">${ico}</span><div><small>${label}</small>${body}</div></div>`;
+      panel.innerHTML = `<div class="vs-ph">${vsPill(stage)}<button type="button" class="vs-x" id="vs-x" aria-label="Close details">✕</button></div>
+        <h2>${esc(c.name || "Client")}</h2><div class="vs-t">Visit Details · ${esc(v.reference || "")}</div>
+        ${row("📅", "Visit Date &amp; Time", `<div>${esc(vsDay(when))}</div><div>${esc(vsTimes(v))}</div>`)}
+        ${row("🏢", "Client", `<div>${esc(c.name || "—")}</div>${c.address ? `<div class="vs-t">${esc(c.address)}</div>` : ""}${[c.contact_person, c.phone].filter(Boolean).length ? `<div class="vs-t">${esc([c.contact_person, c.phone].filter(Boolean).join(" · "))}</div>` : ""}`)}
+        ${row("❄️", "Equipment", eq)}
+        ${row("👤", "Technician", `<div>${esc(v.tech?.full_name || v.technician_name || "Unassigned")}</div>${v.senior?.full_name ? `<div class="vs-t">Senior: ${esc(v.senior.full_name)}</div>` : ""}`)}
+        ${row("📝", "Concern", `<div>${esc(vsConcern(v))}</div>${vsSub(v) ? `<div class="vs-t">${esc(vsSub(v))}</div>` : ""}`)}
+        ${stage === "cancelled" ? row("⛔", "Cancellation", `<div>${esc(String(v.review_notes || "Cancelled").replace(/^Cancelled:\s*/i, "") || "Cancelled")}</div>`) : ""}
+        ${v.review_notes && stage === "in_progress" ? row("↩", "Changes requested", `<div>${esc(v.review_notes)}</div>`) : ""}
+        <div class="vs-notes"><h3>Technician Notes</h3>${notes.length ? notes.join("") : `<div class="vs-t">${stage === "scheduled" ? "The technician has not started this visit yet." : "No notes recorded yet."}</div>`}</div>
+        ${inv ? `<div class="vs-t" style="margin:10px 0">Invoice ${esc(inv.number || "")} · ${esc(inv.status === "paid" ? "Paid" : inv.status === "unpaid" ? "Sent" : "Draft")}</div>` : ""}
+        <div class="vs-pact">${vsActions(v, stage, false)}</div>`;
+      document.getElementById("vs-x").onclick = vsClosePanel;
+    };
+    draw(vsUi.jobs.has(id) ? vsUi.jobs.get(id) : null);
+    if (!vsUi.jobs.has(id)) {
+      const cols = ["id,diagnosis,work_performed,recommendations,completed_at,equipment(name,model,sublocations(name))", "id,diagnosis,work_performed,recommendations,equipment(name,model,sublocations(name))", "id,equipment(name,model,sublocations(name))"];
+      const r = await dspTry(cols, (c) => db.from("service_jobs").select(c).eq("visit_id", id));
+      const jobs = (r.data || []).sort((a, b) => (a.equipment?.sublocations?.name || "").localeCompare(b.equipment?.sublocations?.name || "") || (a.equipment?.name || "").localeCompare(b.equipment?.name || ""));
+      vsUi.jobs.set(id, jobs);
+      if (vsUi.sel === id) draw(jobs);
+    }
+  }
+  function vsClosePanel() { vsUi.sel = null; const p = document.getElementById("vs-panel"); if (p) p.hidden = true; document.getElementById("vs-main")?.classList.remove("has-panel"); vsPaintTable(); }
+  async function vsRefresh(keep) { vsUi.jobs.clear(); await vsLoad(true); vsPaintTop(); vsPaintTable(); if (keep && vsUi.sel) vsOpenPanel(vsUi.sel); else if (document.getElementById("vs-panel")) vsClosePanel(); }
+  async function vsAct(act, id, btn) {
+    const v = (vsUi.rows || []).find((x) => x.id === id); if (!v) return;
+    const reviewer = async () => (await db.auth.getUser()).data?.user?.id || null;
+    try {
+      if (act === "edit") { openDispatchEditor(v.client_id, v.id, false); return; }
+      if (act === "report") { rpt.pendingSel = v.id; render("report"); return; }
+      if (act === "approve") {
+        const r = await withBusy(btn, "Approving…", async () => db.from("service_visits").update({ state: "approved", review_notes: null, reviewed_by: await reviewer(), reviewed_at: new Date().toISOString() }).eq("id", id).eq("state", "review").select("id"));
+        if (r.error) throw r.error;
+        if (!r.data?.length) { toast("This visit is no longer waiting for review. Refreshing."); await vsRefresh(true); return; }
+        toast("Approved. The service report is ready.", "ok");
+        if (btn.textContent.includes("Create Report")) { rpt.pendingSel = id; render("report"); return; }
+        await vsRefresh(true); return;
+      }
+      if (act === "changes") {
+        openDialog(`<h1>Request changes</h1><div class="muted">${esc(v.clients?.name || "")} · ${esc(v.reference || "")}</div><label for="vs-notes" style="margin-top:12px">What should the technician fix?</label><textarea id="vs-notes" rows="4" style="width:100%;box-sizing:border-box" placeholder="e.g. Add the readings for Demo AC 2"></textarea><div class="err" id="vs-err"></div><div class="row"><button class="btn ghost" id="vs-c">Cancel</button><button class="btn primary" id="vs-s">Send back to technician</button></div>`);
+        $("#vs-c").onclick = closeDialog;
+        $("#vs-s").onclick = async () => {
+          const notes = $("#vs-notes").value.trim(); if (!notes) { $("#vs-err").textContent = "Please say what needs to change."; return; }
+          const r = await withBusy($("#vs-s"), "Sending…", async () => db.from("service_visits").update({ state: "draft", review_notes: notes, reviewed_by: await reviewer(), reviewed_at: new Date().toISOString() }).eq("id", id).eq("state", "review").select("id"));
+          if (r.error) { $("#vs-err").textContent = r.error.message; return; }
+          closeDialog(); toast(r.data?.length ? "Sent back to the technician." : "This visit is no longer waiting for review.", r.data?.length ? "ok" : "error"); await vsRefresh(true);
+        };
+        return;
+      }
+      if (act === "cancel") {
+        openDialog(`<h1>Cancel this visit?</h1><div class="muted">${esc(v.clients?.name || "")} · ${esc(vsConcern(v))}</div><label for="vs-why" style="margin-top:12px">Reason</label><input id="vs-why" style="width:100%;box-sizing:border-box" placeholder="e.g. Visit was scheduled twice"><div class="muted" style="margin-top:8px">The visit stays in the list as Cancelled, with this reason.</div><div class="err" id="vs-err"></div><div class="row"><button class="btn ghost" id="vs-c">Keep visit</button><button class="btn reject" id="vs-s">Cancel visit</button></div>`);
+        $("#vs-c").onclick = closeDialog;
+        $("#vs-s").onclick = async () => {
+          const why = $("#vs-why").value.trim(); if (!why) { $("#vs-err").textContent = "Please give a reason."; return; }
+          const r = await withBusy($("#vs-s"), "Cancelling…", () => db.from("service_visits").update({ state: "cancelled", dispatch_status: "cancelled", review_notes: "Cancelled: " + why }).eq("id", id));
+          if (r.error) { $("#vs-err").textContent = r.error.message; return; }
+          closeDialog(); toast("Visit cancelled.", "ok"); await vsRefresh(true);
+        };
+        return;
+      }
+      if (act === "invoice" || act === "viewinv") {
+        if (!isManager() && act === "invoice") { toast("Only a manager can create invoices."); return; }
+        btn.dataset.visitInvoice = id; btn.dataset.visitRef = v.reference || ""; btn.dataset.state = v.state;
+        await openVisitInvoice(btn); await vsRefresh(true); return;
+      }
+      if (act === "complete") {
+        const inv = vsUi.inv.get(id); if (!inv) { toast("There is no invoice for this visit."); return; }
+        openDialog(`<h1>Mark visit completed?</h1><div class="muted">${esc(v.clients?.name || "")} · invoice ${esc(inv.number || "")}</div><p>This marks the invoice as paid and finishes the visit.</p><div class="row"><button class="btn ghost" id="vs-c">Not yet</button><button class="btn primary" id="vs-s">Mark Completed</button></div>`);
+        $("#vs-c").onclick = closeDialog;
+        $("#vs-s").onclick = async () => {
+          const r = await withBusy($("#vs-s"), "Saving…", () => db.from("invoices").update({ status: "paid" }).eq("id", inv.id));
+          if (r.error) { toast(r.error.message); return; }
+          closeDialog(); toast("Visit completed.", "ok"); await vsRefresh(true);
+        };
+      }
+    } catch (e) { toast(e.message || String(e)); }
+  }
+  function wireVisits() {
+    vsPaintTop(); vsPaintTable();
+    const root = document.getElementById("vs-root"); if (!root) return;
+    const set = (id, fn) => { const el = document.getElementById(id); if (el) fn(el); };
+    set("vs-q", (el) => { let tm; el.addEventListener("input", () => { vsUi.q = el.value; clearTimeout(tm); tm = setTimeout(() => { vsPaintTop(); vsPaintTable(); }, 150); }); });
+    set("vs-tech", (el) => { el.value = vsUi.tech; el.onchange = () => { vsUi.tech = el.value; vsPaintTop(); vsPaintTable(); }; });
+    set("vs-status", (el) => { el.value = vsUi.status; el.onchange = () => { vsUi.status = el.value; vsPaintTop(); vsPaintTable(); }; });
+    set("vs-client", (el) => { el.value = vsUi.client; el.onchange = () => { vsUi.client = el.value; vsPaintTop(); vsPaintTable(); }; });
+    const pop = document.getElementById("vs-datepop");
+    set("vs-datebtn", (el) => el.onclick = (e) => { e.stopPropagation(); pop.classList.toggle("hidden"); });
+    pop.onclick = (e) => e.stopPropagation();
+    root.addEventListener("click", () => pop.classList.add("hidden"));
+    const range = () => { let f = document.getElementById("vs-from").value, t = document.getElementById("vs-to").value; if (!f || !t) return; if (f > t) [f, t] = [t, f]; vsUi.from = f; vsUi.to = t; vsPaintTop(); vsPaintTable(); };
+    ["vs-from", "vs-to"].forEach((i) => document.getElementById(i).addEventListener("change", range));
+    document.getElementById("vs-dateok").onclick = () => pop.classList.add("hidden");
+    document.getElementById("vs-alldates").onclick = () => { vsUi.from = ""; vsUi.to = ""; document.getElementById("vs-from").value = ""; document.getElementById("vs-to").value = ""; vsPaintTop(); vsPaintTable(); };
+    set("vs-clear", (el) => el.onclick = () => {
+      const t = dspYmd(new Date()); Object.assign(vsUi, { q: "", tech: "", status: "", client: "", from: dspAddDays(t, -7), to: dspAddDays(t, 7) });
+      document.getElementById("vs-q").value = ""; ["vs-tech", "vs-status", "vs-client"].forEach((i) => { document.getElementById(i).value = ""; });
+      document.getElementById("vs-from").value = vsUi.from; document.getElementById("vs-to").value = vsUi.to; vsPaintTop(); vsPaintTable();
+    });
+    set("vs-new", (el) => el.onclick = () => openDispatchEditor(null));
+    root.addEventListener("click", (e) => {
+      const stat = e.target.closest("[data-vs-stat]"); if (stat) { vsUi.status = { scheduled: "scheduled", for_review: "review", in_progress: "in_progress", completed: "completed" }[stat.dataset.vsStat] || ""; vsPaintTop(); vsPaintTable(); return; }
+      const sort = e.target.closest("[data-vs-sort]"); if (sort) { const k = sort.dataset.vsSort; vsUi.sort = { key: k, dir: vsUi.sort.key === k ? -vsUi.sort.dir : (k === "when" ? -1 : 1) }; vsPaintTable(); return; }
+      const act = e.target.closest("[data-vs-act]"); if (act) { e.stopPropagation(); vsAct(act.dataset.vsAct, act.dataset.vid, act); return; }
+      const row = e.target.closest("[data-vs-row]"); if (row) vsOpenPanel(row.dataset.vsRow);
+    });
+    root.addEventListener("keydown", (e) => { if (e.key === "Enter") { const row = e.target.closest?.("[data-vs-row]"); if (row && e.target === row) vsOpenPanel(row.dataset.vsRow); } if (e.key === "Escape" && vsUi.sel) vsClosePanel(); });
+    if (vsUi.sel) vsOpenPanel(vsUi.sel);
+  }
+
   // ---------- Masterlist ----------
   const mlUi = { q: "", status: "all", clients: [], use: { visits: new Map(), units: new Map(), invoices: new Map() }, activeOk: true };
   const mlIsActive = (c) => c.active !== false;
@@ -1911,6 +2175,7 @@
 
   function wirePage() {
     if (current === "masterlist") { wireMasterlist(); return; }
+    if (current === "visits") { wireVisits(); return; }
     if (current === "settings") {
       $("#set-live").onchange = (e) => { try { localStorage.setItem("al-live", e.target.checked ? "on" : "off"); } catch (x) { /* ignore */ } toast(e.target.checked ? "Automatic refresh is on." : "Automatic refresh is off.", "ok"); render("settings"); };
       $("#set-refresh").onclick = () => { $("#set-ref-msg").textContent = "Refreshed " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + ". Open Service Report or Dispatch to see the latest."; };
@@ -2009,8 +2274,9 @@
     edit: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg>`,
     cam: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v12H4zM12 17a3.5 3.5 0 100-7 3.5 3.5 0 000 7z"/></svg>`
   };
-  const rptIsReport = (v) => v.state !== "cancelled" && v.dispatch_status !== "cancelled" && !((v.dispatch_status || "unscheduled") === "unscheduled" && !v.technician_id && !v.technician_name);
-  const rptStatus = (v) => dspIsDone(v) ? ["", "Completed"] : v.state === "review" ? ["warn", "In review"] : v.dispatch_status === "in_progress" ? ["warn", "In progress"] : v.dispatch_status === "scheduled" ? ["off", "Scheduled"] : ["off", "Draft"];
+  // A service report exists only after the manager has approved the visit.
+  const rptIsReport = (v) => ["approved", "invoiced"].includes(v.state) && v.state !== "cancelled" && v.dispatch_status !== "cancelled";
+  const rptStatus = (v) => { const k = visitStage(v, rpt.inv?.get(v.id)); return [k === "completed" ? "" : k === "cancelled" ? "off" : "warn", VS_STAGES[k][0]]; };
   const rptClock = (t) => new Date(t).toLocaleTimeString("en-GB", { timeZone: "Asia/Manila", hour: "2-digit", minute: "2-digit" });
   const rptConcern = (v) => v.customer_concern ?? v.request_details ?? v.service_details ?? "";
   const rptEqOf = (e) => e ? { type: e.equipment_categories?.name || "", brand: e.equipment_brands?.name || "", model: e.model || "", location: e.sublocations?.name || "", serial: e.serial_number || "" } : { type: "", brand: "", model: "", location: "", serial: "" };
@@ -2040,6 +2306,8 @@
     if (vr.error) throw vr.error;
     rpt.canSave = used !== RPT_BASE;
     rpt.visits = (vr.data || []).filter(rptIsReport);
+    const ir = await db.from("invoices").select("visit_id,status").not("visit_id", "is", null).limit(5000);
+    rpt.inv = new Map((ir.data || []).map((i) => [i.visit_id, i]));
     rpt.techs = tr.data || []; rpt.clients = cr.data || [];
     if (!rpt.visits.some((v) => v.id === rpt.sel)) { rpt.sel = null; rpt.saved = rpt.draft = null; }
   }
@@ -2466,6 +2734,7 @@
       if (t.closest("#rpt-print")) rptPreview();
     });
     // Cancel restores photos too: the saved copy still holds every image it started with.
+    if (rpt.pendingSel) { const id = rpt.pendingSel; rpt.pendingSel = null; rpt.sel = null; if (rpt.visits.some((v) => v.id === id)) { rptSelect(id); return; } }
     if (!rpt.sel && rpt.visits.length) rptSelect(rpt.visits[0].id);
   }
 
@@ -3029,7 +3298,7 @@
   // technician_id (field) and senior_technician_id (senior). Migrations 023 and 025 add those columns.
   const DSP_CONCERNS = ["Initial Inspection", "AC not cooling", "Water leaking", "Routine maintenance", "Follow-up - check after service", "Cleaning and gas check", "Electrical issue", "Other"];
   const DSP_OPEN = ["unscheduled", "scheduled", "in_progress"];
-  const dspUi = { tab: "summary", range: "last7", from: null, to: null, q: "", tech: "", status: "", client: "", cfrom: "", cto: "", open: new Set(), touched: false, byClient: false };
+  const dspUi = { tab: "management", range: "last7", from: null, to: null, q: "", tech: "", status: "", client: "", cfrom: "", cto: "", open: new Set(), touched: false, byClient: false };
   const dspYmd = (d) => new Date(d).toLocaleDateString("sv-SE", { timeZone: "Asia/Manila" });
   const dspAddDays = (ymd, n) => { const [y, m, d] = ymd.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
   const dspDayStart = (ymd) => new Date(`${ymd}T00:00:00+08:00`).toISOString();
@@ -3301,182 +3570,6 @@
 
   // Job Summary = dispatch history grouped by client. Every filter applies as it changes: the date ranges reload the jobs,
   // the others (search, technician, client, status) only re-filter what is already loaded, so typing never loses focus.
-  const dspS = { key: "", visits: null, tok: 0 };
-  const DSP_PILL = {
-    completed: ["dsph-p-done", '<path d="M5 12l5 5L20 7"/>', "Completed"],
-    in_progress: ["dsph-p-wip", '<path d="M20 11a8 8 0 0 0-14-4M4 5v4h4M4 13a8 8 0 0 0 14 4M20 19v-4h-4"/>', "In Progress"],
-    scheduled: ["dsph-p-sched", '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>', "Scheduled"],
-    unscheduled: ["dsph-p-off", "", "Unscheduled"], cancelled: ["dsph-p-off", "", "Cancelled"],
-  };
-  const dsphPill = (eff) => { const [cls, ic, text] = DSP_PILL[eff] || ["dsph-p-off", "", eff || "—"]; return `<span class="dsph-pill ${cls}">${ic ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ic}</svg>` : ""}${esc(text)}</span>`; };
-
-  async function renderDispatchSummary() {
-    const body = document.getElementById("dsp-body");
-    if (!body) return;
-    if (!dspUi.from) { const [f, t] = dspPreset("last7"); dspUi.from = f; dspUi.to = t; }
-    dspS.key = ""; dspS.visits = null;   // each visit to the tab loads the jobs fresh
-    body.innerHTML = `<div class="empty">Loading…</div>`;
-    const [{ data: techs }, { data: clientRows }] = await Promise.all([q.techs(), db.from("clients").select("id,name").order("name", { ascending: true }).limit(2000)]);
-    const clientList = clientRows || [];
-    if (!document.getElementById("dsp-body")) return;
-    const rangeText = (f, t) => (f === t ? dspFmtDay(t) : f.slice(0, 4) === t.slice(0, 4) ? `${dspFmtDay(f).replace(/,\s*\d{4}$/, "")} – ${dspFmtDay(t)}` : `${dspFmtDay(f)} – ${dspFmtDay(t)}`);
-    const statusOpts = [["", "All Statuses"], ["scheduled", "Scheduled"], ["in_progress", "In Progress"], ["completed", "Completed"], ["unscheduled", "Unscheduled"], ["cancelled", "Cancelled"]];
-    const chev = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2.5" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
-    const calIc = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>`;
-    const curClient = () => (clientList.find((c) => c.id === dspUi.client) || {}).name || "All Clients";
-    body.innerHTML = `
-      <div class="dsjs-hd"><h2>Job Summary</h2><div class="muted">Dispatch history listed by technician. Pick a client to see that client's jobs.</div></div>
-      <div class="dsp-bar dsjs-bar">
-        <div class="dsjs-f dsjs-search"><label for="dsp-q">Search</label><div class="dsp-field"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
-          <input id="dsp-q" type="search" placeholder="Search client, technician, issue, or work performed" value="${esc(dspUi.q)}" autocomplete="off"></div></div>
-        <div class="dsjs-f"><label for="dsp-tech">Viewing</label><select id="dsp-tech" class="dsp-sel"><option value="">All</option><option value="allc" ${dspUi.byClient && !dspUi.client ? "selected" : ""}>All Clients</option><optgroup label="Technicians">${(techs || []).map((t) => `<option value="t:${t.id}" ${!dspUi.client && !dspUi.byClient && t.id === dspUi.tech ? "selected" : ""}>${esc(t.full_name)}</option>`).join("")}</optgroup><optgroup label="Clients">${clientList.map((c) => `<option value="c:${esc(c.id)}" ${c.id === dspUi.client ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</optgroup></select></div>
-        <div class="dsjs-f"><label for="dsp-status">Status</label><select id="dsp-status" class="dsp-sel">${statusOpts.map(([v, t]) => `<option value="${v}" ${v === dspUi.status ? "selected" : ""}>${t}</option>`).join("")}</select></div>
-        <div class="dsjs-f"><label>Date range</label><div class="dsp-datewrap">
-          <button type="button" class="dsp-datebtn" id="dsp-datebtn">${calIc}<span id="dsp-rlabel">${esc(rangeText(dspUi.from, dspUi.to))}</span>${chev}</button>
-          <div class="dsp-datepop hidden" id="dsp-datepop"><label>From</label><input id="dsp-from" type="date" value="${dspUi.from}"><label>To</label><input id="dsp-to" type="date" value="${dspUi.to}"><button type="button" class="btn primary small" id="dsp-dateok">Done</button></div></div></div>
-        <div class="dsjs-f dsjs-clear"><button class="btn ghost" id="dsp-clear" type="button">Clear</button></div>
-      </div>
-      <div id="dsp-out"></div>`;
-
-    // ---- fetch the jobs for the date range (or completed range), then filter + draw ----
-    const out = () => document.getElementById("dsp-out");
-    async function load() {
-      const byDone = Boolean(dspUi.cfrom || dspUi.cto);
-      const qFrom = byDone ? (dspUi.cfrom || "2000-01-01") : dspUi.from, qTo = byDone ? (dspUi.cto || dspAddDays(dspYmd(new Date()), 1)) : dspUi.to;
-      const key = qFrom + "|" + qTo;
-      if (dspS.key === key && dspS.visits) return;
-      const tok = ++dspS.tok;
-      if (out()) out().innerHTML = `<div class="empty">Loading jobs…</div>`;
-      const loadSummary = (cols) => db.from("service_visits").select(cols).gte("scheduled_at", dspDayStart(qFrom)).lt("scheduled_at", dspDayStart(dspAddDays(qTo, 1))).order("scheduled_at", { ascending: true }).limit(1000);
-      const SUM = "id,reference,client_id,state,service_details,scheduled_at,dispatch_status,technician_id,senior_technician_id,clients(name,address),tech:profiles!technician_id(full_name),senior:profiles!senior_technician_id(full_name)";
-      const sr = await dspTry([SUM + ",scheduled_end_at,work_done,work_performed", SUM + ",scheduled_end_at,work_done", SUM + ",scheduled_end_at", SUM, "id,reference,client_id,service_details,scheduled_at,technician_id,clients(name,address),tech:profiles!technician_id(full_name)"], loadSummary);
-      if (tok !== dspS.tok) return;
-      if (sr.error) { dspS.visits = null; dspS.key = ""; if (out()) out().innerHTML = `<div class="notice">Could not load jobs: ${esc(sr.error.message)}</div>`; return; }
-      const rows = dspVisits(sr.data);
-      await dspLoadWork(rows);
-      if (tok !== dspS.tok) return;
-      dspS.visits = rows; dspS.key = key;
-    }
-    // With a client selected: that client's jobs, as an expandable client row.
-    function paintClient(shown, byDone) {
-      const recKey = (r) => dspDoneYmd(r) + "|" + (r.scheduled_at || "");
-      const byClient = new Map();
-      for (const r of shown) { if (!byClient.has(r.client_id)) byClient.set(r.client_id, { id: r.client_id, name: r.clients?.name || "Unknown client", rows: [] }); byClient.get(r.client_id).rows.push(r); }
-      const groups = [...byClient.values()];
-      for (const g of groups) {
-        g.rows.sort((x, y) => (recKey(x) < recKey(y) ? 1 : recKey(x) > recKey(y) ? -1 : 0));
-        const lastDone = g.rows.find((r) => dspEff(r) === "completed");
-        g.last = lastDone || g.rows[0]; g.lastIsDone = Boolean(lastDone); g.latest = g.rows[0];
-      }
-      groups.sort((x, y) => (recKey(y.latest) < recKey(x.latest) ? -1 : recKey(y.latest) > recKey(x.latest) ? 1 : x.name.localeCompare(y.name)));
-      // Until the user opens or closes a client themselves, the newest client is open (as in the reference).
-      if (!dspUi.touched) dspUi.open = new Set(groups.length ? [groups[0].id] : []);
-      const heading = byDone ? `Completed ${dspCLabel(dspUi.cfrom, dspUi.cto)}` : rangeText(dspUi.from, dspUi.to);
-      out().innerHTML = `
-        <h2 class="dsjs-title">${esc(heading)}</h2>
-        <div class="dsjs-sub">${groups.length} ${groups.length === 1 ? "client" : "clients"} • ${shown.length} ${shown.length === 1 ? "job" : "jobs"}</div>
-        <div class="dsph" id="dsp-results">${groups.length ? `
-          <div class="dsph-cols"><span>Client <small>(expand for job details)</small></span><span>Jobs</span><span>Last service date</span><span>Latest status</span></div>
-          ${groups.map((g) => { const open = dspUi.open.has(g.id); return `
-          <section class="dsph-g${open ? " open" : ""}">
-            <button type="button" class="dsph-row" data-dsph="${esc(g.id)}" aria-expanded="${open}">
-              <span class="dsph-chev" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M9 6l6 6-6 6"/></svg></span>
-              <span class="dsph-cli">${dspIcon(g.name)}<b>${esc(g.name)}</b></span>
-              <span class="dsph-n">${g.rows.length}</span>
-              <span class="dsph-d">${g.last ? esc(dspFmtDay(dspDoneYmd(g.last))) : "—"}${g.lastIsDone ? "" : ` <small class="muted">(not completed)</small>`}</span>
-              <span class="dsph-s">${dsphPill(dspEff(g.latest))}</span>
-            </button>
-            <div class="dsph-detail"${open ? "" : " hidden"}>
-              <div class="dsph-tw"><table>
-                <thead><tr><th>Completion date</th><th>Technician</th><th>Issue / concern</th><th>Work performed</th><th>Status</th></tr></thead>
-                <tbody>${g.rows.map((r) => { const eff = dspEff(r); return `<tr>
-                  <td>${eff === "completed" ? esc(dspFmtDay(dspDoneYmd(r))) : `<span class="muted">Not completed</span>${r.scheduled_at ? `<div class="muted">${eff === "scheduled" ? "Scheduled " : ""}${esc(dspFmtDay(dspDoneYmd(r)))}</div>` : ""}`}</td>
-                  <td>${esc(r.tech?.full_name || "Unassigned")}${r.senior?.full_name ? `<div class="muted">Senior: ${esc(r.senior.full_name)}</div>` : ""}</td>
-                  <td>${esc(r.service_details || "—")}</td>
-                  <td>${r._work ? esc(r._work) : `<span class="muted">${eff === "completed" ? "No work notes recorded" : "—"}</span>`}</td>
-                  <td>${dsphPill(eff)}</td></tr>`; }).join("")}</tbody>
-              </table></div>
-            </div>
-          </section>`; }).join("")}` : `<div class="empty">No jobs match these filters.</div>`}</div>`;
-      out().querySelectorAll("[data-dsph]").forEach((b) => b.addEventListener("click", () => {
-        const sec = b.closest(".dsph-g"), on = !sec.classList.contains("open");
-        sec.classList.toggle("open", on); b.setAttribute("aria-expanded", on); sec.querySelector(".dsph-detail").hidden = !on;
-        dspUi.touched = true; on ? dspUi.open.add(b.dataset.dsph) : dspUi.open.delete(b.dataset.dsph);
-      }));
-    }
-    function paint() {
-      if (!out() || !dspS.visits) return;
-      const byDone = Boolean(dspUi.cfrom || dspUi.cto), term = dspUi.q.trim().toLowerCase();
-      // All filters must match. The technician filter only narrows the jobs inside each client; it never groups by technician.
-      const shown = dspS.visits.filter((r) =>
-        (!dspUi.tech || r.technician_id === dspUi.tech || r.senior_technician_id === dspUi.tech) &&
-        (!dspUi.status || dspEff(r) === dspUi.status) &&
-        (!dspUi.client || r.client_id === dspUi.client) &&
-        (!byDone || (dspIsDone(r) && dspInDone(r, dspUi.cfrom, dspUi.cto))) &&
-        (!term || [r.clients?.name, r.tech?.full_name, r.senior?.full_name, r.service_details, r._work, r.reference].filter(Boolean).join(" ").toLowerCase().includes(term)));
-      if (dspUi.client || dspUi.byClient) { paintClient(shown, byDone); return; }
-      // One whole table with every job: no per-technician sections or header bars.
-      const sv = (r) => dspSortVal(r, dspSort.key);
-      const rows = shown.slice().sort((x, y) => (sv(x) > sv(y) ? 1 : sv(x) < sv(y) ? -1 : 0) * dspSort.dir);
-      const label = byDone ? dspCLabel(dspUi.cfrom, dspUi.cto) : rangeText(dspUi.from, dspUi.to);
-      const heading = byDone ? `Completed Jobs: ${label}` : `Assignment Results: ${label}`;
-      out().innerHTML = `
-        <h2 class="dsp-h">${esc(heading)}</h2>
-        <div class="muted">Historical dispatch records for the selected date range (${shown.length} ${shown.length === 1 ? "job" : "jobs"})</div>
-        <div class="dsp-results" id="dsp-results">${rows.length ? `
-          <div class="dsp-group">
-            <table>
-              <thead><tr>${[["date", "Date"], ["time", "Time"], ["client", "Client"], ["concern", "Service / Concern"], ["tech", "Assigned Technician"], ["status", "Job Status"]].map(([k, t]) => `<th data-dsp-sort="${k}" class="dsp-sortable">${t} <span class="dsp-arrows">${dspSort.key === k ? (dspSort.dir > 0 ? "&#9650;" : "&#9660;") : "&#8645;"}</span></th>`).join("")}</tr></thead>
-              <tbody>${rows.map((r) => `<tr>
-                <td>${r.scheduled_at ? esc(dspWhen(r.scheduled_at)) : "—"}</td>
-                <td>${esc(dspRange(r))}</td>
-                <td><span class="dsp-cli">${dspIcon(r.clients?.name)}<b>${esc(r.clients?.name || "—")}</b></span></td>
-                <td>${esc(r.service_details || "—")}${r._work && dspEff(r) === "completed" ? `<div class="muted">Work: ${esc(r._work)}</div>` : ""}</td>
-                <td>${esc(r.tech?.full_name || "Unassigned")}${r.senior?.full_name ? `<div class="muted">Senior: ${esc(r.senior.full_name)}</div>` : ""}</td>
-                <td>${dspStatus(dspEff(r))}</td>
-              </tr>`).join("")}</tbody>
-            </table>
-          </div>` : `<div class="empty">No jobs match these filters.</div>`}</div>`;
-      out().querySelectorAll("[data-dsp-sort]").forEach((th) => th.addEventListener("click", () => {
-        dspSort.dir = dspSort.key === th.dataset.dspSort ? -dspSort.dir : 1; dspSort.key = th.dataset.dspSort; paint();
-      }));
-    }
-    const refresh = async () => { await load(); paint(); };
-
-    // ---- controls ----
-    const pop = document.getElementById("dsp-datepop");
-    const pops = [pop], openOnly = (el) => pops.forEach((x) => { if (x !== el) x.classList.add("hidden"); });
-    if (dspUi.docClick) document.removeEventListener("click", dspUi.docClick);
-    dspUi.docClick = (e) => { if (!document.body.contains(pop)) return document.removeEventListener("click", dspUi.docClick); if (!e.target.closest(".dsp-datewrap")) openOnly(null); };
-    document.addEventListener("click", dspUi.docClick);
-    pops.forEach((x) => x.addEventListener("click", (e) => e.stopPropagation()));
-    let tm = null;
-    document.getElementById("dsp-q").addEventListener("input", (e) => { dspUi.q = e.target.value; clearTimeout(tm); tm = setTimeout(paint, 180); });
-    const syncViewing = () => { document.getElementById("dsp-tech").value = dspUi.client ? "c:" + dspUi.client : dspUi.byClient ? "allc" : dspUi.tech ? "t:" + dspUi.tech : ""; };
-    document.getElementById("dsp-tech").addEventListener("change", (e) => {
-      const v = e.target.value;   // "", "t:<technician id>" or "c:<client id>"; picking one clears the other
-      dspUi.tech = v.startsWith("t:") ? v.slice(2) : ""; dspUi.client = v.startsWith("c:") ? v.slice(2) : ""; dspUi.byClient = v === "allc";
-      paint();
-    });
-    document.getElementById("dsp-status").addEventListener("change", (e) => { dspUi.status = e.target.value; paint(); });
-    // Date range: one picker; applies as soon as both dates are valid
-    const rangeChanged = () => {
-      let f = document.getElementById("dsp-from").value, t = document.getElementById("dsp-to").value;
-      if (!f || !t) return;
-      if (f > t) [f, t] = [t, f];
-      dspUi.from = f; dspUi.to = t; document.getElementById("dsp-rlabel").textContent = rangeText(f, t); refresh();
-    };
-    document.getElementById("dsp-datebtn").addEventListener("click", () => { openOnly(pop); pop.classList.toggle("hidden"); });
-    ["dsp-from", "dsp-to"].forEach((id) => document.getElementById(id).addEventListener("change", rangeChanged));
-    document.getElementById("dsp-dateok").addEventListener("click", () => pop.classList.add("hidden"));
-    document.getElementById("dsp-clear").addEventListener("click", () => {
-      dspUi.q = ""; dspUi.tech = ""; dspUi.status = ""; dspUi.client = ""; dspUi.byClient = false; dspUi.cfrom = ""; dspUi.cto = ""; dspUi.range = "last7"; dspUi.open = new Set(); dspUi.touched = false;
-      const [f, t] = dspPreset("last7"); dspUi.from = f; dspUi.to = t;
-      renderDispatchSummary();
-    });
-    await refresh();
-  }
-
   // Refresh both lists and their counts after a job changes between "Existing Client Concerns" and "Assigned Jobs".
   function dspRefreshLists() {
     const a = document.getElementById("dsp-clist"), b = document.getElementById("dsp-alist");
@@ -3686,7 +3779,7 @@
     });
     if (res.error) return fail(res.error.message);
     if (assigned) dspRevealInSummary(scheduled_at);
-    closeDialog(); render("dispatch");
+    closeDialog(); render(current === "visits" ? "visits" : "dispatch");
   }
 
   // New customer concern for an existing client. It is one open job (service_visits row) with no technician.
@@ -3815,16 +3908,13 @@
       return r;
     });
     if (res.error) return fail(res.error.message);
-    closeDialog(); render("dispatch");
+    closeDialog(); render(current === "visits" ? "visits" : "dispatch");
   }
 
   function wireDispatch() {
-    const tabs = document.querySelectorAll("[data-dsp-tab]");
-    if (!tabs.length) return;
-    tabs.forEach((b) => b.addEventListener("click", () => { dspHideTip(); dspUi.tab = b.dataset.dspTab; render("dispatch"); }));
     document.querySelectorAll("[data-dsp-concern]").forEach((b) => b.addEventListener("click", () => { dspHideTip(); openConcernEditor(); }));
     document.querySelectorAll("[data-dsp-new]").forEach((b) => b.addEventListener("click", () => openDispatchEditor(null)));
-    if (dspUi.tab === "summary") renderDispatchSummary(); else wireDispatchMgmt();
+    wireDispatchMgmt();
   }
 
   // Senior Technician decision on a request assigned to them.
@@ -3965,6 +4055,20 @@
       });
     });
 
+    // 3. Visits a technician closed on the phone and submitted for review (manager / senior / admin)
+    if (isSeniorOrAbove()) {
+      const { data: rev } = await dspTry(["id,reference,state,finished_at,visit_date,clients(name),tech:profiles!technician_id(full_name)", "id,reference,state,visit_date,clients(name),technician_name"],
+        (c) => db.from("service_visits").select(c).eq("state", "review").order("visit_date", { ascending: false }).limit(20));
+      (rev || []).forEach((v) => {
+        const key = notifKey("rev", v.id);
+        items.unshift({
+          key, read: notifSeen.has(key), type: "decom", icon: "📋", visitId: v.id, route: "visits",
+          title: `Visit submitted for review: ${v.clients?.name || "—"}`,
+          meta: `${v.tech?.full_name || v.technician_name || "Technician"} · ${v.reference || ""} · ${new Date(v.finished_at || v.visit_date || Date.now()).toLocaleString()}`,
+        });
+      });
+    }
+
     return items;
   }
 
@@ -3987,7 +4091,7 @@
       list.innerHTML = `<div class="notif-empty">No notifications</div>`;
     } else {
       list.innerHTML = items.map(it => `
-        <div class="notif-item ${it.read ? "" : "unread"}" data-notif-key="${esc(it.key)}" data-route="${esc(it.route)}"${it.dbId ? ` data-notif-id="${esc(it.dbId)}"` : ""}${it.invoiceId ? ` data-open-invoice="${esc(it.invoiceId)}"` : ""}${it.decomEq ? ` data-decom-eq="${esc(it.decomEq)}"` : ""}>
+        <div class="notif-item ${it.read ? "" : "unread"}" data-notif-key="${esc(it.key)}" data-route="${esc(it.route)}"${it.dbId ? ` data-notif-id="${esc(it.dbId)}"` : ""}${it.visitId ? ` data-open-visit="${esc(it.visitId)}"` : ""}${it.invoiceId ? ` data-open-invoice="${esc(it.invoiceId)}"` : ""}${it.decomEq ? ` data-decom-eq="${esc(it.decomEq)}"` : ""}>
           <div class="notif-icon ${it.type}">${it.icon}</div>
           <div>
             <div class="notif-title">${esc(it.title)}</div>
@@ -4035,6 +4139,7 @@
       }
       refreshNotifications();
       if (item.dataset.decomEq) openDecisionModal(item.dataset.decomEq);
+      else if (item.dataset.openVisit) { vsUi.sel = item.dataset.openVisit; vsUi.status = ""; current === "visits" ? (await vsRefresh(true), vsOpenPanel(vsUi.sel)) : render("visits"); }
       else if (item.dataset.openInvoice) { openInvoiceId = item.dataset.openInvoice; render("invoices"); }
       else render(item.dataset.route);
     });
@@ -4043,9 +4148,9 @@
       if (!document.getElementById("notif-wrap")?.contains(e.target)) panel.classList.add("hidden");
     });
 
-    // Poll every 60 seconds
+    // Poll every 20 seconds
     clearInterval(notifTimer);
-    notifTimer = setInterval(refreshNotifications, 60000);
+    notifTimer = setInterval(refreshNotifications, 20000);
     refreshNotifications();
   }
 

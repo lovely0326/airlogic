@@ -179,8 +179,8 @@
     return "open";
   }
   const STAGES = {
-    open: ["s-sched", "Scheduled"], wip: ["s-wip", "In Progress"], review: ["s-review", "In Review"], returned: ["s-ret", "Returned"],
-    approved: ["s-done", "Approved"], invoiced: ["s-done", "Invoiced"], completed: ["s-done", "Completed"], cancelled: ["s-off", "Cancelled"],
+    open: ["s-sched", "Scheduled"], wip: ["s-wip", "In Progress"], review: ["s-review", "For Review"], returned: ["s-ret", "Returned"],
+    approved: ["s-done", "Service Report"], invoiced: ["s-done", "Invoice Sent"], completed: ["s-wip", "In Progress"], cancelled: ["s-off", "Cancelled"],
   };
   function statusBadge(v) {
     const [cls, label] = STAGES[stageOf(v)];
@@ -597,7 +597,7 @@
     const stage = stageOf(v), locked = isLocked(v);
     let actionBtn = "";
     if (stage === "review") actionBtn = `<div class="jd-status-msg">⏳ Submitted — awaiting review</div>`;
-    else if (stage === "approved" || stage === "invoiced") actionBtn = `<div class="jd-status-msg jd-approved">✅ ${stage === "invoiced" ? "Invoiced" : "Approved"}</div>`;
+    else if (stage === "approved" || stage === "invoiced") actionBtn = `<div class="jd-status-msg jd-approved">✅ ${stage === "invoiced" ? "Invoice Sent" : "Service Report"}</div>`;
     else if (stage === "cancelled") actionBtn = `<div class="jd-status-msg">This visit was cancelled.</div>`;
     else if (stage === "completed" && done === total && total > 0) actionBtn = `<div class="jd-status-msg jd-approved">✅ All units done</div>`;
     else if (stage === "wip" || stage === "returned" || done > 0) actionBtn = `<div class="jd-status-msg jd-wip">▶ In progress${v.started_at ? ` · started ${esc(fmtTime(v.started_at))}` : ""}</div>`;
@@ -669,7 +669,7 @@
       return `<button class="job-card" data-review="${esc(x.visit.id)}">
         <div class="job-card-top">
           <div class="job-card-client">${esc(x.visit.clients?.name)}</div>
-          <span class="job-badge s-review">In Review</span>
+          <span class="job-badge s-review">For Review</span>
         </div>
         <div class="job-card-ref">${esc(x.visit.reference)} · ${esc(x.visit.sublocation || "—")}</div>
         <div class="job-card-meta">
