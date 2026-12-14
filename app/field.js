@@ -759,8 +759,8 @@
         <input class="rd-note" data-note placeholder="${v.legacy ? "Earlier entry — choose a result" : "Note (optional)"}" value="${esc(v.note)}"${locked ? " readonly" : ""}${v.opt || v.note ? "" : " hidden"}></div>`;
     }
     if (k.kind === "measure") {
-      return `<div class="rd" data-line="${id}" data-kind="measure" data-unit="${esc(k.unit)}"><div class="rd-hd"><label for="m-${id}">${esc(c.label)}</label>${flag}</div>${std}
-        <div class="rd-num"><input id="m-${id}" data-num inputmode="decimal" autocomplete="off" value="${esc(numPart(c.value, k.unit))}" ${locked ? "readonly" : ""} placeholder="Enter reading"><span class="rd-unit">${esc(k.unit)}</span></div></div>`;
+      return `<div class="rd" data-line="${id}" data-kind="measure" data-unit="${esc(k.unit)}"><div class="rd-hd"><label for="m-${id}">${esc(c.label)} <span class="rd-u">(${esc(k.unit)})</span></label>${flag}</div>${std}
+        <input id="m-${id}" data-num inputmode="decimal" autocomplete="off" value="${esc(numPart(c.value, k.unit))}" ${locked ? "readonly" : ""} placeholder="Enter reading"></div>`;
     }
     if (k.kind === "notes") {
       return `<div class="rd" data-line="${id}" data-kind="text"><div class="rd-hd"><label for="m-${id}">${esc(c.label)}</label>${flag}</div><textarea id="m-${id}" data-text rows="3" ${locked ? "readonly" : ""} placeholder="Anything the next technician should know">${esc(c.value ?? "")}</textarea></div>`;
@@ -794,23 +794,14 @@
     const body = (g) => g.rows.map((c) => lineHtml(c, locked)).join("");
     const ALL = "All", active = groups.some((g) => g.name === st.rdTab) ? st.rdTab : ALL;
     const cnt = (rows) => { const k = rows.filter((c) => lineKind(c).kind !== "notes"); const d = k.filter((c) => { const q = lineKind(c), v = q.kind === "cond" ? parseCond(c.value, q.opts).opt : c.value; return v != null && v !== "" && !/^not checked/i.test(v); }).length; return k.length ? d + "/" + k.length : ""; };
-    const tabBtn = (name, rows) => `<button type="button" role="tab" class="rd-tab ${name === active ? "on" : ""}" aria-selected="${name === active}" data-rdtab="${esc(name)}">${esc(name)}${cnt(rows) ? `<span class="rd-tc">${cnt(rows)}</span>` : ""}</button>`;
+    const tabBtn = (name, rows) => `<button type="button" role="tab" class="rd-tab ${name === active ? "on" : ""}" aria-selected="${name === active}" data-rdtab="${esc(name)}">${esc(name)}</button>`;
     const tabs = groups.length ? `<div class="rd-tabs" role="tablist" aria-label="Reading sections">${tabBtn(ALL, groups.flatMap((g) => g.rows))}${groups.map((g) => tabBtn(g.name, g.rows)).join("")}</div>` : "";
     const main = groups.map((g) => `<div class="rd-pane" role="tabpanel" id="rdp-${groups.indexOf(g)}" data-pane="${esc(g.name)}" ${active === ALL || g.name === active ? "" : "hidden"}><div class="sec rd-sec">${esc(g.name)}</div><div class="card rd-card">${body(g)}</div></div>`).join("");
     return `<button class="back" data-back-unit>← ${esc(x.visit.clients?.name)}</button>
       <div class="title">${esc(eq.name)}</div>
       ${tabs}
-      <div class="card rd-id">
-        <div><span>Client</span><b>${esc(x.visit.clients?.name || "—")}</b></div>
-        <div><span>Location</span><b>${esc(eq.sublocations?.name || x.visit.sublocation || "—")}${x.visit.clients?.address ? `<small>${esc(x.visit.clients.address)}</small>` : ""}</b></div>
-        <div><span>Model</span><b>${model}</b></div>
-        <div><span>Serial no.</span><b>${esc(serial) || "—"}</b></div>
-        <div><span>Type</span><b>${indoorOnly ? "Indoor unit only" : "Indoor + outdoor"}</b></div>
-        <div><span>Visit</span><b>${esc(x.visit.reference || "—")}</b></div>
-      </div>
-      ${isSample(x) ? `<div class="notice sample">Sample data — this is a demo unit. Any values already filled in are examples, not real readings.</div>` : ""}
       ${locked ? `<div class="notice" style="margin-bottom:10px">This visit is ${esc(STAGES[stageOf(x.visit)][1].toLowerCase())}, so it can't be edited.</div>` : ""}
-      ${(j.checklist_lines || []).length ? `<div class="rd-prog" id="rd-prog">${prog.done} of ${prog.total} checks recorded</div>` : `<div class="notice">This unit has no inspection form yet. Tap <b>Sync</b> while online.</div>`}
+      ${(j.checklist_lines || []).length ? `<div class="rd-progw"><div class="rd-prog" id="rd-prog">${prog.done} of ${prog.total} readings complete${isSample(x) ? ` <span class="rd-samp">· sample unit</span>` : ""}</div><div class="rd-bar"><i id="rd-bar" style="width:${prog.total ? Math.round(100 * prog.done / prog.total) : 0}%"></i></div></div>` : `<div class="notice">This unit has no inspection form yet. Tap <b>Sync</b> while online.</div>`}
       ${main}
       <div class="msg" id="msg"></div>` + unitFindingsCard(x, j);
   }
@@ -901,7 +892,7 @@
     const upd = () => {
       let done = 0, total = 0;
       page.querySelectorAll(".rd-card .rd").forEach((el) => { if (el.closest(".rd-adv")) return; if (el.dataset.kind === "text" && el.querySelector("textarea")) return; total++; const on = el.dataset.kind === "cond" ? el.querySelector(".chip-o.on") : null, v = el.dataset.kind === "cond" ? (on ? on.dataset.opt : null) : lineValue(el); if (v && !/^not checked/i.test(v)) done++; });
-      const p = document.getElementById("rd-prog"); if (p) p.textContent = done + " of " + total + " checks recorded";
+      const p = document.getElementById("rd-prog"); if (p) p.firstChild.nodeValue = done + " of " + total + " readings complete"; const bar = document.getElementById("rd-bar"); if (bar) bar.style.width = (total ? Math.round(100 * done / total) : 0) + "%";
       page.querySelectorAll(".rd-pane").forEach((pn) => { let d = 0, t = 0; pn.querySelectorAll(".rd").forEach((el) => { if (el.querySelector("textarea")) return; t++; const on = el.dataset.kind === "cond" ? el.querySelector(".chip-o.on") : null, v = el.dataset.kind === "cond" ? (on ? on.dataset.opt : null) : lineValue(el); if (v && !/^not checked/i.test(v)) d++; }); const tc = page.querySelector('.rd-tab[data-rdtab="' + pn.dataset.pane.replace(/"/g, '\\"') + '"] .rd-tc'); if (tc) tc.textContent = d + "/" + t; });
       const at = page.querySelector('.rd-tab[data-rdtab="All"] .rd-tc'); if (at) at.textContent = done + "/" + total;
     };
@@ -1165,7 +1156,7 @@
       nav.hidden = true; saveBar.hidden = false;
       page.innerHTML = unitForm(fx, fj);
       const locked = isLocked(fx.visit);
-      saveBar.innerHTML = locked ? `<button class="btn" data-cancel style="width:100%">Close</button>` : `<button class="btn" data-cancel>Back</button><button class="btn teal" id="save">Save readings</button>`;
+      saveBar.innerHTML = locked ? `<button class="btn" data-cancel style="width:100%">Close</button>` : `<button class="btn" data-cancel>Back</button><button class="btn teal" id="save">Save Readings</button>`;
       const back = () => leaveUnit();
       saveBar.querySelector("[data-cancel]").onclick = back;
       if (!locked) document.getElementById("save").onclick = () => withBusy(document.getElementById("save"), "Saving…", () => saveUnit());

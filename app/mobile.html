@@ -135,6 +135,20 @@
   .rd-tc { font-size: 11.5px; font-weight: 700; opacity: .8; }
   .rd-pane[hidden] { display: none; }
   .rd-pane { scroll-margin-top: 70px; }
+  /* Readings page: clean layout */
+  .rd-tabs { gap: 0 !important; margin: 0 -16px 0 !important; padding: 0 8px !important; background: #fff !important; border-bottom: 1px solid var(--sep) !important; }
+  .rd-tab { border: 0 !important; border-radius: 0 !important; background: none !important; color: #4b5565 !important; font-size: 15px !important; font-weight: 500 !important; padding: 10px 14px !important; min-height: 46px !important; position: relative; }
+  .rd-tab.on { color: var(--text) !important; font-weight: 700 !important; }
+  .rd-tab.on::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--accent); }
+  .rd-progw { padding: 14px 2px 4px; } .rd-prog { margin: 0 0 8px; font-size: 15px; font-weight: 500; color: #4b5565; } .rd-samp { color: #9a6b00; font-size: 13px; }
+  .rd-bar { height: 10px; border-radius: 6px; background: #dfe4ea; overflow: hidden; } .rd-bar i { display: block; height: 100%; background: var(--accent); border-radius: 6px; transition: width .2s; }
+  .rd-pane { margin-top: 6px; } .rd-sec { font-size: 22px !important; font-weight: 800 !important; color: var(--text) !important; text-transform: none !important; letter-spacing: -.01em; padding: 22px 2px 8px !important; border-bottom: 1px solid var(--sep); margin-bottom: 4px; }
+  .rd-card { background: transparent !important; box-shadow: none !important; border-radius: 0 !important; }
+  .rd { padding: 14px 2px !important; border-bottom: 0 !important; }
+  .rd label { font-size: 17px !important; font-weight: 700 !important; } .rd-u { font-weight: 400; color: #5b6575; }
+  .rd input:not(.rd-note), .rd textarea { min-height: 52px !important; border: 1.5px solid #cdd3dc !important; border-radius: 10px !important; font-size: 18px !important; }
+  .save-bar { background: #fff !important; border-top: 1px solid var(--sep); }
+  .save-bar .btn { background: #fff; border: 1.5px solid #cdd3dc; color: var(--text); font-weight: 700; } .save-bar .btn.teal { background: var(--accent); border-color: var(--accent); color: #fff; }
   .rd-id { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; padding: 12px 16px; margin-bottom: 10px; }
   .rd-id span { display: block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--sub); }
   .rd-id b { display: block; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; } .rd-id b small { display: block; font-weight: 400; font-size: 12px; color: var(--sub); }
