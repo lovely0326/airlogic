@@ -326,10 +326,14 @@
       const p = op.photo;
       const row = { id: p.id, visit_id: p.visit_id, image: p.image, created_by: p.created_by, created_at: p.created_at };
       if (p.job_id) row.job_id = p.job_id;
-      const w = await sb.from("service_report_photos").upsert(row, { onConflict: "id", ignoreDuplicates: true });
+      let w = await sb.from("service_report_photos").upsert(row, { onConflict: "id", ignoreDuplicates: true });
+      if (w.error && p.job_id && isMissingCol(w.error)) {   // database not updated yet: keep the photo on the visit rather than losing it
+        const { job_id, ...plain } = row;
+        w = await sb.from("service_report_photos").upsert(plain, { onConflict: "id", ignoreDuplicates: true });
+      }
       if (w.error) {
-        if (isDenied(w.error)) return hold(op, "denied", "You are not allowed to add photos to this visit.");
-        if (p.job_id && isMissingCol(w.error)) return hold(op, "denied", "The database needs the latest update (migration 038) before unit photos can sync.");
+        const why = [w.error.code, w.error.message].filter(Boolean).join(" · ");
+        if (isDenied(w.error)) return hold(op, "denied", "You are not allowed to add photos to this visit." + (why ? " (" + why + ")" : ""));
         throw w.error;
       }
       await patchServer((s) => { const x = findVisit(s, p.visit_id); if (x && !(x.photos || []).some((q) => q.id === p.id)) (x.photos = x.photos || []).push({ id: p.id, job_id: p.job_id || null, image: p.image, created_at: p.created_at }); });
