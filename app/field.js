@@ -1500,10 +1500,10 @@
     ];
     // Senior tech: Jobs | Review | Units | History | More
     // Others:      Jobs | Units | History | More
-    // Senior tech and manager also get Add/Delete (equipment).
+    // Add/Delete (equipment) has no tab: managers and senior techs reach it from the "+ Add Equipment" button on a job.
     const tabs = role === "senior_tech"
-      ? [all[0], all[1], all[2], all[3], all[4], all[5]]
-      : role === "manager" ? [all[0], all[2], all[3], all[4], all[5]]
+      ? [all[0], all[1], all[2], all[3], all[5]]
+      : role === "manager" ? [all[0], all[2], all[3], all[5]]
       : [all[0], all[2], all[3], all[5]];
     nav.innerHTML = tabs.map(t => `<button data-tab="${t.id}">${t.svg}${esc(t.label)}</button>`).join("");
     nav.querySelectorAll("button").forEach((b) => b.onclick = () => {
