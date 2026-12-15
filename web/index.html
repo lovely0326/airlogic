@@ -2972,7 +2972,7 @@
   }
 
   // ---- Reading sections: every reading belongs to one of these, whatever older names the data still carries ----
-  const RD_SECTIONS = ["Outdoor Unit — Power Off", "Outdoor Unit — Operating", "Indoor Unit", "Line Set & Interconnecting Cable", "Air Side", "Refrigerant Side", "Manometer Pressure"];
+  const RD_SECTIONS = ["Outdoor Unit — Power Off", "Outdoor Unit — Operating", "Indoor Unit", "Line Set & Submit", "Air Side", "Refrigerant Side", "Manometer Pressure"];
   const RD_OUTDOOR = new Set(["Outdoor Unit — Power Off", "Outdoor Unit — Operating", "Refrigerant Side", "Manometer Pressure"]);
   const RD_OLD = { "outdoor off": 0, "outdoor on": 1, "indoor": 2, "lines": 3, "electrical": 1, "air": 4, "refrigerant": 5 };
   function rdSection(c) {
