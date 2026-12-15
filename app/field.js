@@ -656,7 +656,7 @@
         ${info ? `<div class="jd-info">${info}</div>` : ""}
         <div class="jd-status-row">${statusBadge(v)} <span class="jd-progress">${done} of ${total} units done · ${pct}%</span></div>
       </div>
-      ${canManageEquip() ? `<button type="button" class="btn teal jd-addeq" data-goadd="1">+ Add Equipment</button>` : ""}
+      ${st.user ? `<button type="button" class="btn teal jd-addeq" data-goadd="1">+ Add Equipment</button>` : ""}
       ${stage === "returned" ? `<div class="jd-review-notes">↩ <b>Reviewer notes:</b><br>${esc(v.review_notes)}</div>` : ""}
       <div class="jd-action">${actionBtn}</div>
       ${total > 0 ? `<div class="jd-units-hd">Equipment (${total})</div>${filterBar}<div class="jd-units">${equipRows || `<div class="notice">${emptyMsg}</div>`}</div>` : `<div class="notice">No equipment is linked to this visit yet.<br><button class="btn teal" style="margin-top:10px" data-addunits="${esc(v.id)}">Load this client's equipment</button><div class="sub" id="addunits-msg" style="margin-top:8px"></div></div>`}
@@ -697,7 +697,7 @@
         <div class="jd-time">🧑‍🔧 ${esc(v.technician_name || "—")}</div>
         <div class="jd-status-row">${statusBadge(v)} <span class="jd-progress">${done}/${total} units completed</span></div>
       </div>
-      ${canManageEquip() ? `<button type="button" class="btn teal jd-addeq" data-goadd="1">+ Add Equipment</button>` : ""}
+      ${st.user ? `<button type="button" class="btn teal jd-addeq" data-goadd="1">+ Add Equipment</button>` : ""}
       <div class="rv-units">${unitRows}</div>
       ${finds}
       ${v.state === "review" ? `<div class="rv-notes-wrap">
@@ -1027,7 +1027,7 @@
       <div class="jd-time">${esc(fmtDay(v.visit_date))} · 🧑‍🔧 ${esc(v.technician_name || "Technician not recorded")}</div>
       <div class="jd-status-row"><span class="job-badge ${cls}">${esc(label)}</span><span class="jd-progress">${jobs.length} ${jobs.length === 1 ? "unit" : "units"} serviced</span></div>
       ${v.customer_concern ? `<div class="jd-concern"><b>Reported concern</b><br>${esc(v.customer_concern)}</div>` : ""}</div>
-      ${canManageEquip() ? `<button type="button" class="btn teal jd-addeq" data-goadd="1">+ Add Equipment</button>` : ""}
+      ${st.user ? `<button type="button" class="btn teal jd-addeq" data-goadd="1">+ Add Equipment</button>` : ""}
       <div class="rv-units">${blocks || `<div class="notice">No units were recorded on this visit.</div>`}</div>
       ${loose.length ? `<div class="jd-concern"><b>Other photos from this visit</b><div class="ph-grid">${loose.map((p) => `<div class="ph"><img src="${esc(p.image)}" alt="Visit photo"></div>`).join("")}</div></div>` : ""}`;
   }
@@ -1401,7 +1401,7 @@
   const opts = (rows, label, ph) => `<option value="">${esc(ph)}</option>` + rows.map((r) => `<option value="${esc(r.id)}">${esc(r[label])}</option>`).join("");
   function adddelView(d) {
     const isManager = st.user.role === "manager";
-    const pending = d.pending.length ? `<div class="sec">Waiting for your approval</div>` + d.pending.map((e) => `<div class="item">
+    const pending = st.user.role === "senior_tech" && d.pending.length ? `<div class="sec">Waiting for your approval</div>` + d.pending.map((e) => `<div class="item">
         <label>${esc(e.name)} · ${esc(e.clients?.name || "")}</label>
         <small>${esc(e.sublocations?.name || "")} ${e.serial_number ? "· ···" + esc(String(e.serial_number).slice(-4)) : ""}<br>Reason: ${esc(e.decommission_reason || "—")}</small>
         <div class="cf-b"><button class="btn" data-decide="${esc(e.id)}" data-to="active">Reject</button><button class="btn teal" data-decide="${esc(e.id)}" data-to="decommissioned">Approve</button></div></div>`).join("") : "";
@@ -1412,7 +1412,7 @@
       <div class="item"><label for="dl-reason">Reason</label><input id="dl-reason" placeholder="e.g. Replaced / beyond repair"></div>
       <div class="item"><label for="dl-rev">Senior technician who will approve</label><select id="dl-rev">${opts(d.seniors, "full_name", "Select…")}</select></div>
       <div class="item"><button class="btn teal" id="dl-go" style="width:100%">Request delete</button></div>`
-      : `<div class="sec">Delete a unit</div><div class="item"><small>As a senior technician you approve delete requests (listed above when there are any). Managers request them.</small></div>`;
+      : (st.user && st.user.role === "senior_tech" ? `<div class="sec">Delete a unit</div><div class="item"><small>As a senior technician you approve delete requests (listed above when there are any). Managers request them.</small></div>` : "");
     return `<div class="title">Add / Delete</div><div class="msg" id="ad-msg"></div>${pending ? `<div class="card">${pending}</div>` : ""}
       <div class="card"><div class="sec">Equipment info</div>
         <div class="item"><label for="ad-brand">Brand</label><input id="ad-brand" list="ad-brands" placeholder="e.g. Daikin, LG, Carrier"><datalist id="ad-brands">${d.brands.map((b) => `<option value="${esc(b.name)}">`).join("")}</datalist></div>
@@ -1574,7 +1574,7 @@
         histRepaint();
       });
     }
-    else if (st.tab === "adddel" && canManageEquip()) {
+    else if (st.tab === "adddel" && st.user) {
       page.innerHTML = st.ad ? adddelView(st.ad) : `<div class="title">Add / Delete</div><div class="notice">${navigator.onLine ? "Loading…" : "Connect to the internet to add or delete equipment."}</div>`;
       if (st.ad) wireAdddel();
       else if (navigator.onLine) loadAdddel().then((d) => { st.ad = d; if (st.tab === "adddel") { page.innerHTML = adddelView(d); wireAdddel(); } }).catch((e) => { if (st.tab === "adddel") page.innerHTML = `<div class="title">Add / Delete</div><div class="notice">${esc(e.message)}</div>`; });
