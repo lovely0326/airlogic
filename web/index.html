@@ -3820,28 +3820,19 @@
     const clients = (dspMgmt.clients || []).filter((c) => c.active !== false);
     openDialog(`
       <div class="dsp-dlg-hd">
-        <div><h1>New Concern</h1><div class="muted">Log a customer's issue. Assign a technician and schedule from the list afterwards.</div></div>
+        <div><h1>New Concern</h1></div>
         <button type="button" class="dsp-x" id="dsp-x" aria-label="Close">&times;</button>
       </div>
       <div class="dsp-dlg-body">
         <section class="dsp-sec"><h3>Where</h3>
           <label>Client *</label>
           <select id="nc-client"><option value="">— Choose a client —</option>${ncClientOptions(clients)}</select>
-          <div class="muted dsp-hint">New customer? Add them in the Masterlist first, then add their concern.</div>
         </section>
-        <section class="dsp-sec"><h3>Issue</h3>
-          <div class="dsp-two">
-            <div><label>Concern *</label><select id="nc-concern">${DSP_CONCERNS.map((x) => `<option>${esc(x)}</option>`).join("")}</select></div>
-            <div><label>Priority</label>
-              <div class="dsp-seg" role="radiogroup" aria-label="Priority">${DSP_PRIORITIES.map(([k, t]) => `<label class="${k}"><input type="radio" name="dsp-pri" value="${k}" ${k === "medium" ? "checked" : ""}><span>${t}</span></label>`).join("")}</div></div>
-          </div>
-        </section>
-        <section class="dsp-sec"><h3>Preferred schedule <span class="muted">(optional)</span></h3>
+        <section class="dsp-sec"><h3>Preferred schedule</h3>
           <div class="dsp-two">
             <div><label>Preferred date</label><input id="nc-date" type="date"></div>
             <div><label>Preferred time</label><input id="nc-time" type="time"></div>
           </div>
-          <div class="muted dsp-hint">With a date and time the concern shows as Needs Technician, otherwise Waiting to Schedule. Times are Manila time.</div>
         </section>
       </div>
       <div class="dsp-dlg-ft">
@@ -3866,9 +3857,9 @@
     if ((date && !time) || (time && !date)) return fail("Set both a preferred date and time, or leave both empty.");
     const subId = null, unitId = null, subName = null, unitName = null;
     const scheduled_at = date && time ? `${date}T${time}:00+08:00` : null;
-    const priority = document.querySelector('input[name="dsp-pri"]:checked')?.value || "medium";
+    const priority = "medium";
     const base = {
-      client_id: clientId, service_details: val("nc-concern"), scheduled_at, dispatch_status: "unscheduled", state: "draft",
+      client_id: clientId, service_details: DSP_CONCERNS[0], scheduled_at, dispatch_status: "unscheduled", state: "draft",
       technician_id: null, senior_technician_id: null,
       reference: "CP-" + new Date().toISOString().slice(2, 10).replace(/-/g, "") + "-" + Math.random().toString(36).slice(2, 6).toUpperCase(),
       visit_date: scheduled_at || new Date().toISOString()
