@@ -1120,7 +1120,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const std = c.standard && c.standard !== "—" && k.kind !== "cond" ? `<small>Standard: ${esc(c.standard)}</small>` : "";
     const dis = locked ? " disabled" : "";
     if (k.kind === "cond") {
-      const v = parseCond(c.value, k.opts), vc = VC[v.opt] || ["Select", "none"];
+      const v0 = parseCond(c.value, k.opts), v = (!locked && !v0.opt && !v0.note && !c.value) ? { ...v0, opt: k.opts[0] } : v0, vc = VC[v.opt] || ["Select", "none"];
       return `<div class="rd" data-line="${id}" data-kind="cond"><div class="vc-row"><div class="vc-label">${esc(c.label)}</div><button type="button" class="vc-btn ${vc[1]}" data-vc${locked ? " disabled" : ""}>${vc[0]}</button></div>${flag}
         <div class="chips" role="radiogroup" aria-label="${esc(c.label)}" hidden>${k.opts.map((o) => `<button type="button" class="chip-o ${v.opt === o ? "on " + (o === "Normal" || o === "No Leak" ? "ok" : o === "Not Checked" ? "nc" : "bad") : ""}" role="radio" aria-checked="${v.opt === o}" data-opt="${esc(o)}"${dis}>${esc(o)}</button>`).join("")}</div>
         <input class="rd-note" data-note placeholder="${v.legacy ? "Earlier entry — choose a result" : "Describe issue…"}" value="${esc(v.note)}"${locked ? " readonly" : ""}${v.note || (v.opt && !["Normal", "No Leak", "Not Checked"].includes(v.opt)) ? "" : " hidden"}></div>`;
@@ -1164,7 +1164,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     if (n >= 17 && n <= 19) return "Visual"; if (n === 20) return "Leak Check"; if (n === 21) return "Technician Notes";
     return gname;
   }
-  const VC = { "Normal": ["✓ Normal", ""], "Needs Cleaning": ["⚠ Needs Cleaning", "alert"], "Needs Repair": ["✕ Needs Repair", "flagged"], "Not Checked": ["– Not Checked", "nc"], "No Leak": ["✓ No Leak", ""], "Leak Found": ["✕ Leak Found", "flagged"] };
+  const VC = { "Normal": ["✓ Normal", ""], "Needs Cleaning": ["⚡ Alert", "alert"], "Needs Repair": ["⚠ Flagged", "flagged"], "Not Checked": ["– Not Checked", "nc"], "No Leak": ["✓ No Leak", ""], "Leak Found": ["⚠ Flagged", "flagged"] };
   function unitForm(x, j) {
     const locked = isLocked(x.visit), eq = j.equipment || {}, indoorOnly = isIndoorOnly(j);
     const groups = [];
@@ -1299,6 +1299,27 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     };
     paint();
   }
+  // Tap a check's pill: Mark Issue pop-up (Alert / Flagged + optional note), like the mockup.
+  function markIssue(el) {
+    const chips = [...el.querySelectorAll(".chip-o")], opts = chips.map((b) => b.dataset.opt), cur = (chips.find((b) => b.classList.contains("on")) || {}).dataset?.opt;
+    const alertO = opts.includes("Needs Cleaning") ? "Needs Cleaning" : null, flagO = opts.includes("Needs Repair") ? "Needs Repair" : opts.includes("Leak Found") ? "Leak Found" : null, okO = opts[0];
+    const note = el.querySelector("[data-note]"), label = el.querySelector(".vc-label").textContent;
+    const back = document.createElement("div"); back.className = "mi-back";
+    back.innerHTML = `<div class="mi-sheet" role="dialog" aria-modal="true"><div class="mi-k">Mark issue</div><div class="mi-t">${esc(label)}</div><textarea class="mi-note" rows="3" placeholder="Add note (optional)…">${esc(note ? note.value : "")}</textarea>
+      <div class="mi-btns">${alertO ? `<button type="button" class="mi-alert" data-mi="${esc(alertO)}">⚡ Alert</button>` : ""}${flagO ? `<button type="button" class="mi-flag" data-mi="${esc(flagO)}">⚠ Flagged</button>` : ""}</div>
+      ${cur && cur !== okO ? `<button type="button" class="mi-ok" data-mi="${esc(okO)}">✓ Back to ${esc(okO)}</button>` : ""}<button type="button" class="mi-cancel">Cancel</button></div>`;
+    document.body.appendChild(back);
+    const close = () => back.remove(), ta = back.querySelector(".mi-note");
+    back.onclick = (e) => { if (e.target === back) close(); };
+    back.querySelector(".mi-cancel").onclick = close;
+    back.querySelectorAll("[data-mi]").forEach((b) => b.onclick = () => {
+      const opt = b.dataset.mi, chip = chips.find((c) => c.dataset.opt === opt), txt = opt === okO ? "" : ta.value.trim();
+      if (chip && !chip.classList.contains("on")) chip.click();
+      if (note) { note.value = txt; note.hidden = !txt; note.dispatchEvent(new Event("input", { bubbles: true })); if (document.activeElement === note) note.blur(); }
+      close();
+    });
+    ta.focus();
+  }
   function wireReadings(locked) {
     wireSteps(locked);
     const clk = document.getElementById("mk-clock");
@@ -1324,7 +1345,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
         upd();
       });
       const vb = el.querySelector("[data-vc]");
-      if (vb) vb.onclick = () => { const chips = [...el.querySelectorAll(".chip-o")], i = chips.findIndex((b) => b.classList.contains("on")); chips[i < 0 ? 0 : i + 1 >= chips.length ? i : i + 1].click(); };
+      if (vb) vb.onclick = () => markIssue(el);
       el.querySelectorAll("input,textarea").forEach((i) => i.addEventListener("input", upd));
     });
   }
