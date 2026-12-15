@@ -1145,8 +1145,8 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     if (kind === "measure") { const t = el.querySelector("[data-num]").value.trim(); return t ? (Number.isFinite(Number(t.replace(",", "."))) ? t.replace(",", ".") + " " + el.dataset.unit : t) : null; }
     return el.querySelector("[data-text]").value.trim() || null;
   }
-  // One Amp Draw per unit (like the mockup): L2 / L3 only show if they already hold a saved value.
-  const shownLines = (j) => { const u = rdUnitInfo(j.equipment, j.checklist_lines); return (j.checklist_lines || []).filter((c) => rdApplies(c, u, rdSection(c)) && !((keyNo(c) === 11 || keyNo(c) === 12) && !c.value)); };
+  // One Amp Draw per unit (like the mockup): the L2 / L3 lines are not shown on the reading screen (saved values stay in the database).
+  const shownLines = (j) => { const u = rdUnitInfo(j.equipment, j.checklist_lines); return (j.checklist_lines || []).filter((c) => rdApplies(c, u, rdSection(c)) && keyNo(c) !== 11 && keyNo(c) !== 12); };
   function checkedCount(j) {
     const need = shownLines(j).filter((c) => lineKind(c).kind !== "notes");
     return { done: need.filter((c) => { const k = lineKind(c), v = k.kind === "cond" ? parseCond(c.value, k.opts).opt : c.value; return v != null && v !== "" && !/^not checked/i.test(v); }).length, total: need.length };
