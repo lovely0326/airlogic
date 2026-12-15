@@ -1043,8 +1043,10 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   const COND_OPTS = ["Normal", "Needs Cleaning", "Needs Repair", "Not Checked"];
   const LEAK_OPTS = ["No Leak", "Leak Found", "Not Checked"];
   const UNITS = { k09: "V", k10: "A", k11: "A", k12: "A", k13: "CFM", k22: "°C", k23: "°C", k24: "°C", k25: "°C", k26: "°C", k27: "%", k28: "%", k29: "°C", k30: "°C", k31: "BTU/lb", k32: "BTU/lb",
-    k33: "CFM", k34: "BTU/h", k35: "CFM", k36: "BTU/h", k37: "°C", k39: "°C", k40: "psi", k41: "psi", k42: "°C", k43: "°C", k44: "°C", k45: "°C", k46: "K", k47: "K", k48: "K", k49: "K", k50: "psi", k51: "psi", k52: "psi" };
+    k33: "CFM", k34: "BTU/h", k35: "CFM", k36: "BTU/h", k37: "°C", k39: "°C", k40: "psi", k41: "psi", k42: "°C", k43: "°C", k44: "°C", k45: "°C", k46: "K", k47: "K", k48: "K", k49: "K", k50: "psi", k51: "psi", k52: "psi", k56: "MΩ", k57: "MΩ", k58: "MΩ", k59: "CFM" };
   const keyNo = (c) => Number(String(c.key || "").replace(/\D/g, "")) || 0;
+  // Screen order: Drain Line / Blower Fan / Fan Motor sit before Wires, as on the mockup.
+  const ordNo = (c) => { const n = keyNo(c); return n === 53 ? 15.1 : n === 54 ? 15.2 : n === 55 ? 15.3 : n; };
   function lineKind(c) {
     const n = keyNo(c), std = String(c.standard || "").trim();
     if (n === 21) return { kind: "notes" };
@@ -1067,9 +1069,9 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   function rdSection(c) {
     const n = Number(String(c.key || "").replace(/\D/g, "")) || 0;
     if (/^k\d+$/.test(String(c.key || ""))) {
-      if (n >= 1 && n <= 8) return RD_SECTIONS[0];
-      if (n >= 9 && n <= 12) return RD_SECTIONS[1];
-      if (n >= 13 && n <= 16) return RD_SECTIONS[2];
+      if ((n >= 1 && n <= 8) || (n >= 56 && n <= 58)) return RD_SECTIONS[0];
+      if ((n >= 9 && n <= 12) || n === 59) return RD_SECTIONS[1];
+      if ((n >= 13 && n <= 16) || (n >= 53 && n <= 55)) return RD_SECTIONS[2];
       if (n >= 17 && n <= 21) return RD_SECTIONS[3];
       if (n >= 22 && n <= 37) return RD_SECTIONS[4];
       if (n >= 38 && n <= 49) return RD_SECTIONS[5];
@@ -1152,8 +1154,9 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   // Mockup zones: which heading each reading sits under on its step.
   function rdZone(c, gname) {
     const n = keyNo(c);
-    if (n >= 1 && n <= 8) return "Visual / Tactile"; if (n === 9) return "Line Voltage"; if (n >= 10 && n <= 12) return "Amp Draw";
-    if (n === 13) return "Indoor — Power ON"; if (n >= 14 && n <= 16) return "Indoor — Power OFF";
+    if (n >= 1 && n <= 8) return "Visual / Tactile"; if (n >= 56 && n <= 58) return "Megger Test — Insulation Resistance (pass ≥ 1.0 MΩ)";
+    if (n === 9) return "Line Voltage"; if (n >= 10 && n <= 12) return "Amp Draw"; if (n === 59) return "Outdoor Airflow";
+    if (n === 13) return "Indoor — Power ON"; if ((n >= 14 && n <= 16) || (n >= 53 && n <= 55)) return "Indoor — Power OFF";
     if (n >= 17 && n <= 19) return "Visual"; if (n === 20) return "Leak Check"; if (n === 21) return "Technician Notes";
     return gname;
   }
@@ -1161,7 +1164,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   function unitForm(x, j) {
     const locked = isLocked(x.visit), eq = j.equipment || {}, indoorOnly = isIndoorOnly(j);
     const groups = [];
-    shownLines(j).slice().sort((a, b) => (a.phase ?? 0) - (b.phase ?? 0) || keyNo(a) - keyNo(b)).forEach((c) => {
+    shownLines(j).slice().sort((a, b) => (a.phase ?? 0) - (b.phase ?? 0) || ordNo(a) - ordNo(b)).forEach((c) => {
       const name = rdSection(c); let g = groups.find((y) => y.name === name); if (!g) { g = { name, rows: [] }; groups.push(g); } g.rows.push(c);
     });
     groups.sort((a, b) => { const ia = RD_SECTIONS.indexOf(a.name), ib = RD_SECTIONS.indexOf(b.name); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); });
