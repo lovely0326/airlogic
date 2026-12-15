@@ -1144,6 +1144,11 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     return { done: need.filter((c) => { const k = lineKind(c), v = k.kind === "cond" ? parseCond(c.value, k.opts).opt : c.value; return v != null && v !== "" && !/^not checked/i.test(v); }).length, total: need.length };
   }
 
+  // MeasureQuick report PDF, right in the Line Set & Submit tab (it is stored with the unit's photos, same as before).
+  function mqBlock(x, j, locked) {
+    const pdfs = unitPhotos(x, j).filter((p) => isPdfData(p.image)).length;
+    return `<div class="mq-box"><div class="mq-t">MeasureQuick report</div>${locked ? "" : `<button type="button" class="mq-attach" data-add-photo="pdf"><span>📎</span><b>Attach MeasureQuick report PDF</b><small>Pressures, temps, superheat / subcool from the PDF — do not re-enter manually</small></button>`}<div class="mq-n" id="mq-n">${pdfs ? `${pdfs} report${pdfs === 1 ? "" : "s"} attached` : "No report attached yet"}</div></div>`;
+  }
   function unitForm(x, j) {
     const locked = isLocked(x.visit), eq = j.equipment || {}, indoorOnly = isIndoorOnly(j);
     const groups = [];
@@ -1157,7 +1162,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const cnt = (rows) => { const k = rows.filter((c) => lineKind(c).kind !== "notes"); const d = k.filter((c) => { const q = lineKind(c), v = q.kind === "cond" ? parseCond(c.value, q.opts).opt : c.value; return v != null && v !== "" && !/^not checked/i.test(v); }).length; return k.length ? d + "/" + k.length : ""; };
     const tabBtn = (name, rows) => `<button type="button" role="tab" class="rd-tab ${name === active ? "on" : ""}" aria-selected="${name === active}" data-rdtab="${esc(name)}">${esc(name)}</button>`;
     const tabs = groups.length ? `<div class="rd-tabs" role="tablist" aria-label="Reading sections">${tabBtn(ALL, groups.flatMap((g) => g.rows))}${groups.map((g) => tabBtn(g.name, g.rows)).join("")}</div>` : "";
-    const main = groups.map((g) => `<div class="rd-pane" role="tabpanel" id="rdp-${groups.indexOf(g)}" data-pane="${esc(g.name)}" ${active === ALL || g.name === active ? "" : "hidden"}><div class="sec rd-sec">${esc(g.name)}</div><div class="card rd-card">${body(g)}</div></div>`).join("");
+    const main = groups.map((g) => `<div class="rd-pane" role="tabpanel" id="rdp-${groups.indexOf(g)}" data-pane="${esc(g.name)}" ${active === ALL || g.name === active ? "" : "hidden"}><div class="sec rd-sec">${esc(g.name)}</div><div class="card rd-card">${body(g)}${g.name === "Line Set & Submit" ? mqBlock(x, j, locked) : ""}</div></div>`).join("");
     return `<button class="back" data-back-unit>← ${esc(x.visit.clients?.name)}</button>
       <div class="u-top"><div class="title">${esc(eq.name)}</div><button type="button" class="fd-open${hasFindings(x, j) ? " has" : ""}" id="fd-open" aria-haspopup="dialog">📝 Findings</button></div>
       ${tabs}
@@ -1297,7 +1302,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
             st.fdSaved = true; toast(isPdf ? "PDF saved for this unit." : "Photo saved for this unit.");
           } catch (e) { toast(e.message || "Could not add the file."); }
           const x = (await air.view()).find((v) => v.visit.id === st.formVisit), j = x && x.jobs.find((q) => q.id === st.formJob);
-          if (j && grid()) { grid().innerHTML = photoGrid(x, j); bindAdd(); }   // only the files redraw, typed text stays
+          if (j && grid()) { grid().innerHTML = photoGrid(x, j); bindAdd(); const mq = document.getElementById("mq-n"), n = unitPhotos(x, j).filter((p) => isPdfData(p.image)).length; if (mq) mq.textContent = n ? `${n} report${n === 1 ? "" : "s"} attached` : "No report attached yet"; }   // only the files redraw, typed text stays
           fdState();
         };
       });
