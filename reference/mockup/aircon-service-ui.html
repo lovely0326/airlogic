@@ -531,16 +531,6 @@ code{background:var(--neutral-bg);padding:2px 6px;border-radius:2px;font-size:11
 .phase-dot.on .pd-circle{background:var(--tiffany);}
 .phase-dot.done .pd-circle{background:var(--green);}
 /* Phase pages */
-/* Tabbed reading layout (replaces the numbered Prev / Save & Next steps) */
-.rd-tabs{display:flex;gap:6px;overflow-x:auto;padding:8px 10px;border-bottom:1px solid var(--border);background:#f6f8fb;flex-shrink:0;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;touch-action:pan-x;scrollbar-width:none;}
-.rd-tabs::-webkit-scrollbar{display:none;}
-.rd-tab{flex:none;scroll-snap-align:center;border:1.5px solid var(--border);background:#fff;border-radius:999px;padding:7px 13px;font:inherit;font-size:12.5px;font-weight:700;color:#334155;cursor:pointer;white-space:nowrap;}
-.rd-tab.on{background:var(--teal,#0f8a86);border-color:var(--teal,#0f8a86);color:#fff;}
-.rd-empty{display:none;padding:28px 16px;text-align:center;color:#64748b;font-size:13px;}
-.dsr-tab-all .phase-page,.phase-page.show{display:block;}
-.rd-foot{display:flex;gap:8px;padding:8px 10px;border-top:1px solid var(--border);background:#fff;flex-shrink:0;}
-.rd-foot button{flex:1;padding:11px;border-radius:var(--r);font-size:14px;font-weight:800;cursor:pointer;}
-.rd-back{border:2px solid var(--border);background:#fff;color:#334155;} .rd-save{border:none;background:var(--green,#1a7f4b);color:#fff;}
 .phase-page{display:none;}
 .phase-page.active{display:block;}
 /* Phase headings */
@@ -1564,7 +1554,6 @@ Standard Airlogic Service Team</textarea>
           <div style="font-size:10px;color:var(--ink-soft);margin-top:2px;" id="dsr-subloc-nm">Compressor Room 4B</div>
         </div>
         <!-- Scrollable content -->
-        <div class="rd-tabs" id="dsr-tabs" role="tablist" aria-label="Reading sections"></div>
         <div style="flex:1;overflow-y:auto;" id="dsr-scroll">
 
           <!-- PHASE 1: OUTDOOR ON — electrical readings -->
@@ -1719,11 +1708,16 @@ Standard Airlogic Service Team</textarea>
 
         </div><!-- /dsr-scroll -->
 
-        <div class="rd-empty" id="dsr-empty">No readings in this section for this unit.</div>
-        <!-- Back + Save Readings stay in reach -->
-        <div class="rd-foot" id="dsr-phase-nav">
-          <button class="rd-back" onclick="feDsrBack()">Back</button>
-          <button class="rd-save" onclick="feSaveDeviceReport()">Save Readings</button>
+        <!-- Phase nav + Prev/Next — single row -->
+        <div class="phase-nav" id="dsr-phase-nav">
+          <button class="ph-prev" id="dsr-prev" onclick="fePhaseGo(-1)" disabled>← Prev</button>
+          <div class="phase-dots-inner">
+            <div class="phase-dot on" data-ph="1" onclick="fePhaseJump(1)"><div class="pd-circle">1</div></div>
+            <div class="phase-dot" data-ph="2" onclick="fePhaseJump(2)"><div class="pd-circle">2</div></div>
+            <div class="phase-dot" data-ph="3" onclick="fePhaseJump(3)"><div class="pd-circle">3</div></div>
+            <div class="phase-dot" data-ph="4" onclick="fePhaseJump(4)"><div class="pd-circle">4</div></div>
+          </div>
+          <button class="ph-next" id="dsr-next" onclick="fePhaseGo(1)">Save &amp; Next →</button>
         </div>
 
         <!-- Flag / Alert dialog -->
@@ -3567,41 +3561,44 @@ function feMqSimPdf() {
 }
 
 /* ── PHASE NAVIGATION ── */
-const FE_TABS = [
-  ['All', 'all'],
-  ['Outdoor Unit — Power Off', [2]],
-  ['Outdoor Unit — Operating', [1]],
-  ['Indoor Unit', [3]],
-  ['Line Set & Submit', [4]],
-  ['Air Side', []],
-  ['Refrigerant Side', []],
-  ['Manometer Pressure', []],
-];
-let FE_TAB = 'All';
-function feTabSet(name) {
-  FE_TAB = name;
-  const t = FE_TABS.find(x => x[0] === name) || FE_TABS[0];
-  const box = document.getElementById('pp-dsr');
-  box.classList.toggle('dsr-tab-all', t[1] === 'all');
-  document.querySelectorAll('.phase-page').forEach((p, i) => { p.classList.remove('active'); p.classList.toggle('show', t[1] !== 'all' && t[1].includes(i + 1)); });
-  document.querySelectorAll('#dsr-tabs .rd-tab').forEach(b => { const on = b.dataset.tab === name; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
-  const empty = document.getElementById('dsr-empty'); if (empty) empty.style.display = t[1] !== 'all' && !t[1].length ? 'block' : 'none';
-  const scroll = document.getElementById('dsr-scroll'); if (scroll) scroll.scrollTop = 0;
+function fePhaseJump(n) {
+  fePhaseSave();
+  fePhaseSetActive(n);
+  fePhaseLoad(n);
 }
-function feTabsBuild() {
-  document.getElementById('dsr-tabs').innerHTML = FE_TABS.map(t => `<button type="button" role="tab" class="rd-tab" data-tab="${t[0]}" onclick="feTabSet(this.dataset.tab)">${t[0]}</button>`).join('');
+function fePhaseGo(dir) {
+  const cur = FE_STATE._currentPhase;
+  fePhaseSave();
+  const next = cur + dir;
+  if (next < 1) return;
+  if (next > 4) { feSaveDeviceReport(); return; }
+  fePhaseSetActive(next);
+  fePhaseLoad(next);
 }
-function fePhaseSetActive() { feTabsBuild(); feTabSet('All'); }
-function fePhaseLoadAll() { for (let i = 1; i <= 4; i++) fePhaseLoad(i); }
+
+function fePhaseSetActive(n) {
+  FE_STATE._currentPhase = n;
+  document.querySelectorAll('.phase-page').forEach((p,i) => p.classList.toggle('active', i === n-1));
+  document.querySelectorAll('.phase-dot').forEach((d,i) => d.classList.toggle('on', i === n-1));
+  const prev = document.getElementById('dsr-prev');
+  const next = document.getElementById('dsr-next');
+  if (prev) prev.disabled = (n === 1);
+  if (next) {
+    next.textContent = n === 4 ? '✔ Submit Checklist' : 'Save & Next →';
+    next.classList.toggle('submit-ph', n === 4);
+  }
+  const scroll = document.getElementById('dsr-scroll');
+  if (scroll) scroll.scrollTop = 0;
+}
 
 /* ── SAVE PHASE DATA FROM DOM ── */
-function fePhaseSave() { for (let i = 1; i <= 4; i++) fePhaseSaveOne(i); }
-function fePhaseSaveOne(ph) {
+function fePhaseSave() {
   const cl = FE_STATE.client, devId = FE_STATE.dsrDevId;
   if (!devId) return;
   if (!FE_STATE.data[cl]) FE_STATE.data[cl] = {};
   if (!FE_STATE.data[cl][devId]) FE_STATE.data[cl][devId] = {};
   const D = FE_STATE.data[cl][devId];
+  const ph = FE_STATE._currentPhase;
 
   const v = id => { const e = document.getElementById(id); return e ? e.value : ''; };
   const vcState = id => document.getElementById(id)?.dataset.vcState || 'normal';
@@ -3717,7 +3714,7 @@ function feOpenDeviceDirect(clientId, devId, sublocName, dev) {
   const dsr = document.getElementById('pp-dsr');
   dsr.style.display = 'flex';
   fePhaseSetActive(1);
-  fePhaseLoadAll();
+  fePhaseLoad(1);
   feDsrStartClock();
 }
 

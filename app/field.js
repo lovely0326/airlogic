@@ -1063,6 +1063,12 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     return { kind: "text" };
   }
   // ---- Reading sections: every reading belongs to one of these, whatever older names the data still carries ----
+  const RD_STEPS = [
+    { t: "Outdoor — Power ON", secs: ["Outdoor Unit — Operating"] },
+    { t: "Outdoor — Power OFF", secs: ["Outdoor Unit — Power Off"] },
+    { t: "Indoor Unit", secs: ["Indoor Unit", "Air Side"] },
+    { t: "Line Set + Submit", secs: ["Line Set & Submit", "Refrigerant Side", "Manometer Pressure"] },
+  ];
   const RD_SECTIONS = ["Outdoor Unit — Power Off", "Outdoor Unit — Operating", "Indoor Unit", "Line Set & Submit", "Air Side", "Refrigerant Side", "Manometer Pressure"];
   const RD_OUTDOOR = new Set(["Outdoor Unit — Power Off", "Outdoor Unit — Operating", "Refrigerant Side", "Manometer Pressure"]);
   const RD_OLD = { "outdoor off": 0, "outdoor on": 1, "indoor": 2, "lines": 3, "electrical": 1, "air": 4, "refrigerant": 5 };
@@ -1158,14 +1164,15 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     groups.sort((a, b) => { const ia = RD_SECTIONS.indexOf(a.name), ib = RD_SECTIONS.indexOf(b.name); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); });
     const prog = checkedCount(j), model = eq.model ? esc(eq.model) : "—", serial = String(eq.serial_number || "").replace(/^…/, "");
     const body = (g) => g.rows.map((c) => lineHtml(c, locked)).join("");
-    const ALL = "All", active = groups.some((g) => g.name === st.rdTab) ? st.rdTab : ALL;
-    const cnt = (rows) => { const k = rows.filter((c) => lineKind(c).kind !== "notes"); const d = k.filter((c) => { const q = lineKind(c), v = q.kind === "cond" ? parseCond(c.value, q.opts).opt : c.value; return v != null && v !== "" && !/^not checked/i.test(v); }).length; return k.length ? d + "/" + k.length : ""; };
-    const tabBtn = (name, rows) => `<button type="button" role="tab" class="rd-tab ${name === active ? "on" : ""}" aria-selected="${name === active}" data-rdtab="${esc(name)}">${esc(name)}</button>`;
-    const tabs = groups.length ? `<div class="rd-tabs" role="tablist" aria-label="Reading sections">${tabBtn(ALL, groups.flatMap((g) => g.rows))}${groups.map((g) => tabBtn(g.name, g.rows)).join("")}</div>` : "";
-    const main = groups.map((g) => `<div class="rd-pane" role="tabpanel" id="rdp-${groups.indexOf(g)}" data-pane="${esc(g.name)}" ${active === ALL || g.name === active ? "" : "hidden"}><div class="sec rd-sec">${esc(g.name)}</div><div class="card rd-card">${body(g)}${g.name === "Line Set & Submit" ? mqBlock(x, j, locked) : ""}</div></div>`).join("");
+    // Numbered steps (1-4), like the old Field Entry mockup: each step shows its own section(s) only.
+    const steps = RD_STEPS.map((d) => ({ t: d.t, gs: groups.filter((g) => d.secs.includes(g.name)) }));
+    groups.filter((g) => !RD_STEPS.some((d) => d.secs.includes(g.name))).forEach((g) => steps[steps.length - 1].gs.push(g));
+    const live = steps.filter((p) => p.gs.length);
+    const cur = Math.min(Math.max(st.rdStep || 0, 0), Math.max(live.length - 1, 0));
+    const CIRC = ["①", "②", "③", "④", "⑤", "⑥", "⑦"];
+    const main = live.map((p, i) => `<div class="rd-pane" role="group" data-step="${i}" ${i === cur ? "" : "hidden"}><div class="sec rd-sec">${CIRC[i] || i + 1} ${esc(p.t)}</div>${p.gs.map((g) => `${p.gs.length > 1 ? `<div class="rd-zone">${esc(g.name)}</div>` : ""}<div class="card rd-card">${body(g)}${g.name === "Line Set & Submit" ? mqBlock(x, j, locked) : ""}</div>`).join("")}</div>`).join("");
     return `<button class="back" data-back-unit>← ${esc(x.visit.clients?.name)}</button>
       <div class="u-top"><div class="title">${esc(eq.name)}</div><button type="button" class="fd-open${hasFindings(x, j) ? " has" : ""}" id="fd-open" aria-haspopup="dialog">📝 Findings</button></div>
-      ${tabs}
       ${locked ? `<div class="notice" style="margin-bottom:10px">This visit is ${esc(STAGES[stageOf(x.visit)][1].toLowerCase())}, so it can't be edited.</div>` : ""}
       ${(j.checklist_lines || []).length ? `<div class="rd-progw"><div class="rd-prog" id="rd-prog">${prog.done} of ${prog.total} readings complete${isSample(x) ? ` <span class="rd-samp">· sample unit</span>` : ""}</div><div class="rd-bar"><i id="rd-bar" style="width:${prog.total ? Math.round(100 * prog.done / prog.total) : 0}%"></i></div></div>` : `<div class="notice">This unit has no inspection form yet. Tap <b>Sync</b> while online.</div>`}
       ${main}
@@ -1240,27 +1247,42 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     render();
   }
   // Tapping a result selects it; tapping it again clears it. Nothing is chosen for the technician.
-  function wireTabs() {
-    const bar = page.querySelector(".rd-tabs"); if (!bar) return;
-    const show = (name, jump) => {
-      st.rdTab = name === "All" ? null : name;
-      bar.querySelectorAll(".rd-tab").forEach((o) => { const on = o.dataset.rdtab === name; o.classList.toggle("on", on); o.setAttribute("aria-selected", on); });
-      page.querySelectorAll(".rd-pane").forEach((p) => { p.hidden = !(name === "All" || p.dataset.pane === name); });
-      const t = bar.querySelector(".rd-tab.on"); if (t) t.scrollIntoView({ inline: "center", block: "nearest", behavior: jump ? "smooth" : "auto" });
-      if (jump) { const main = document.querySelector("main"), first = page.querySelector(".rd-pane:not([hidden])"); if (main && first) main.scrollTo({ top: Math.max(0, first.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop - bar.offsetHeight - 14), behavior: "auto" }); }
+  // Numbered steps: ← Prev, dots 1..n, Save & Next → (the last step says Submit Checklist).
+  function wireSteps(locked) {
+    const panes = [...page.querySelectorAll(".rd-pane")]; if (!panes.length) return;
+    const n = panes.length, mainEl = () => document.querySelector("main");
+    const label = () => { const nx = saveBar.querySelector("#save"), c = st.rdStep || 0; if (nx && !nx.dataset.busy) nx.textContent = c === n - 1 ? (locked ? "Close" : "✔ Submit Checklist") : (locked ? "Next →" : "Save & Next →"); };
+    const paint = () => {
+      const c = Math.min(Math.max(st.rdStep || 0, 0), n - 1); st.rdStep = c;
+      panes.forEach((p, i) => { p.hidden = i !== c; });
+      saveBar.querySelectorAll(".ph-dot").forEach((d, i) => d.classList.toggle("on", i === c));
+      const pv = saveBar.querySelector("[data-prev]"); if (pv) pv.disabled = c === 0;
+      label();
+      const m = mainEl(); if (m) m.scrollTo({ top: 0, behavior: "auto" });
     };
-    bar.querySelectorAll(".rd-tab").forEach((t) => t.onclick = () => show(t.dataset.rdtab, true));
-    const on = bar.querySelector(".rd-tab.on"); if (on) on.scrollIntoView({ inline: "center", block: "nearest" });
+    const dots = Array.from({ length: n }, (_, i) => `<button type="button" class="ph-dot" data-ph="${i}" aria-label="Step ${i + 1}">${i + 1}</button>`).join("");
+    saveBar.innerHTML = `<button class="btn" data-prev>← Prev</button><div class="ph-dots">${dots}</div><button class="btn teal" id="save"></button>`;
+    saveBar.classList.add("steps");
+    const goto = async (i) => { if (!locked) await saveUnit(); st.rdStep = i; };
+    saveBar.querySelector("[data-prev]").onclick = () => { st.rdStep = Math.max(0, (st.rdStep || 0) - 1); paint(); };
+    saveBar.querySelectorAll(".ph-dot").forEach((d) => d.onclick = async () => { await withBusy(d, "…", () => goto(Number(d.dataset.ph))); paint(); });
+    const nx = saveBar.querySelector("#save");
+    nx.onclick = async () => {
+      const c = st.rdStep || 0;
+      await withBusy(nx, locked ? "…" : "Saving…", async () => { if (!locked) await saveUnit(); });
+      if (c >= n - 1) { await leaveUnit(); return; }
+      st.rdStep = c + 1; paint();
+    };
+    paint();
   }
   function wireReadings(locked) {
-    wireTabs();
+    wireSteps(locked);
     if (locked) return;
     const upd = () => {
       let done = 0, total = 0;
       page.querySelectorAll(".rd-card .rd").forEach((el) => { if (el.closest(".rd-adv")) return; if (el.dataset.kind === "text" && el.querySelector("textarea")) return; total++; const on = el.dataset.kind === "cond" ? el.querySelector(".chip-o.on") : null, v = el.dataset.kind === "cond" ? (on ? on.dataset.opt : null) : lineValue(el); if (v && !/^not checked/i.test(v)) done++; });
       const p = document.getElementById("rd-prog"); if (p) p.firstChild.nodeValue = done + " of " + total + " readings complete"; const bar = document.getElementById("rd-bar"); if (bar) bar.style.width = (total ? Math.round(100 * done / total) : 0) + "%";
-      page.querySelectorAll(".rd-pane").forEach((pn) => { let d = 0, t = 0; pn.querySelectorAll(".rd").forEach((el) => { if (el.querySelector("textarea")) return; t++; const on = el.dataset.kind === "cond" ? el.querySelector(".chip-o.on") : null, v = el.dataset.kind === "cond" ? (on ? on.dataset.opt : null) : lineValue(el); if (v && !/^not checked/i.test(v)) d++; }); const tc = page.querySelector('.rd-tab[data-rdtab="' + pn.dataset.pane.replace(/"/g, '\\"') + '"] .rd-tc'); if (tc) tc.textContent = d + "/" + t; });
-      const at = page.querySelector('.rd-tab[data-rdtab="All"] .rd-tc'); if (at) at.textContent = done + "/" + total;
+      page.querySelectorAll(".rd-pane").forEach((pn) => { let d = 0, t = 0; pn.querySelectorAll(".rd").forEach((el) => { if (el.querySelector("textarea")) return; t++; const on = el.dataset.kind === "cond" ? el.querySelector(".chip-o.on") : null, v = el.dataset.kind === "cond" ? (on ? on.dataset.opt : null) : lineValue(el); if (v && !/^not checked/i.test(v)) d++; }); const dot = saveBar.querySelector('.ph-dot[data-ph="' + pn.dataset.step + '"]'); if (dot) dot.classList.toggle("done", t > 0 && d === t); });
     };
     page.querySelectorAll(".rd").forEach((el) => {
       el.querySelectorAll(".chip-o").forEach((b) => b.onclick = () => {
@@ -1645,7 +1667,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const byId = (id) => visits.find((v) => v.visit.id === id);
     hideSplash();
     setNav();
-    saveBar.hidden = true;
+    saveBar.hidden = true; saveBar.classList.remove("steps");
     nav.hidden = false;
 
     // "+ Add Equipment" screen (opens straight from a job)
@@ -1657,11 +1679,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       nav.hidden = true; saveBar.hidden = false;
       page.innerHTML = unitForm(fx, fj);
       const locked = isLocked(fx.visit);
-      saveBar.innerHTML = locked ? `<button class="btn" data-cancel style="width:100%">Close</button>` : `<button class="btn" data-cancel>Back</button><button class="btn teal" id="save">Save Readings</button>`;
-      const back = () => leaveUnit();
-      saveBar.querySelector("[data-cancel]").onclick = back;
-      if (!locked) document.getElementById("save").onclick = () => withBusy(document.getElementById("save"), "Saving…", () => saveUnit());
-      page.querySelector("[data-back-unit]").onclick = back;
+      page.querySelector("[data-back-unit]").onclick = () => leaveUnit();
       wireUnitFindings(); wireReadings(locked);
       return;
     }
@@ -1789,7 +1807,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
         st.equip = { id: b.dataset.equipId, name: b.dataset.equipName, serial: b.dataset.equipSerial, sub: b.dataset.equipSub };
         st.histSection = null;
       } else {
-        st.formVisit = vi; st.formJob = ji; st.rdTab = null; st.fdDirty = false; st.fdSaved = false;
+        st.formVisit = vi; st.formJob = ji; st.rdStep = 0; st.fdDirty = false; st.fdSaved = false;
         st.jobId = vi;
       }
       render();
