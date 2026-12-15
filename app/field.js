@@ -601,7 +601,7 @@
     else if (stage === "cancelled") actionBtn = `<div class="jd-status-msg">This visit was cancelled.</div>`;
     else if (stage === "completed" && done === total && total > 0) actionBtn = `<div class="jd-status-msg jd-approved">✅ All units done</div>`;
     else if (stage === "wip" || stage === "returned" || done > 0) actionBtn = "";
-    else actionBtn = `<button class="btn teal jd-start-btn" data-startjob="${esc(vid)}">▶ Start Job</button>`;
+    else actionBtn = "";   // no Start Job button: the start time is recorded when the first unit is closed
     // Group units by exact location (sublocation) so the tech sees Lobby, Gym, etc. separately.
     const locGroups = new Map();
     x.jobs.forEach((j) => {
@@ -623,7 +623,7 @@
           ? `<div class="jd-ufoot is-done"><div class="jd-done-info"><b>Done</b> · ${esc(j.completed_by_name || "Technician")}${doneAt ? " · " + esc(doneAt) : ""}${j._donePending ? ` <span class="pend-tag">● not sent</span>` : ""}${j._doneConflict ? ` <span class="pend-tag bad">⚠ check</span>` : ""}</div>${locked ? "" : `<button type="button" class="jd-reopen" data-reopen="${esc(vid)}:${esc(j.id)}">Reopen</button>`}</div>`
           : "";
         // A submitted visit can still have units marked done by a reviewer (manager / senior technician).
-        const mark = !isDone && (!locked || (stage === "review" && canManageEquip())) ? `<button type="button" class="jd-markdone" data-markdone="${esc(vid)}:${esc(j.id)}" aria-label="Mark ${esc(eq?.name || "unit")} done">✓ Mark Done</button>` : "";
+        const mark = !isDone && (!locked || (stage === "review" && canManageEquip())) ? `<button type="button" class="jd-markdone" data-markdone="${esc(vid)}:${esc(j.id)}" aria-label="Close ${esc(eq?.name || "unit")}">✓ Close Job</button>` : "";
         return `<div class="jd-ucard ${isDone ? "jd-unit-done" : ""}"><div class="jd-urow"><button class="jd-unit-row" data-vunit="${esc(vid)}:${esc(j.id)}"
           data-equip-id="${esc(eq?.id || "")}"
           data-equip-name="${esc(eq?.name || "")}"
@@ -1322,7 +1322,7 @@
     const [vid, jid] = ref.split(":"), top = page.scrollTop;
     try {
       const x = (await air.view()).find((v) => v.visit.id === vid), j = x?.jobs.find((q) => q.id === jid);
-      if (await air.setJobDone(vid, jid, isDone)) toast(isDone ? `${j?.equipment?.name || "Unit"} marked done.` : `${j?.equipment?.name || "Unit"} reopened.`);
+      if (await air.setJobDone(vid, jid, isDone)) toast(isDone ? `${j?.equipment?.name || "Unit"} closed.` : `${j?.equipment?.name || "Unit"} reopened.`);
     } catch (e) { alert(e.message); }
     await render(); page.scrollTop = top;
   }
