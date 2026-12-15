@@ -153,19 +153,45 @@
   .ur-std { color: var(--sub); font-weight: 400 !important; font-size: 13px !important; background: #f7f8fa; } .ur-v.ok { color: #1a7f4b; } .ur-v.warn { color: #b26a00; background: #fff6e5; } .ur-v.bad { color: #c0392b; background: #fdf0ef; } .ur-v.none { color: #aab1bd; font-weight: 400; }
   .ud-card { padding: 4px 16px; } .ud-row { display: flex; justify-content: space-between; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--sep); font-size: 15px; } .ud-row:last-child { border-bottom: 0; } .ud-row span { color: var(--sub); } .ud-row b { text-align: right; overflow-wrap: anywhere; }
   /* Readings page: clean layout */
-  .rd-progw { padding: 14px 2px 4px; } .rd-prog { margin: 0 0 8px; font-size: 15px; font-weight: 500; color: #4b5565; } .rd-samp { color: #9a6b00; font-size: 13px; }
-  .rd-bar { height: 10px; border-radius: 6px; background: #dfe4ea; overflow: hidden; } .rd-bar i { display: block; height: 100%; background: var(--accent); border-radius: 6px; transition: width .2s; }
-  .rd-zone { font-size: 12px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--sub); padding: 14px 2px 2px; }
+  /* Reading screen, laid out like the Aircon Service mockup */
+  .mk { margin: -14px -16px 0; background: #fff; min-height: calc(100% + 14px); padding-bottom: 96px; }
+  .mk-clock { background: #0D1B2A; color: #C9A227; text-align: center; padding: 6px 12px; font-size: 18px; font-weight: 800; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
+  .mk-hd { padding: 6px 12px; border-bottom: 1px solid #D8DBDE; }
+  .mk-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .mk-back { border: 0; background: none; font: inherit; font-size: 13px; font-weight: 700; color: #1A3A5C; padding: 6px 0; min-height: 36px; cursor: pointer; }
+  .mk .fd-open { margin: 0; min-height: 32px; padding: 0 12px; font-size: 13px; }
+  .mk-dev { display: flex; align-items: baseline; gap: 6px; border: 0; background: none; font: inherit; font-size: 15px; font-weight: 800; color: #1A1D21; padding: 0; text-align: left; cursor: pointer; }
+  .mk-hint { font-size: 12px; font-weight: 600; color: #1A3A5C; flex-shrink: 0; }
+  .mk-sub { font-size: 10.5px; color: #5B6470; margin-top: 2px; }
+  .ph-title { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #079D97; padding: 8px 16px 6px; border-bottom: 1px solid #F0F2F4; }
+  .ph-ic { font-size: 13px; }
+  .ph-zone { font-size: 12px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: #5B6470; padding: 8px 16px 3px; border-top: 1px solid #F0F2F4; }
+  .ph-title + .ph-zone { border-top: 0; }
+  .mk .rd-card { background: #fff; box-shadow: none; border-radius: 0; padding: 0; margin: 0; }
+  .mk .rd { padding: 6px 16px; border-bottom: 1px solid #F0F2F4; }
+  .mk .rd label { font-size: 13.5px; font-weight: 700; color: #5B6470; margin-bottom: 3px; }
+  .mk .rd small { font-size: 12px; margin: 0 0 4px; }
+  .mk .rd-num { display: flex; align-items: center; gap: 8px; }
+  .mk .rd .rd-num input[data-num] { flex: none; width: 92px; min-height: 40px; font-size: 18px; font-weight: 800; color: #1A1D21; text-align: right; border: 2px solid #D8DBDE; border-radius: 3px; padding: 4px 8px; }
+  .mk .rd-num input:focus { border-color: #0ABFB8; outline: 0; }
+  .mk .rd-unit { min-width: 28px; font-size: 14px; font-weight: 700; color: #5B6470; }
+  .mk .rd-std { font-size: 13px; font-weight: 700; color: #5B6470; }
+  .mk .rd input[data-text], .mk .rd textarea { min-height: 40px; font-size: 15px; border: 1.5px solid #D8DBDE; border-radius: 3px; padding: 6px 10px; }
+  .mk .chips { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .mk .chip-o { flex: none; min-height: 34px; padding: 4px 12px; border-radius: 20px; border: 2px solid #0ABFB8; color: #079D97; background: #fff; font-size: 13px; font-weight: 800; }
+  .mk .chip-o.on.ok { background: #E6F4EA; border-color: #1E7B34; color: #1E7B34; }
+  .mk .chip-o.on.bad { background: #7A1F2B; border-color: #7A1F2B; color: #fff; }
+  .mk .chip-o.on.nc { background: #EEF0F2; border-color: #8a93a5; color: #444c5c; }
+  .mk .rd-note { min-height: 38px; font-size: 14px; border-radius: 3px; margin-top: 6px; }
+  .mk .msg { padding: 8px 16px; }
+  .save-bar.steps { background: #fff !important; }
+  .save-bar.steps .btn { border-radius: 3px; font-size: 13px; padding: 8px 11px; min-height: 36px; }
+  .save-bar.steps { padding-top: 6px; padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
   .save-bar.steps { grid-template-columns: auto 1fr auto; align-items: center; gap: 6px; padding-left: 12px; padding-right: 12px; } .save-bar.steps .btn { white-space: nowrap; padding-left: 12px; padding-right: 12px; }
   .ph-dots { display: flex; justify-content: center; gap: 3px; min-width: 0; }
   .ph-dot { width: 26px; height: 26px; border-radius: 50%; border: 0; background: #d8dbde; color: #fff; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; padding: 0; }
   .ph-dot.done { background: #1a7f4b; } .ph-dot.on { background: var(--accent); }
   .save-bar .btn:disabled { opacity: .4; }
-  .rd-pane { margin-top: 6px; } .rd-sec { font-size: 22px !important; font-weight: 800 !important; color: var(--text) !important; text-transform: none !important; letter-spacing: -.01em; padding: 22px 2px 8px !important; border-bottom: 1px solid var(--sep); margin-bottom: 4px; }
-  .rd-card { background: transparent !important; box-shadow: none !important; border-radius: 0 !important; }
-  .rd { padding: 14px 2px !important; border-bottom: 0 !important; }
-  .rd label { font-size: 17px !important; font-weight: 700 !important; } .rd-u { font-weight: 400; color: #5b6575; }
-  .rd input:not(.rd-note), .rd textarea { min-height: 52px !important; border: 1.5px solid #cdd3dc !important; border-radius: 10px !important; font-size: 18px !important; }
   .save-bar { background: #fff !important; border-top: 1px solid var(--sep); }
   .save-bar .btn { background: #fff; border: 1.5px solid #cdd3dc; color: var(--text); font-weight: 700; } .save-bar .btn.teal { background: var(--accent); border-color: var(--accent); color: #fff; }
   .rd-id { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; padding: 12px 16px; margin-bottom: 10px; }
