@@ -1127,7 +1127,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     }
     if (k.kind === "measure") {
       const stdT = c.standard && c.standard !== "—" ? esc(c.standard) : "";
-      return `<div class="rd" data-line="${id}" data-kind="measure" data-unit="${esc(k.unit)}"><div class="rd-hd"><label for="m-${id}">${esc(c.label)}</label>${flag}</div>
+      return `<div class="rd" data-line="${id}" data-kind="measure" data-unit="${esc(k.unit)}"><div class="rd-hd"><label for="m-${id}">${esc(keyNo(c) === 10 ? "Amp Draw" : c.label)}</label>${flag}</div>
         <div class="rd-num"><input id="m-${id}" data-num inputmode="decimal" autocomplete="off" value="${esc(numPart(c.value, k.unit))}" ${locked ? "readonly" : ""} placeholder="0.0"><span class="rd-unit">${esc(k.unit)}</span>${stdT ? `<span class="rd-std">${stdT}</span>` : ""}</div></div>`;
     }
     if (k.kind === "notes") {
@@ -1145,7 +1145,8 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     if (kind === "measure") { const t = el.querySelector("[data-num]").value.trim(); return t ? (Number.isFinite(Number(t.replace(",", "."))) ? t.replace(",", ".") + " " + el.dataset.unit : t) : null; }
     return el.querySelector("[data-text]").value.trim() || null;
   }
-  const shownLines = (j) => { const u = rdUnitInfo(j.equipment, j.checklist_lines); return (j.checklist_lines || []).filter((c) => rdApplies(c, u, rdSection(c))); };
+  // One Amp Draw per unit (like the mockup): L2 / L3 only show if they already hold a saved value.
+  const shownLines = (j) => { const u = rdUnitInfo(j.equipment, j.checklist_lines); return (j.checklist_lines || []).filter((c) => rdApplies(c, u, rdSection(c)) && !((keyNo(c) === 11 || keyNo(c) === 12) && !c.value)); };
   function checkedCount(j) {
     const need = shownLines(j).filter((c) => lineKind(c).kind !== "notes");
     return { done: need.filter((c) => { const k = lineKind(c), v = k.kind === "cond" ? parseCond(c.value, k.opts).opt : c.value; return v != null && v !== "" && !/^not checked/i.test(v); }).length, total: need.length };
