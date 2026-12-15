@@ -1120,10 +1120,10 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const std = c.standard && c.standard !== "—" && k.kind !== "cond" ? `<small>Standard: ${esc(c.standard)}</small>` : "";
     const dis = locked ? " disabled" : "";
     if (k.kind === "cond") {
-      const v = parseCond(c.value, k.opts);
-      return `<div class="rd" data-line="${id}" data-kind="cond"><div class="rd-hd"><label>${esc(c.label)}</label>${flag}</div>
-        <div class="chips" role="radiogroup" aria-label="${esc(c.label)}">${k.opts.map((o) => `<button type="button" class="chip-o ${v.opt === o ? "on " + (o === "Normal" || o === "No Leak" ? "ok" : o === "Not Checked" ? "nc" : "bad") : ""}" role="radio" aria-checked="${v.opt === o}" data-opt="${esc(o)}"${dis}>${esc(o)}</button>`).join("")}</div>
-        <input class="rd-note" data-note placeholder="${v.legacy ? "Earlier entry — choose a result" : "Note (optional)"}" value="${esc(v.note)}"${locked ? " readonly" : ""}${v.opt || v.note ? "" : " hidden"}></div>`;
+      const v = parseCond(c.value, k.opts), vc = VC[v.opt] || ["Select", "none"];
+      return `<div class="rd" data-line="${id}" data-kind="cond"><div class="vc-row"><div class="vc-label">${esc(c.label)}</div><button type="button" class="vc-btn ${vc[1]}" data-vc${locked ? " disabled" : ""}>${vc[0]}</button></div>${flag}
+        <div class="chips" role="radiogroup" aria-label="${esc(c.label)}" hidden>${k.opts.map((o) => `<button type="button" class="chip-o ${v.opt === o ? "on " + (o === "Normal" || o === "No Leak" ? "ok" : o === "Not Checked" ? "nc" : "bad") : ""}" role="radio" aria-checked="${v.opt === o}" data-opt="${esc(o)}"${dis}>${esc(o)}</button>`).join("")}</div>
+        <input class="rd-note" data-note placeholder="${v.legacy ? "Earlier entry — choose a result" : "Describe issue…"}" value="${esc(v.note)}"${locked ? " readonly" : ""}${v.note || (v.opt && !["Normal", "No Leak", "Not Checked"].includes(v.opt)) ? "" : " hidden"}></div>`;
     }
     if (k.kind === "measure") {
       const stdT = c.standard && c.standard !== "—" ? esc(c.standard) : "";
@@ -1131,7 +1131,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
         <div class="rd-num"><input id="m-${id}" data-num inputmode="decimal" autocomplete="off" value="${esc(numPart(c.value, k.unit))}" ${locked ? "readonly" : ""} placeholder="0.0"><span class="rd-unit">${esc(k.unit)}</span>${stdT ? `<span class="rd-std">${stdT}</span>` : ""}</div></div>`;
     }
     if (k.kind === "notes") {
-      return `<div class="rd" data-line="${id}" data-kind="text"><div class="rd-hd"><label for="m-${id}">${esc(c.label)}</label>${flag}</div><textarea id="m-${id}" data-text rows="3" ${locked ? "readonly" : ""} placeholder="Anything the next technician should know">${esc(c.value ?? "")}</textarea></div>`;
+      return `<div class="rd" data-line="${id}" data-kind="text">${flag}<textarea id="m-${id}" data-text rows="3" aria-label="${esc(c.label)}" ${locked ? "readonly" : ""} placeholder="Additional observations, findings, recommendations…">${esc(c.value ?? "")}</textarea></div>`;
     }
     return `<div class="rd" data-line="${id}" data-kind="text"><div class="rd-hd"><label for="m-${id}">${esc(c.label)}</label>${flag}</div>${std}<input id="m-${id}" data-text value="${esc(c.value ?? "")}" ${locked ? "readonly" : ""} placeholder="Enter value"></div>`;
   }
@@ -1156,6 +1156,15 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const pdfs = unitPhotos(x, j).filter((p) => isPdfData(p.image)).length;
     return `<div class="mq-box"><div class="mq-t">MeasureQuick report</div>${locked ? "" : `<button type="button" class="mq-attach" data-add-photo="pdf"><span>📎</span><b>Attach MeasureQuick report PDF</b><small>Pressures, temps, superheat / subcool from the PDF — do not re-enter manually</small></button>`}<div class="mq-n" id="mq-n">${pdfs ? `${pdfs} report${pdfs === 1 ? "" : "s"} attached` : "No report attached yet"}</div></div>`;
   }
+  // Mockup zones: which heading each reading sits under on its step.
+  function rdZone(c, gname) {
+    const n = keyNo(c);
+    if (n >= 1 && n <= 8) return "Visual / Tactile"; if (n === 9) return "Line Voltage"; if (n >= 10 && n <= 12) return "Amp Draw";
+    if (n === 13) return "Indoor — Power ON"; if (n >= 14 && n <= 16) return "Indoor — Power OFF";
+    if (n >= 17 && n <= 19) return "Visual"; if (n === 20) return "Leak Check"; if (n === 21) return "Technician Notes";
+    return gname;
+  }
+  const VC = { "Normal": ["✓ Normal", ""], "Needs Cleaning": ["⚠ Needs Cleaning", "alert"], "Needs Repair": ["✕ Needs Repair", "flagged"], "Not Checked": ["– Not Checked", "nc"], "No Leak": ["✓ No Leak", ""], "Leak Found": ["✕ Leak Found", "flagged"] };
   function unitForm(x, j) {
     const locked = isLocked(x.visit), eq = j.equipment || {}, indoorOnly = isIndoorOnly(j);
     const groups = [];
@@ -1171,8 +1180,18 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const live = steps.filter((p) => p.gs.length);
     const cur = Math.min(Math.max(st.rdStep || 0, 0), Math.max(live.length - 1, 0));
     const CIRC = ["①", "②", "③", "④", "⑤", "⑥", "⑦"];
-    const ICONS = ["⚡", "🔌", "❄️", "📋", "🧰", "🧰", "🧰"];
-    const main = live.map((p, i) => `<div class="rd-pane" role="group" data-step="${i}" ${i === cur ? "" : "hidden"}><div class="ph-title"><span class="ph-ic">${ICONS[i] || "•"}</span>${esc(p.t)}</div>${p.gs.map((g) => `${p.gs.length > 1 ? `<div class="ph-zone">${esc(g.name)}</div>` : ""}<div class="rd-card">${body(g)}${g.name === "Line Set & Submit" ? mqBlock(x, j, locked) : ""}</div>`).join("")}${i === live.length - 1 ? `<div class="ph-zone">Technician Notes</div><div class="mk-find"><button type="button" class="fd-open${hasFindings(x, j) ? " has" : ""}" id="fd-open" aria-haspopup="dialog">📝 Findings &amp; Work</button></div>` : ""}</div>`).join("");
+    const gHtml = (g) => {
+      const chunks = []; g.rows.forEach((c) => { const z = rdZone(c, g.name), l = chunks[chunks.length - 1]; if (l && l.z === z) l.rows.push(c); else chunks.push({ z, rows: [c] }); });
+      const isLine = g.name === "Line Set & Submit", mq = () => `<div class="ph-zone">MeasureQuick Report</div><div class="rd-card">${mqBlock(x, j, locked)}</div>`;
+      let did = false;
+      const out = chunks.map((ch) => { let pre = ""; if (isLine && ch.z === "Technician Notes") { pre = mq(); did = true; } return pre + `<div class="ph-zone">${esc(ch.z)}</div><div class="rd-card">${ch.rows.map((c) => lineHtml(c, locked)).join("")}</div>`; });
+      if (isLine && !did) out.push(mq());
+      return out.join("");
+    };
+    const SV = (d) => `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+    const OUT = SV('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="12" cy="12" r="4"/><path d="M12 8v8M8 12h8"/>'), INN = SV('<rect x="3" y="5" width="18" height="8" rx="2"/><path d="M6 17l1 3M12 17v3M18 17l-1 3"/>'), LIN = SV('<path d="M4 8h10a4 4 0 010 8H8a3 3 0 000 6"/>');
+    const ICONS = [OUT, OUT, INN, LIN, OUT, OUT, OUT];
+    const main = live.map((p, i) => `<div class="rd-pane" role="group" data-step="${i}" ${i === cur ? "" : "hidden"}><div class="ph-title"><span class="ph-ic">${ICONS[i] || "•"}</span>${esc(p.t)}</div>${p.gs.map((g) => gHtml(g)).join("")}${i === live.length - 1 ? `<div class="ph-zone">Findings &amp; Work</div><div class="mk-find"><button type="button" class="fd-open${hasFindings(x, j) ? " has" : ""}" id="fd-open" aria-haspopup="dialog">📝 Findings &amp; Work</button></div>` : ""}</div>`).join("");
     const nm = [eq.name, serial ? "···" + serial : ""].filter(Boolean).join(" ");
     return `<div class="mk"><div class="mk-clock" id="mk-clock">—</div>
       <div class="mk-hd"><div class="mk-row"><button class="mk-back" data-back-unit>‹ Back to Visit Summary</button></div>
@@ -1300,9 +1319,12 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
         const was = b.classList.contains("on");
         el.querySelectorAll(".chip-o").forEach((o) => { o.classList.remove("on", "ok", "bad", "nc"); o.setAttribute("aria-checked", "false"); });
         if (!was) { b.classList.add("on", b.dataset.opt === "Normal" || b.dataset.opt === "No Leak" ? "ok" : b.dataset.opt === "Not Checked" ? "nc" : "bad"); b.setAttribute("aria-checked", "true"); }
-        const note = el.querySelector("[data-note]"); if (note) { note.hidden = was && !note.value; if (!was && !["Normal", "No Leak", "Not Checked"].includes(b.dataset.opt)) note.focus(); }
+        const pill = el.querySelector("[data-vc]"); if (pill) { const o = el.querySelector(".chip-o.on"), vc = o ? VC[o.dataset.opt] || [o.dataset.opt, "flagged"] : ["Select", "none"]; pill.className = "vc-btn " + vc[1]; pill.textContent = vc[0]; }
+        const note = el.querySelector("[data-note]"); if (note) { note.hidden = (was || ["Normal", "No Leak", "Not Checked"].includes(b.dataset.opt)) && !note.value; if (!was && !["Normal", "No Leak", "Not Checked"].includes(b.dataset.opt)) note.focus(); }
         upd();
       });
+      const vb = el.querySelector("[data-vc]");
+      if (vb) vb.onclick = () => { const chips = [...el.querySelectorAll(".chip-o")], i = chips.findIndex((b) => b.classList.contains("on")); chips[i < 0 ? 0 : i + 1 >= chips.length ? i : i + 1].click(); };
       el.querySelectorAll("input,textarea").forEach((i) => i.addEventListener("input", upd));
     });
   }
