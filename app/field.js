@@ -597,13 +597,6 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const v = x.visit, vid = v.id;
     const done = doneCount(x), total = x.jobs.length, pct = total ? Math.round(done / total * 100) : 0;
     const stage = stageOf(v), locked = isLocked(v);
-    let actionBtn = "";
-    if (stage === "review") actionBtn = `<div class="jd-status-msg">⏳ Submitted — awaiting review</div>`;
-    else if (stage === "approved" || stage === "invoiced") actionBtn = `<div class="jd-status-msg jd-approved">✅ ${stage === "invoiced" ? "Invoice Sent" : "Service Report"}</div>`;
-    else if (stage === "cancelled") actionBtn = `<div class="jd-status-msg">This visit was cancelled.</div>`;
-    else if (stage === "completed" && done === total && total > 0) actionBtn = `<div class="jd-status-msg jd-approved">✅ All units done</div>`;
-    else if (stage === "wip" || stage === "returned" || done > 0) actionBtn = "";
-    else actionBtn = "";   // no Start Job button: the start time is recorded when the first unit is closed
     // Group units by exact location (sublocation) so the tech sees Lobby, Gym, etc. separately.
     const locGroups = new Map();
     x.jobs.forEach((j) => {
@@ -660,7 +653,6 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       </div>
       ${st.user ? `<button type="button" class="btn teal jd-addeq" data-goadd="${esc(v.id)}">+ Add Equipment</button>` : ""}
       ${stage === "returned" ? `<div class="jd-review-notes">↩ <b>Reviewer notes:</b><br>${esc(v.review_notes)}</div>` : ""}
-      <div class="jd-action">${actionBtn}</div>
       ${total > 0 ? `<div class="jd-units-hd">Equipment (${total})</div>${filterBar}<div class="jd-units">${equipRows || `<div class="notice">${emptyMsg}</div>`}</div>` : `<div class="notice">No equipment is linked to this visit yet.<br><button class="btn teal" style="margin-top:10px" data-addunits="${esc(v.id)}">Load this client's equipment</button><div class="sub" id="addunits-msg" style="margin-top:8px"></div></div>`}
       ${canSubmit ? `<div class="jd-submit-row"><div class="sub" style="color:#15803d;margin:0 2px 8px;font-weight:600">All ${total} units are done. Submit the visit when you are ready.</div><button class="btn teal" data-submitjob="${esc(vid)}">Submit for Review →</button></div>` : (!locked && total > 0 ? `<div class="sub" style="color:#6b7587;margin:8px 2px">Tap Mark Done on each unit to submit this visit (${done} of ${total} done).</div>` : "")}`;
   }
@@ -709,7 +701,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       <div class="rv-actions">
         <button class="btn" data-return-job="${esc(v.id)}">↩ Return</button>
         <button class="btn teal" data-approve-job="${esc(v.id)}">✅ Approve</button>
-      </div>` : `<div class="jd-status-msg">This report is now ${esc(STAGES[stageOf(v)][1].toLowerCase())}.</div>`}`;
+      </div>` : ""}`;
   }
 
   // Sync panel: the honest state of the phone, plus any change that needs the technician's decision.
@@ -1401,10 +1393,6 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     });
   }
 
-  async function startJob(visitId) {
-    if (await air.startVisit(visitId)) toast("Job started. The start time will reach the website when synced.");
-    render();
-  }
 
   async function markUnitDone(ref, isDone) {
     const [vid, jid] = ref.split(":"), top = page.scrollTop;
@@ -1845,7 +1833,6 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     page.querySelectorAll("[data-markdone]").forEach((b) => b.onclick = () => withBusy(b, "Saving…", () => markUnitDone(b.dataset.markdone, true)));
     page.querySelectorAll("[data-reopen]").forEach((b) => b.onclick = () => markUnitDone(b.dataset.reopen, false));
     page.querySelectorAll("[data-jfilter]").forEach((b) => b.onclick = () => { const top = page.scrollTop; st.eqFilter = b.dataset.jfilter; render().then(() => { page.scrollTop = top; }); });
-    page.querySelectorAll("[data-startjob]").forEach((b) => b.onclick = () => startJob(b.dataset.startjob));
     wireGoAdd();
     page.querySelectorAll("[data-addunits]").forEach((b) => b.onclick = async () => {
       const msg = document.getElementById("addunits-msg"); b.disabled = true; if (msg) msg.textContent = "Loading equipment…";
