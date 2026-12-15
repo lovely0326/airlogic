@@ -3813,8 +3813,12 @@
     if (dspMissingCol(r.error)) r = await db.from("clients").insert(fields).select("id").single();
     return r;
   }
+  let ncTechs = [];
   async function openConcernEditor() {
     const clients = (dspMgmt.clients || []).filter((c) => c.active !== false);
+    const { data: techs } = await q.techs();
+    ncTechs = techs || [];
+    const seniors = ncTechs.filter((t) => t.role === "senior_tech");
     openDialog(`
       <div class="dsp-dlg-hd">
         <div><h1>New Concern</h1></div>
@@ -3824,6 +3828,12 @@
         <section class="dsp-sec"><h3>Where</h3>
           <label>Client *</label>
           <select id="nc-client"><option value="">— Choose a client —</option>${ncClientOptions(clients)}</select>
+        </section>
+        <section class="dsp-sec"><h3>Technicians</h3>
+          <div class="dsp-two">
+            <div><label>Senior Technician</label><select id="nc-senior">${dspOpts(seniors, null, "— Unassigned —")}</select></div>
+            <div><label>Field Technician</label><select id="nc-field">${dspOpts(ncTechs, null, "— Unassigned —")}</select></div>
+          </div>
         </section>
         <section class="dsp-sec"><h3>Preferred schedule</h3>
           <div class="dsp-two">
@@ -3852,12 +3862,15 @@
     const clientId = val("nc-client"), desc = "", date = val("nc-date"), time = val("nc-time");
     if (!clientId) return fail("Choose the client this concern is for.");
     if ((date && !time) || (time && !date)) return fail("Set both a preferred date and time, or leave both empty.");
+    const seniorId = val("nc-senior") || null, fieldId = val("nc-field") || null, hasTech = Boolean(seniorId || fieldId);
+    if (hasTech && !(date && time)) return fail("Set the date and time so the job shows in the technician's phone.");
     const subId = null, unitId = null, subName = null, unitName = null;
     const scheduled_at = date && time ? `${date}T${time}:00+08:00` : null;
     const priority = "medium";
     const base = {
-      client_id: clientId, service_details: DSP_CONCERNS[0], scheduled_at, dispatch_status: "unscheduled", state: "draft",
-      technician_id: null, senior_technician_id: null,
+      client_id: clientId, service_details: DSP_CONCERNS[0], scheduled_at, dispatch_status: hasTech ? "scheduled" : "unscheduled", state: "draft",
+      technician_id: fieldId, senior_technician_id: seniorId,
+      technician_name: fieldId ? (ncTechs.find((t) => t.id === fieldId)?.full_name || null) : null,
       reference: "CP-" + new Date().toISOString().slice(2, 10).replace(/-/g, "") + "-" + Math.random().toString(36).slice(2, 6).toUpperCase(),
       visit_date: scheduled_at || new Date().toISOString()
     };
@@ -3875,8 +3888,9 @@
       return r;
     });
     if (res.error) return fail(res.error.message);
+    if (hasTech && scheduled_at && res.data?.[0]?.id) await db.from("service_visits").update({ scheduled_end_at: new Date(new Date(scheduled_at).getTime() + 2 * 3600 * 1000).toISOString() }).eq("id", res.data[0].id);
     closeDialog();
-    if (assignAfter && res.data?.[0]?.id) { await render("dispatch"); openAssignDialog(res.data[0].id); } else render(current === "visits" ? "visits" : "dispatch");
+    if (assignAfter && !hasTech && res.data?.[0]?.id) { await render("dispatch"); openAssignDialog(res.data[0].id); } else render(current === "visits" ? "visits" : "dispatch");
   }
 
   function wireDispatch() {
