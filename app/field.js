@@ -1191,7 +1191,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const SV = (d) => `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
     const OUT = SV('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="12" cy="12" r="4"/><path d="M12 8v8M8 12h8"/>'), INN = SV('<rect x="3" y="5" width="18" height="8" rx="2"/><path d="M6 17l1 3M12 17v3M18 17l-1 3"/>'), LIN = SV('<path d="M4 8h10a4 4 0 010 8H8a3 3 0 000 6"/>');
     const ICONS = [OUT, OUT, INN, LIN, OUT, OUT, OUT];
-    const main = live.map((p, i) => `<div class="rd-pane" role="group" data-step="${i}" ${i === cur ? "" : "hidden"}><div class="ph-title"><span class="ph-ic">${ICONS[i] || "•"}</span>${esc(p.t)}</div>${p.gs.map((g) => gHtml(g)).join("")}${i === live.length - 1 ? `<div class="ph-zone">Findings &amp; Work</div><div class="mk-find"><button type="button" class="fd-open${hasFindings(x, j) ? " has" : ""}" id="fd-open" aria-haspopup="dialog">📝 Findings &amp; Work</button></div>` : ""}</div>`).join("");
+    const main = live.map((p, i) => `<div class="rd-pane" role="group" data-step="${i}" ${i === cur ? "" : "hidden"}><div class="ph-title"><span class="ph-ic">${ICONS[i] || "•"}</span>${esc(p.t)}</div>${p.gs.map((g) => gHtml(g)).join("")}</div>`).join("");
     const nm = [eq.name, serial ? "···" + serial : ""].filter(Boolean).join(" ");
     return `<div class="mk"><div class="mk-clock" id="mk-clock">—</div>
       <div class="mk-hd"><div class="mk-row"><button class="mk-back" data-back-unit>‹ Back to Visit Summary</button></div>
