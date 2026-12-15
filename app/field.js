@@ -555,10 +555,11 @@
   const lines = (v) => (Array.isArray(v) ? v : v ? [String(v)] : []).filter(Boolean);
   const unitPhotos = (x, j) => (x.photos || []).filter((p) => p.job_id === j.id);
   const hasFindings = (x, j) => Boolean(j.diagnosis || lines(j.work_performed).length || lines(j.recommendations).length || unitPhotos(x, j).length);
+const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   function photoGrid(x, j) {
     const locked = isLocked(x.visit), photos = unitPhotos(x, j);
-    const thumbs = photos.map((p) => `<div class="ph"><img src="${esc(p.image)}" alt="Photo of ${esc(j.equipment?.name || "this unit")}">${p._pending ? `<span class="ph-tag">not sent</span>` : ""}</div>`).join("");
-    const add = !locked && photos.length < 12 ? `<button type="button" class="ph-add" data-add-photo>＋ Add photo</button><input type="file" id="ph-in" accept="image/*" capture="environment" hidden>` : "";
+    const thumbs = photos.map((p) => `<div class="ph">${isPdfData(p.image) ? `<a class="ph-pdf" href="${esc(p.image)}" download="report.pdf" target="_blank" rel="noopener">📄<span>PDF report</span></a>` : `<img src="${esc(p.image)}" alt="Photo of ${esc(j.equipment?.name || "this unit")}">`}${p._pending ? `<span class="ph-tag">not sent</span>` : ""}</div>`).join("");
+    const add = !locked && photos.length < 12 ? `<button type="button" class="ph-add" data-add-photo="cam">📷<span>Take photo</span></button><button type="button" class="ph-add" data-add-photo="lib">🖼<span>Photo library</span></button><button type="button" class="ph-add" data-add-photo="pdf">📄<span>Attach PDF</span></button><input type="file" id="ph-cam" accept="image/*" capture="environment" hidden><input type="file" id="ph-lib" accept="image/*" hidden><input type="file" id="ph-pdf" accept="application/pdf" hidden>` : "";
     return thumbs + add;
   }
   // Findings & work for ONE AC unit. Everything here is saved under that unit, never under the whole visit.
@@ -1282,20 +1283,24 @@
     if (save) save.onclick = () => withBusy(save, "Saving…", saveUnitFindings);
     const grid = () => document.getElementById("ph-grid");
     const bindAdd = () => {
-      const addPh = document.querySelector("[data-add-photo]"), phIn = document.getElementById("ph-in");
-      if (!addPh || !phIn) return;
-      addPh.onclick = () => phIn.click();
-      phIn.onchange = async () => {
-        const f = phIn.files && phIn.files[0]; if (!f) return;
-        try {
-          await air.addPhoto(st.formVisit, await shrinkPhoto(f), st.formJob);
-          await air.startVisit(st.formVisit);
-          st.fdSaved = true; toast("Photo saved for this unit.");
-        } catch (e) { toast(e.message || "Could not add the photo."); }
-        const x = (await air.view()).find((v) => v.visit.id === st.formVisit), j = x && x.jobs.find((q) => q.id === st.formJob);
-        if (j && grid()) { grid().innerHTML = photoGrid(x, j); bindAdd(); }   // only the photos redraw, typed text stays
-        fdState();
-      };
+      const MAX_PDF = 3 * 1024 * 1024;   // saved as text on the phone and on the server, so keep PDFs small
+      const readPdf = (f) => new Promise((res, rej) => { if (f.size > MAX_PDF) return rej(new Error("That PDF is over 3 MB. Attach a smaller one.")); const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error("Could not read that file.")); r.readAsDataURL(f); });
+      document.querySelectorAll("[data-add-photo]").forEach((btn) => {
+        const input = document.getElementById("ph-" + btn.dataset.addPhoto); if (!input) return;
+        btn.onclick = () => input.click();
+        input.onchange = async () => {
+          const f = input.files && input.files[0]; input.value = ""; if (!f) return;
+          try {
+            const isPdf = btn.dataset.addPhoto === "pdf" || f.type === "application/pdf";
+            await air.addPhoto(st.formVisit, isPdf ? await readPdf(f) : await shrinkPhoto(f), st.formJob);
+            await air.startVisit(st.formVisit);
+            st.fdSaved = true; toast(isPdf ? "PDF saved for this unit." : "Photo saved for this unit.");
+          } catch (e) { toast(e.message || "Could not add the file."); }
+          const x = (await air.view()).find((v) => v.visit.id === st.formVisit), j = x && x.jobs.find((q) => q.id === st.formJob);
+          if (j && grid()) { grid().innerHTML = photoGrid(x, j); bindAdd(); }   // only the files redraw, typed text stays
+          fdState();
+        };
+      });
     };
     bindAdd(); fdState();
   }
