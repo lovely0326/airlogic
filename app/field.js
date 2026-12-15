@@ -1128,7 +1128,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     if (k.kind === "measure") {
       const stdT = c.standard && c.standard !== "—" ? esc(c.standard) : "";
       return `<div class="rd" data-line="${id}" data-kind="measure" data-unit="${esc(k.unit)}"><div class="rd-hd"><label for="m-${id}">${esc(c.label)}</label>${flag}</div>
-        <div class="rd-num"><input id="m-${id}" data-num inputmode="decimal" autocomplete="off" value="${esc(numPart(c.value, k.unit))}" ${locked ? "readonly" : ""} placeholder="0"><span class="rd-unit">${esc(k.unit)}</span>${stdT ? `<span class="rd-std">${stdT}</span>` : ""}</div></div>`;
+        <div class="rd-num"><input id="m-${id}" data-num inputmode="decimal" autocomplete="off" value="${esc(numPart(c.value, k.unit))}" ${locked ? "readonly" : ""} placeholder="0.0"><span class="rd-unit">${esc(k.unit)}</span>${stdT ? `<span class="rd-std">${stdT}</span>` : ""}</div></div>`;
     }
     if (k.kind === "notes") {
       return `<div class="rd" data-line="${id}" data-kind="text"><div class="rd-hd"><label for="m-${id}">${esc(c.label)}</label>${flag}</div><textarea id="m-${id}" data-text rows="3" ${locked ? "readonly" : ""} placeholder="Anything the next technician should know">${esc(c.value ?? "")}</textarea></div>`;
@@ -1172,10 +1172,10 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const cur = Math.min(Math.max(st.rdStep || 0, 0), Math.max(live.length - 1, 0));
     const CIRC = ["①", "②", "③", "④", "⑤", "⑥", "⑦"];
     const ICONS = ["⚡", "🔌", "❄️", "📋", "🧰", "🧰", "🧰"];
-    const main = live.map((p, i) => `<div class="rd-pane" role="group" data-step="${i}" ${i === cur ? "" : "hidden"}><div class="ph-title"><span class="ph-ic">${ICONS[i] || "•"}</span>${esc(p.t)}</div>${p.gs.map((g) => `${p.gs.length > 1 ? `<div class="ph-zone">${esc(g.name)}</div>` : ""}<div class="rd-card">${body(g)}${g.name === "Line Set & Submit" ? mqBlock(x, j, locked) : ""}</div>`).join("")}</div>`).join("");
+    const main = live.map((p, i) => `<div class="rd-pane" role="group" data-step="${i}" ${i === cur ? "" : "hidden"}><div class="ph-title"><span class="ph-ic">${ICONS[i] || "•"}</span>${esc(p.t)}</div>${p.gs.map((g) => `${p.gs.length > 1 ? `<div class="ph-zone">${esc(g.name)}</div>` : ""}<div class="rd-card">${body(g)}${g.name === "Line Set & Submit" ? mqBlock(x, j, locked) : ""}</div>`).join("")}${i === live.length - 1 ? `<div class="ph-zone">Technician Notes</div><div class="mk-find"><button type="button" class="fd-open${hasFindings(x, j) ? " has" : ""}" id="fd-open" aria-haspopup="dialog">📝 Findings &amp; Work</button></div>` : ""}</div>`).join("");
     const nm = [eq.name, serial ? "···" + serial : ""].filter(Boolean).join(" ");
     return `<div class="mk"><div class="mk-clock" id="mk-clock">—</div>
-      <div class="mk-hd"><div class="mk-row"><button class="mk-back" data-back-unit>‹ Back to Visit Summary</button><button type="button" class="fd-open${hasFindings(x, j) ? " has" : ""}" id="fd-open" aria-haspopup="dialog">📝 Findings</button></div>
+      <div class="mk-hd"><div class="mk-row"><button class="mk-back" data-back-unit>‹ Back to Visit Summary</button></div>
         <button type="button" class="mk-dev" data-unit-hist="${esc(eq.id || j.equipment_id || "")}">${esc(nm)} <span class="mk-hint">↗ History</span></button>
         <div class="mk-sub">${esc(eq.sublocations?.name || "")}</div></div>
       ${locked ? `<div class="notice" style="margin:8px 12px">This visit is ${esc(STAGES[stageOf(x.visit)][1].toLowerCase())}, so it can't be edited.</div>` : ""}
@@ -1267,7 +1267,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     };
     const dots = Array.from({ length: n }, (_, i) => `<button type="button" class="ph-dot" data-ph="${i}" aria-label="Step ${i + 1}">${i + 1}</button>`).join("");
     saveBar.innerHTML = `<button class="btn" data-prev>← Prev</button><div class="ph-dots">${dots}</div><button class="btn teal" id="save"></button>`;
-    saveBar.classList.add("steps");
+    saveBar.classList.add("steps"); saveBar.style.bottom = (nav.hidden ? 0 : nav.offsetHeight) + "px";
     const goto = async (i) => { if (!locked) await saveUnit(); st.rdStep = i; };
     saveBar.querySelector("[data-prev]").onclick = () => { st.rdStep = Math.max(0, (st.rdStep || 0) - 1); paint(); };
     saveBar.querySelectorAll(".ph-dot").forEach((d) => d.onclick = async () => { await withBusy(d, "…", () => goto(Number(d.dataset.ph))); paint(); });
@@ -1663,7 +1663,8 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       : role === "manager" ? [all[0], all[2], all[3], all[5]]
       : [all[0], all[2], all[3], all[5]];
     nav.innerHTML = tabs.map(t => `<button data-tab="${t.id}">${t.svg}${esc(t.label)}</button>`).join("");
-    nav.querySelectorAll("button").forEach((b) => b.onclick = () => {
+    nav.querySelectorAll("button").forEach((b) => b.onclick = async () => {
+      if (st.formJob != null) { if (st.fdDirty && !confirm("Findings for this unit are not saved yet. Leave anyway?")) return; if (page.querySelector("[data-line]")) { try { await saveUnit(); } catch (e) {} } }
       if (b.dataset.tab === "units" && st.tab === "units") { st.uc = null; st.ueq = null; st.etab = null; st.rsec = null; st.usub = null; st.usearch2 = ""; }
       st.tab = b.dataset.tab;
       st.formJob = null; st.jobId = null; st.reviewId = null; st.formVisit = null; st.equip = null; st.histReport = null;
@@ -1678,7 +1679,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const byId = (id) => visits.find((v) => v.visit.id === id);
     hideSplash();
     setNav();
-    saveBar.hidden = true; saveBar.classList.remove("steps");
+    saveBar.hidden = true; saveBar.classList.remove("steps"); saveBar.style.bottom = "";
     nav.hidden = false;
 
     // "+ Add Equipment" screen (opens straight from a job)
@@ -1687,7 +1688,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     // Unit form (highest priority — hides nav)
     const fx = st.formVisit != null ? byId(st.formVisit) : null, fj = fx && fx.jobs.find((q) => q.id === st.formJob);
     if (fj) {
-      nav.hidden = true; saveBar.hidden = false;
+      nav.hidden = false; saveBar.hidden = false;
       page.innerHTML = unitForm(fx, fj);
       const locked = isLocked(fx.visit);
       page.querySelector("[data-back-unit]").onclick = () => leaveUnit();
