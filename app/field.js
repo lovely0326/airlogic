@@ -99,7 +99,7 @@
   function softRender() {
     if (!st.user) return;
     if (st.formVisit != null && st.formJob != null) return;
-    if (st.tab === "adddel") return;   // never wipe a form being filled in
+    if (st.tab === "adddel" || st.addEq) return;   // never wipe a form being filled in
     if (document.getElementById("hist-sheet")) return;
     const a = document.activeElement;
     if (a && page.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) {
@@ -125,6 +125,7 @@
   let st = {
     tab: "jobs",
     ad: null,         // Add/Delete tab data
+    addEq: null,      // "+ Add Equipment" screen: { visitId, mode: "saved" | "new", data }
     auto: true,       // automatic sync on/off
     formVisit: null, formJob: null,   // unit form: visit id + service job id (ids, not list positions, so a background sync cannot shift them)
     equip: null,
@@ -656,7 +657,7 @@
         ${info ? `<div class="jd-info">${info}</div>` : ""}
         <div class="jd-status-row">${statusBadge(v)} <span class="jd-progress">${done} of ${total} units done · ${pct}%</span></div>
       </div>
-      ${st.user ? `<button type="button" class="btn teal jd-addeq" data-goadd="1">+ Add Equipment</button>` : ""}
+      ${st.user ? `<button type="button" class="btn teal jd-addeq" data-goadd="${esc(v.id)}">+ Add Equipment</button>` : ""}
       ${stage === "returned" ? `<div class="jd-review-notes">↩ <b>Reviewer notes:</b><br>${esc(v.review_notes)}</div>` : ""}
       <div class="jd-action">${actionBtn}</div>
       ${total > 0 ? `<div class="jd-units-hd">Equipment (${total})</div>${filterBar}<div class="jd-units">${equipRows || `<div class="notice">${emptyMsg}</div>`}</div>` : `<div class="notice">No equipment is linked to this visit yet.<br><button class="btn teal" style="margin-top:10px" data-addunits="${esc(v.id)}">Load this client's equipment</button><div class="sub" id="addunits-msg" style="margin-top:8px"></div></div>`}
@@ -697,7 +698,7 @@
         <div class="jd-time">🧑‍🔧 ${esc(v.technician_name || "—")}</div>
         <div class="jd-status-row">${statusBadge(v)} <span class="jd-progress">${done}/${total} units completed</span></div>
       </div>
-      ${st.user ? `<button type="button" class="btn teal jd-addeq" data-goadd="1">+ Add Equipment</button>` : ""}
+      ${st.user ? `<button type="button" class="btn teal jd-addeq" data-goadd="${esc(v.id)}">+ Add Equipment</button>` : ""}
       <div class="rv-units">${unitRows}</div>
       ${finds}
       ${v.state === "review" ? `<div class="rv-notes-wrap">
@@ -1027,7 +1028,7 @@
       <div class="jd-time">${esc(fmtDay(v.visit_date))} · 🧑‍🔧 ${esc(v.technician_name || "Technician not recorded")}</div>
       <div class="jd-status-row"><span class="job-badge ${cls}">${esc(label)}</span><span class="jd-progress">${jobs.length} ${jobs.length === 1 ? "unit" : "units"} serviced</span></div>
       ${v.customer_concern ? `<div class="jd-concern"><b>Reported concern</b><br>${esc(v.customer_concern)}</div>` : ""}</div>
-      ${st.user ? `<button type="button" class="btn teal jd-addeq" data-goadd="1">+ Add Equipment</button>` : ""}
+      ${st.user ? `<button type="button" class="btn teal jd-addeq" data-goadd="${esc(v.id)}">+ Add Equipment</button>` : ""}
       <div class="rv-units">${blocks || `<div class="notice">No units were recorded on this visit.</div>`}</div>
       ${loose.length ? `<div class="jd-concern"><b>Other photos from this visit</b><div class="ph-grid">${loose.map((p) => `<div class="ph"><img src="${esc(p.image)}" alt="Visit photo"></div>`).join("")}</div></div>` : ""}`;
   }
@@ -1481,6 +1482,115 @@
       u.innerHTML = `<option value="">${(r.data || []).length ? "Select unit…" : "No active units here"}</option>` + (r.data || []).map((e) => `<option value="${esc(e.id)}">${esc(e.name)}${e.sublocations?.name ? " · " + esc(e.sublocations.name) : ""}${e.serial_number ? " · ···" + esc(String(e.serial_number).slice(-4)) : ""}</option>`).join("");
     };
   }
+
+  // ---------- + Add Equipment (opens from a job) ----------
+  // Saved unit: one Brand + Model list for this client; picking one fills the rest. The small + opens the manual form for a brand-new unit.
+  const eqBrand = (e) => (e.equipment_brands && e.equipment_brands.name) || "";
+  const eqLast4 = (e) => (e.serial_number ? String(e.serial_number).slice(-4) : "");
+  const eqLabel = (e) => `${[eqBrand(e), e.model].filter(Boolean).join(" ") || e.name}${eqLast4(e) ? " · SN ending " + eqLast4(e) : ""}`;
+  async function loadAddEq(x) {
+    const cid = x.visit.client_id;
+    const [eq, have, cats, brands] = await Promise.all([
+      sb.from("equipment").select("id,name,model,serial_number,install_year,equipment_brands(name),equipment_categories(name),sublocations(name)").eq("client_id", cid).eq("status", "active").order("name").limit(500),
+      sb.from("service_jobs").select("equipment_id").eq("visit_id", x.visit.id),
+      sb.from("equipment_categories").select("id,name").order("name"),
+      sb.from("equipment_brands").select("id,name").order("name"),
+    ]);
+    const bad = [eq, have, cats, brands].find((r) => r.error);
+    if (bad) throw new Error(bad.error.message);
+    const onJob = new Set((have.data || []).map((j) => j.equipment_id));
+    return { units: (eq.data || []).filter((e) => !onJob.has(e.id)), all: eq.data || [], cats: cats.data || [], brands: brands.data || [] };
+  }
+  function addEqView(x, d) {
+    const c = x.visit.client_name || x.client?.name || x.visit.clients?.name || "";
+    const head = `<button class="back" data-ae-back>← Back</button>`;
+    const title = st.addEq.mode === "new" ? "Create new equipment" : "Add saved equipment";
+    if (st.addEq.mode === "new") {
+      return `${head}<div class="title">${title}</div><div class="msg" id="ae-msg"></div>
+        <div class="card"><div class="sec">Equipment info</div>
+          <div class="item"><label for="ae-brand">Brand</label><input id="ae-brand" list="ae-brands" placeholder="e.g. Daikin, LG, Carrier"><datalist id="ae-brands">${d.brands.map((b) => `<option value="${esc(b.name)}">`).join("")}</datalist></div>
+          <div class="item"><label for="ae-model">Model No.</label><input id="ae-model" placeholder="e.g. FTKF50TV"></div>
+          <div class="item"><label for="ae-serial">Last 4 digits — Serial No.</label><input id="ae-serial" inputmode="numeric" maxlength="4" placeholder="e.g. 5678"></div>
+          <div class="item"><label for="ae-date">Date purchased</label><input id="ae-date" type="date"></div>
+          <div class="item"><label for="ae-type">Unit type</label><select id="ae-type">${opts(d.cats, "name", "Select type…")}</select></div>
+          <div class="item"><label>Location</label><input value="${esc(c)}" disabled></div>
+          <div class="item"><label for="ae-sub">Sublocation</label><input id="ae-sub" placeholder="e.g. Conference Room A — 3rd Floor"></div>
+          <small class="ae-note">A new unit is saved to this client's equipment list, so it can be picked on future jobs.</small>
+          <div class="item"><button class="btn teal" id="ae-save" style="width:100%">Save &amp; Add to Job</button></div></div>`;
+    }
+    const sel = d.units.find((e) => e.id === st.addEq.pick);
+    const ro = (label, val) => `<div class="item"><label>${label}</label><input value="${esc(val || "")}" disabled></div>`;
+    return `${head}<div class="title">${title}</div><div class="msg" id="ae-msg"></div>
+      <div class="card"><div class="sec">Brand + Model</div>
+        <div class="item ae-pick"><select id="ae-pick"><option value="">${d.units.length ? "Select saved equipment…" : "No saved equipment left for this client"}</option>${d.units.map((e) => `<option value="${esc(e.id)}"${sel && sel.id === e.id ? " selected" : ""}>${esc(eqLabel(e))}${e.sublocations?.name ? " · " + esc(e.sublocations.name) : ""}</option>`).join("")}</select>
+          <button type="button" class="ae-plus" id="ae-plus" aria-label="Create new equipment" title="Create new equipment">+</button></div>
+        ${ro("Serial No.", sel ? (eqLast4(sel) ? "···" + eqLast4(sel) : "") : "")}
+        ${ro("Purchase Date", sel ? (sel.install_year || "") : "")}
+        ${ro("Unit Type", sel ? sel.equipment_categories?.name : "")}
+        ${ro("Location", sel ? c : "")}
+        ${ro("Sublocation", sel ? sel.sublocations?.name : "")}
+        ${sel ? `<small class="ae-note">Saved details filled automatically.</small>` : ""}
+        <div class="item"><button class="btn teal" id="ae-add" style="width:100%"${sel ? "" : " disabled"}>Add to Job</button></div></div>`;
+  }
+  async function renderAddEquipment(x) {
+    if (!x) { st.addEq = null; return render(); }
+    saveBar.hidden = true;
+    const stale = () => !st.addEq;
+    if (!st.addEq.data) {
+      page.innerHTML = `<button class="back" data-ae-back>← Back</button><div class="title">Add Equipment</div><div class="notice">${navigator.onLine ? "Loading…" : "Connect to the internet to add equipment."}</div>`;
+      page.querySelector("[data-ae-back]").onclick = closeAddEq;
+      if (!navigator.onLine) return;
+      try { const d = await loadAddEq(x); if (stale()) return; st.addEq.data = d; }
+      catch (e) { if (!stale()) page.innerHTML = `<button class="back" data-ae-back>← Back</button><div class="notice">Could not load equipment. ${esc(e.message || "")}</div>`, page.querySelector("[data-ae-back]").onclick = closeAddEq; return; }
+    }
+    page.innerHTML = addEqView(x, st.addEq.data);
+    wireAddEq(x);
+  }
+  function closeAddEq() { st.addEq = null; st.jobId = st.jobId || null; render(); }
+  function aeMsg(t, ok) { const m = document.getElementById("ae-msg"); if (m) { m.style.color = ok ? "#1a7f4b" : "#b42318"; m.textContent = t; } toast(t); }
+  function wireAddEq(x) {
+    const d = st.addEq.data, vid = x.visit.id;
+    page.querySelector("[data-ae-back]").onclick = closeAddEq;
+    const pick = document.getElementById("ae-pick");
+    if (pick) pick.onchange = () => { st.addEq.pick = pick.value; page.innerHTML = addEqView(x, d); wireAddEq(x); };
+    const plus = document.getElementById("ae-plus");
+    if (plus) plus.onclick = () => { st.addEq.mode = "new"; page.innerHTML = addEqView(x, d); wireAddEq(x); };
+    const done = (r, msg) => { if (!r.ok) return aeMsg(r.message); toast(msg); st.addEq = null; st.jobId = vid; render(); };
+    const add = document.getElementById("ae-add");
+    if (add) add.onclick = () => withBusy(add, "Adding…", async () => {
+      if (!st.addEq.pick) return aeMsg("Choose the equipment.");
+      done(await air.addEquipmentToVisit(vid, st.addEq.pick), "Equipment added to the job.");
+    });
+    const save = document.getElementById("ae-save");
+    if (save) save.onclick = () => withBusy(save, "Saving…", async () => {
+      const v = (id) => document.getElementById(id).value.trim();
+      const brand = v("ae-brand"), model = v("ae-model"), last4 = v("ae-serial"), date = v("ae-date"), sub = v("ae-sub"), cid = x.visit.client_id;
+      if (!brand || !model) return aeMsg("Enter the brand and model.");
+      if (last4 && !/^\d{1,4}$/.test(last4)) return aeMsg("The serial number is the last 4 digits only.");
+      if (!navigator.onLine) return aeMsg("Connect to the internet to save equipment.");
+      const same = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+      // No duplicates: the same brand + model (+ serial ending) already saved for this client is reused, not created again.
+      const dup = d.all.find((e) => same(eqBrand(e), brand) && same(e.model, model) && (last4 ? eqLast4(e) === last4 : (!eqLast4(e) && same(e.sublocations?.name, sub))));
+      if (dup) {
+        const r = await air.addEquipmentToVisit(vid, dup.id);
+        if (!r.ok) return aeMsg(r.message);
+        toast(r.already ? "That unit is already on this job." : "That unit was already saved, so it was added to the job."); st.addEq = null; st.jobId = vid; return render();
+      }
+      let brandId = d.brands.find((b) => same(b.name, brand))?.id;
+      if (!brandId) { const r = await sb.from("equipment_brands").insert({ name: brand }).select("id").single(); if (r.error) return aeMsg(r.error.message); brandId = r.data.id; }
+      let subId = null;
+      if (sub) {
+        const f = await sb.from("sublocations").select("id").eq("client_id", cid).ilike("name", sub).limit(1);
+        if (f.error) return aeMsg(f.error.message);
+        subId = f.data?.[0]?.id;
+        if (!subId) { const r = await sb.from("sublocations").insert({ client_id: cid, name: sub }).select("id").single(); if (r.error) return aeMsg(r.error.message); subId = r.data.id; }
+      }
+      const row = { name: `${brand} ${model}`, client_id: cid, brand_id: brandId, category_id: v("ae-type") || null, model, serial_number: last4 || null, install_year: date ? Number(date.slice(0, 4)) : null, sublocation_id: subId };
+      const r = await sb.from("equipment").insert(row).select("id").single();
+      if (r.error) return aeMsg(r.error.code === "23505" ? "That sublocation already has a unit registered. Pick the unit from the saved list, or use a different sublocation." : r.error.message);
+      done(await air.addEquipmentToVisit(vid, r.data.id), "New equipment saved and added to the job.");
+    });
+  }
   async function refreshAdddel() {
     try { st.ad = await loadAdddel(); } catch (e) { return; }
     if (st.tab === "adddel") { page.innerHTML = adddelView(st.ad); wireAdddel(); }
@@ -1527,6 +1637,9 @@
     setNav();
     saveBar.hidden = true;
     nav.hidden = false;
+
+    // "+ Add Equipment" screen (opens straight from a job)
+    if (st.addEq) { nav.hidden = true; renderAddEquipment(byId(st.addEq.visitId)); return; }
 
     // Unit form (highest priority — hides nav)
     const fx = st.formVisit != null ? byId(st.formVisit) : null, fj = fx && fx.jobs.find((q) => q.id === st.formJob);
@@ -1632,7 +1745,8 @@
   // "+ Add Equipment" on a job, review or history screen opens the Add / Delete page.
   function wireGoAdd() {
     page.querySelectorAll("[data-goadd]").forEach((b) => b.onclick = () => {
-      st.tab = "adddel"; st.formJob = null; st.jobId = null; st.reviewId = null; st.formVisit = null; st.equip = null; st.histReport = null;
+      st.addEq = { visitId: b.dataset.goadd, mode: "saved", data: null };
+      st.formJob = null; st.formVisit = null; st.equip = null; st.histReport = null;
       closeSheet(); render();
     });
   }
