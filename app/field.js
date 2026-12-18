@@ -398,7 +398,7 @@
 
   async function renderUnitsArea(visits) {
     const units = await unitsRegistry(visits);
-    if (!units.length) { page.innerHTML = `<div class="title">Units</div><div class="notice">No units on this phone yet. Connect to the internet and tap <b>Download</b> under More.</div>`; return; }
+    if (!units.length) { page.innerHTML = pageHd("Units") + `<div class="notice">No units on this phone yet. Connect to the internet and tap <b>Download</b> under More.</div>`; return; }
     const clients = clientList(units);
     const client = st.uc != null ? clients.find((c) => String(c.id) === String(st.uc)) : null;
     const unit = client && st.ueq ? client.units.find((u) => u.id === st.ueq) : null;
@@ -407,7 +407,7 @@
     if (unit) {                                                   // screen 3: one unit, view-only
       const sum = [unit.equipment_brands?.name, unit.model, unit.serial_number ? "SN " + unit.serial_number : "", unit._sub].filter(Boolean).join(" • ");
       page.innerHTML = `<button class="back" data-uback>← ${esc(client.name)}</button>
-        <div class="ur-top"><div><div class="title" style="margin:0">${esc(unit.name)}</div><div class="ur-sum">${esc(sum)}</div></div><span class="ur-ro">🔒 Read-only</span></div>
+        <div class="jd-hd"><div class="jd-client">${esc(unit.name)}</div><div class="jd-ref">${esc(sum)}</div><div class="jd-status-row"><span class="ur-ro">🔒 Read-only</span></div></div>
         <div class="ur-tabs" role="tablist"><button class="ur-tab ${st.etab !== "details" ? "on" : ""}" data-etab="readings">Readings</button><button class="ur-tab ${st.etab === "details" ? "on" : ""}" data-etab="details">Unit Details</button></div>
         <div id="ur-body"><div class="notice">Loading readings…</div></div>`;
       page.querySelector("[data-uback]").onclick = () => { st.ueq = null; st.etab = null; st.rsec = null; render(); };
@@ -431,7 +431,7 @@
 
     if (client) {                                                  // screen 2: the client's equipment
       page.innerHTML = `<button class="back" data-ubackl>← All Locations</button>
-        <div class="title" style="margin-bottom:2px">${esc(client.name)}</div><div class="ur-sum" style="margin-bottom:10px">${client.addr ? "📍 " + esc(client.addr) + " · " : ""}${client.units.length} unit${client.units.length === 1 ? "" : "s"}</div>
+        <div class="jd-hd"><div class="jd-client">${esc(client.name)}</div><div class="jd-ref">${client.addr ? "📍 " + esc(client.addr) + " · " : ""}${client.units.length} unit${client.units.length === 1 ? "" : "s"}</div></div>
         <input class="u-search" id="u-search" type="search" placeholder="Search units (name, model, serial)…" value="${esc(st.usearch2 || "")}" aria-label="Search units">
         <div id="u-chips"></div><div id="u-rows" class="unit-list"></div>`;
       page.querySelector("[data-ubackl]").onclick = () => { st.uc = null; st.usub = null; st.usearch2 = ""; render(); };
@@ -448,7 +448,7 @@
       return;
     }
 
-    page.innerHTML = `<div class="loc-hd"><span class="loc-big" aria-hidden="true">🏢</span><div><div class="title" style="margin:0">All Locations</div><div class="ur-sum">Clients, locations, and their equipment units</div></div></div>
+    page.innerHTML = pageHd("Units", "Clients, locations, and their equipment units") + `
       <input class="u-search" id="u-search" type="search" placeholder="Search client, location, or unit…" value="${esc(st.usearch || "")}" aria-label="Search locations">
       <div id="u-list"></div>`;
     const paint = () => { document.getElementById("u-list").innerHTML = locationsHtml(clients, st.usearch); page.querySelectorAll("[data-uc]").forEach((b) => b.onclick = () => { st.uc = b.dataset.uc; st.usub = null; st.usearch2 = ""; render(); }); };
@@ -465,6 +465,7 @@
     pin: JI('<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>'),
     x: JI('<path d="M6 6l12 12M18 6 6 18"/>'),
     check: JI('<path d="m5 12 5 5 9-10"/>'),
+    person: JI('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'),
     ret: JI('<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'),
   };
   const ymd = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
@@ -491,14 +492,19 @@
     const k = ymd(w);
     return (!st.jobFrom || k >= st.jobFrom) && (!st.jobTo || k <= st.jobTo);
   }
-  function jobCard(x) {
+  // Every tab starts with the same page header: big title, small grey line under it.
+  const pageHd = (title, sub) => `<div class="pg-hd"><div class="title">${esc(title)}</div>${sub ? `<div class="pg-sub">${esc(sub)}</div>` : ""}</div>`;
+  // One job card for the Jobs list and the Review list, so they always look the same.
+  const jobCard = (x) => jobCardHtml(x, false);
+  function jobCardHtml(x, review) {
     const v = x.visit, done = doneCount(x), total = x.jobs.length, pct = total ? Math.round(done / total * 100) : 0;
     const stage = stageOf(v), w = when(v), tm = timeLabel(v), isDay = w && dayLabel(w) === "Today";
     const notes = v.review_notes || "";
-    return `<button class="job-card" data-st="${stage}" data-job="${esc(v.id)}">
+    return `<button class="job-card" data-st="${stage}" ${review ? "data-review" : "data-job"}="${esc(v.id)}">
       <div class="jc-top"><div class="jc-client">${esc(v.clients?.name || "—")}</div><span class="jc-badge">${statusBadge(v)}</span></div>
       <div class="jc-ref">${esc(v.reference)}</div>
       <div class="jc-row">${JIC.pin}<span>${esc(v.sublocation || v.clients?.address || "—")}</span></div>
+      ${review ? `<div class="jc-row">${JIC.person}<span>${esc(v.technician_name || "—")}</span></div>` : ""}
       <div class="jc-meta">
         <span class="jc-when${isDay ? " today" : ""}">${JIC.cal}<span>${w ? `<b>${esc(dayLabel(w))}</b>${tm ? ` · ${esc(tm)}` : ""}` : "Not scheduled"}</span></span>
         <span class="jc-units${total && done === total ? " all" : ""}">${total && done === total ? JIC.check : ""}${done} of ${total} units</span>
@@ -531,7 +537,7 @@
     const visits = all.filter((x) => isMine(x.visit));
     if (!visits.length) {
       const s = air.status();
-      return `<div class="notice">${s.code === "syncing" ? "Loading your visits…" : "No visits assigned to you yet. Open <b>More</b> and tap <b>Sync now</b> to check for new ones."}</div>`;
+      return pageHd("Jobs", "Visits assigned to you") + `<div class="notice">${s.code === "syncing" ? "Loading your visits…" : "No visits assigned to you yet. Open <b>More</b> and tap <b>Sync now</b> to check for new ones."}</div>`;
     }
     // Until the technician picks a filter themselves, open on the first one that has jobs, so a newly assigned
     // job for another day is not hidden behind an empty "Today".
@@ -545,7 +551,7 @@
         <label>From<input type="date" id="job-from" value="${esc(st.jobFrom)}" max="${esc(st.jobTo)}"></label>
         <label>To<input type="date" id="job-to" value="${esc(st.jobTo)}" min="${esc(st.jobFrom)}"></label>
       </div>` : "";
-    return `<div class="jobs-top${st.jobFilter === "custom" ? " tall" : ""}">
+    return pageHd("Jobs", "Visits assigned to you") + `<div class="jobs-top${st.jobFilter === "custom" ? " tall" : ""}">
       <div class="jsearch">${JIC.search}<input id="job-q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Client, job no., location, issue" aria-label="Search jobs by client, job number, location or issue" value="${esc(st.jobQuery)}"><button type="button" class="jclear" id="job-qx" aria-label="Clear search"${st.jobQuery ? "" : " hidden"}>${JIC.x}</button></div>
       <div class="job-filters" role="group" aria-label="Date filter">${chip("today", "Today")}${chip("upcoming", "Upcoming")}${chip("all", "All")}${chip("custom", "Custom", JIC.cal)}</div>
       ${range}
@@ -659,21 +665,8 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
 
   function reviewView(visits) {
     const inReview = visits.filter(x => x.visit.state === "review");
-    if (!inReview.length) return `<div class="notice">No reports waiting for review. ✅</div>`;
-    const cards = inReview.map(x => {
-      return `<button class="job-card" data-review="${esc(x.visit.id)}">
-        <div class="job-card-top">
-          <div class="job-card-client">${esc(x.visit.clients?.name)}</div>
-          <span class="job-badge s-review">For Review</span>
-        </div>
-        <div class="job-card-ref">${esc(x.visit.reference)} · ${esc(x.visit.sublocation || "—")}</div>
-        <div class="job-card-meta">
-          <span>🧑‍🔧 ${esc(x.visit.technician_name || "—")}</span>
-          <span>${doneCount(x)}/${x.jobs.length} units</span>
-        </div>
-      </button>`;
-    }).join("");
-    return `<div class="job-list">${cards}</div>`;
+    if (!inReview.length) return pageHd("Review", "Reports waiting for approval") + `<div class="notice">No reports waiting for review. ✅</div>`;
+    return pageHd("Review", "Reports waiting for approval") + `<div class="job-list">${inReview.map((x) => jobCardHtml(x, true)).join("")}</div>`;
   }
 
   function reviewDetailView(x) {
@@ -737,7 +730,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   }
   function moreView(visits) {
     const roleLabel = { tech: "Technician", senior_tech: "Senior Technician", manager: "Manager" }[st.user?.role] || "Technician";
-    return syncPanel(visits) + settingsCard() + `<div class="card more-card">
+    return pageHd("More", "Sync, settings and your account") + syncPanel(visits) + settingsCard() + `<div class="card more-card">
       <div class="more-item">
         <div class="more-name">${esc(st.user?.name || "—")}</div>
         <div class="more-role">${esc(roleLabel)}</div>
@@ -872,7 +865,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const d = (st.histData = { units: historyUnits(visits, registry), info: info || {} });
     if (!d.units.length) return `<div class="notice">No units on this phone yet. Connect to the internet and tap <b>Download</b>.</div>`;
     const s = histState(d);
-    return `<div class="h-hd"><div class="h-hd-l"><div class="h-name">${esc(s.cur)}</div><div class="h-count" id="h-count">${s.mineAll.length} ${s.mineAll.length === 1 ? "device" : "devices"}</div></div>
+    return pageHd("History", "Past service visits for each unit") + `<div class="h-hd"><div class="h-hd-l"><div class="h-name">${esc(s.cur)}</div><div class="h-count" id="h-count">${s.mineAll.length} ${s.mineAll.length === 1 ? "device" : "devices"}</div></div>
       ${s.clients.length > 1 ? `<select class="hist-pick" data-hist-client aria-label="Choose client">${s.clients.map((c) => `<option value="${esc(c)}" ${c === s.cur ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>` : ""}</div>
       <input id="h-search" class="u-search" type="search" placeholder="Search equipment or serial number" aria-label="Search equipment, model or serial number" autocomplete="off" enterkeyhint="search" value="${esc(st.histQ || "")}">
       <div class="ur-chips h-chips" id="h-chips">${histChipsHtml(s)}</div>
@@ -1492,7 +1485,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       <div class="item"><label for="dl-rev">Senior technician who will approve</label><select id="dl-rev">${opts(d.seniors, "full_name", "Select…")}</select></div>
       <div class="item"><button class="btn teal" id="dl-go" style="width:100%">Request delete</button></div>`
       : (st.user && st.user.role === "senior_tech" ? `<div class="sec">Delete a unit</div><div class="item"><small>As a senior technician you approve delete requests (listed above when there are any). Managers request them.</small></div>` : "");
-    return `<div class="title">Add / Delete</div><div class="msg" id="ad-msg"></div>${pending ? `<div class="card">${pending}</div>` : ""}
+    return `${pageHd("Add / Delete")}<div class="msg" id="ad-msg"></div>${pending ? `<div class="card">${pending}</div>` : ""}
       <div class="card"><div class="sec">Equipment info</div>
         <div class="item"><label for="ad-brand">Brand</label><input id="ad-brand" list="ad-brands" placeholder="e.g. Daikin, LG, Carrier"><datalist id="ad-brands">${d.brands.map((b) => `<option value="${esc(b.name)}">`).join("")}</datalist></div>
         <div class="item"><label for="ad-model">Model No.</label><input id="ad-model" placeholder="e.g. FTKF50TV"></div>
@@ -1763,9 +1756,9 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       });
     }
     else if (st.tab === "adddel" && st.user) {
-      page.innerHTML = st.ad ? adddelView(st.ad) : `<div class="title">Add / Delete</div><div class="notice">${navigator.onLine ? "Loading…" : "Connect to the internet to add or delete equipment."}</div>`;
+      page.innerHTML = st.ad ? adddelView(st.ad) : `${pageHd("Add / Delete")}<div class="notice">${navigator.onLine ? "Loading…" : "Connect to the internet to add or delete equipment."}</div>`;
       if (st.ad) wireAdddel();
-      else if (navigator.onLine) loadAdddel().then((d) => { st.ad = d; if (st.tab === "adddel") { page.innerHTML = adddelView(d); wireAdddel(); } }).catch((e) => { if (st.tab === "adddel") page.innerHTML = `<div class="title">Add / Delete</div><div class="notice">${esc(e.message)}</div>`; });
+      else if (navigator.onLine) loadAdddel().then((d) => { st.ad = d; if (st.tab === "adddel") { page.innerHTML = adddelView(d); wireAdddel(); } }).catch((e) => { if (st.tab === "adddel") page.innerHTML = `${pageHd("Add / Delete")}<div class="notice">${esc(e.message)}</div>`; });
       return;
     }
     else if (st.tab === "more") page.innerHTML = moreView(visits);

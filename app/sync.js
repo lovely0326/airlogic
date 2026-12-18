@@ -466,6 +466,18 @@
         let created = false;
         for (const v of missing) { const g = await sb.rpc("ensure_visit_equipment", { p_visit: v.id }); if (!g.error) created = true; else if (!isMissingFn(g.error) && !isDenied(g.error)) throw g.error; }
         if (created) jobs = await loadJobs();
+        // A unit with no inspection form at all: ask the server to give it the full form (safe to repeat).
+        // If the database does not have that function yet, stop asking until the next time the app is opened.
+        if (caps.seedForm !== false) {
+          let seeded = false;
+          for (const j of jobs.filter((q) => !(q.checklist_lines || []).length)) {
+            const g = await sb.rpc("ensure_job_checklist", { p_job: j.id });
+            if (!g.error) seeded = true;
+            else if (isMissingFn(g.error)) { caps.seedForm = false; break; }
+            else if (!isDenied(g.error)) throw g.error;
+          }
+          if (seeded) jobs = await loadJobs();
+        }
       }
       const photoRows = [];
       if (ids.length) {

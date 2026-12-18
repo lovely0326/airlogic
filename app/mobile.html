@@ -506,6 +506,48 @@
   .sync-card { margin-bottom: 14px; } .cf-list { padding: 0 16px 14px; } .cf-hd { font-size: 12px; font-weight: 800; text-transform: uppercase; color: var(--bad); margin-bottom: 6px; }
   .cf { border-top: 1px solid #e5e7eb; padding: 10px 0; } .cf-t { font-weight: 700; font-size: 14px; } .cf-m { font-size: 13px; color: var(--sub); margin: 2px 0 6px; }
   .cf-v { font-size: 13px; } .cf-v span { display: inline-block; width: 64px; font-weight: 700; color: var(--sub); } .cf-b { display: flex; gap: 8px; margin-top: 8px; } .cf-b .btn { flex: 1; min-height: 42px; font-size: 14px; }
+
+  /* ===== one look for every tab =====
+     Page header, search box, filter pills, cards, list rows and section labels all share these rules,
+     so Jobs, Review, Units, History, Add/Delete and More look and feel the same. */
+  .pg-hd { margin: 2px 0 12px; }
+  .pg-hd .title { margin: 6px 0 2px; }
+  .pg-sub { font-size: 14px; color: var(--sub); }
+  .jobs-top { margin: 0 -16px 6px; }
+  /* search box */
+  .u-search { display: block; height: 48px; min-height: 48px; margin-bottom: 12px; padding: 0 14px 0 44px; border: 1.5px solid var(--sep); border-radius: 14px; font-size: 16px; background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239ca3af' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 14px center / 20px 20px; -webkit-appearance: none; appearance: none; }
+  .u-search:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(15,138,134,.15); }
+  .u-search::-webkit-search-cancel-button, .u-search::-webkit-search-decoration { -webkit-appearance: none; display: none; }
+  /* filter pills (Jobs date, Equipment status, Units rooms, History rooms, report sections) */
+  .jf-btn, .jd-filter, .ur-chip, .sec-tab { min-height: 44px; padding: 0 14px; border: 1.5px solid var(--sep); border-radius: 999px; background: var(--card); color: var(--text); font: inherit; font-size: 14px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; cursor: pointer; }
+  .jd-filter { flex: 1 1 auto; }
+  .jf-btn { flex: 1 1 auto; padding: 0 8px; }
+  .jf-btn.on, .jd-filter.on, .ur-chip.on, .h-chip.on, .sec-tab.on { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 2px 6px rgba(15,138,134,.28); }
+  .jd-filter span { margin-left: 0; padding: 1px 6px; border-radius: 999px; background: #eef0f3; color: var(--sub); font-size: 11.5px; font-weight: 800; }
+  .jd-filter.on span { background: rgba(255,255,255,.25); color: #fff; }
+  .ur-chips, .job-filters, .jd-filters { gap: 6px; }
+  .ur-chips { padding: 0 0 12px; }
+  /* cards */
+  .card, .jd-hd, .jd-units, .rv-units, .rv-notes-wrap, .jd-concern, .notice, .loc-card, .h-grp, .svc-log, .jd-status-msg, .jempty { border: 1px solid var(--sep); border-radius: var(--radius); box-shadow: none; }
+  .card, .jd-hd, .jd-units, .rv-units, .h-grp, .svc-log { margin-bottom: 14px; }
+  .jd-hd { padding: 14px 16px; }
+  .jd-client, .h-name { font-size: 20px; font-weight: 800; letter-spacing: -.01em; line-height: 1.2; }
+  .jd-ref, .h-count, .ur-sum { font-size: 13px; color: var(--sub); margin-top: 2px; }
+  /* list rows: name 16px bold, detail line 13px grey, same height and chevron everywhere */
+  .unit-row, .jd-unit-row, .loc-card, .h-row { min-height: 64px; padding: 12px 14px; gap: 12px; }
+  .unit-row-name, .jd-unit-name, .rv-unit-name, .loc-tx b { font-size: 16px; font-weight: 700; margin: 0; }
+  .unit-row-meta, .jd-unit-sub, .rv-unit-sub, .loc-tx small { font-size: 13px; color: var(--sub); margin-top: 2px; }
+  .loc-tx small.loc-hit { color: var(--accent); font-weight: 600; }
+  .unit-chev, .loc-card .unit-chev { color: #c7c7cc; font-size: 22px; }
+  .rv-unit { padding: 12px 14px; }
+  .loc-card { margin-bottom: 10px; }
+  .loc-ic { font-size: 22px; padding: 8px; border-radius: 10px; }
+  .jd-ucard.jd-unit-done { background: var(--ok-soft); }
+  /* small section labels, inside a card (grey strip) or between cards (plain) */
+  .unit-sub-hd, .h-grp-hd, .svc-hd { padding: 10px 14px; background: #eef1f5; border: 0; border-bottom: 1px solid var(--sep); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #4b5565; }
+  .sec, .room, .jd-units-hd { padding: 14px 4px 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--sub); margin: 0; }
+  .card > .sec:first-child { padding-left: 16px; padding-right: 16px; }
+  .h-hd { margin-bottom: 12px; }
   /* the sync badge and Sync button live in More › Sync now, not in the header */
   header #sync, header #dl, #sync.sync, #dl.dl { display: none !important; }
 </style>
