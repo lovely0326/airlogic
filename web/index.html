@@ -432,6 +432,66 @@
   .eqt-strip { display: flex; flex-wrap: wrap; gap: 8px 28px; align-items: center; padding: 10px 16px; font-size: 14px; margin-bottom: 10px; }
   .eqt-strip b { font-weight: 700; }
   .rpt2-tabs { flex: none; align-self: flex-start; margin: 0; }
+  /* ---- Service Report summary: full-width cards, filters and table ---- */
+  .rs-hd { flex: none; display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .rs-hd h1 { margin: 0; font-size: 22px; line-height: 1.15; }
+  .rs-logo { width: 42px; height: 42px; border-radius: 12px; background: #e0f2f1; color: #0f766e; display: grid; place-items: center; flex: none; }
+  .rs-logo svg { width: 22px; height: 22px; }
+  .rs-sub { color: #64748b; font-size: 13px; } .rs-sub b { color: #0f766e; font-weight: 600; }
+  .rs-tabs { margin-left: auto; display: flex; gap: 4px; background: #eef2f7; padding: 4px; border-radius: 11px; }
+  .rs-tab { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; padding: 8px 16px; border-radius: 8px; font-size: 14px; font-weight: 600; color: #64748b; }
+  .rs-tab.on { background: #fff; color: #0f766e; box-shadow: 0 1px 3px rgba(15,23,42,.12); } .rs-tab:hover { color: #0f766e; } .rs-tab:focus-visible { outline: 2px solid #0f8a86; outline-offset: 2px; }
+  .rs-cards { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 10px; }
+  .rs-card { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 12px; border: 2px solid transparent; min-width: 0; }
+  .rs-card:focus-visible { outline: 2px solid #0f8a86; outline-offset: 2px; } .rs-card.on { border-color: currentColor; } .rs-card:hover { filter: brightness(.98); }
+  .rs-card small { display: block; font-size: 13px; font-weight: 600; color: #475569; } .rs-card b { font-size: 24px; line-height: 1.1; font-weight: 700; color: #0f172a; }
+  .rs-cico { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; flex: none; background: #fff; }
+  .rs-cico svg { width: 22px; height: 22px; }
+  .rs-card.c-all { background: #e6f2fb; color: #2b7bb9; } .rs-card.c-rev { background: #fdf0d9; color: #c77a0a; } .rs-card.c-ok { background: #e1f5e7; color: #2f9e55; } .rs-card.c-pend { background: #fde7e7; color: #d64545; }
+  .rs-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .rs-field { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; background: #fff; border: 1px solid #d5dce6; border-radius: 10px; font-size: 14px; color: #1e293b; }
+  .rs-field:focus-within, .rs-datebtn:focus-visible { border-color: #0f8a86; box-shadow: 0 0 0 2px rgba(15,138,134,.15); }
+  .rs-fs { flex: 1 1 260px; min-width: 200px; } .rs-fs input { all: unset; flex: 1; min-width: 0; font-size: 14px; }
+  .rs-datebtn { cursor: pointer; } .rs-caret { color: #64748b; margin-left: 4px; }
+  .rs-datewrap { position: relative; } .rs-datewrap .dsp-datepop { top: 44px; left: 0; }
+  .rs-sel select { all: unset; cursor: pointer; font-size: 14px; padding-right: 6px; }
+  .rs-vw { display: inline-flex; border: 1px solid #d5dce6; border-radius: 10px; overflow: hidden; background: #fff; }
+  .rs-vw button { all: unset; cursor: pointer; width: 40px; height: 36px; display: grid; place-items: center; color: #64748b; } .rs-vw button.on { background: #0f766e; color: #fff; } .rs-vw button:focus-visible { outline: 2px solid #0f8a86; outline-offset: -2px; }
+  .rs-main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; background: #fff; border: 1px solid #e3e8ef; border-radius: 12px; overflow: hidden; }
+  .rs-tablewrap, .rs-grid { flex: 1 1 auto; min-height: 0; overflow: auto; scrollbar-width: auto; scrollbar-color: #9aa6b8 #eef2f7; }
+  .rs-tablewrap::-webkit-scrollbar, .rs-grid::-webkit-scrollbar { display: block; width: 12px; height: 12px; } .rs-tablewrap::-webkit-scrollbar-track, .rs-grid::-webkit-scrollbar-track { background: #eef2f7; } .rs-tablewrap::-webkit-scrollbar-thumb, .rs-grid::-webkit-scrollbar-thumb { background: #9aa6b8; border-radius: 6px; }
+  .rs-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+  .rs-table thead th { position: sticky; top: 0; z-index: 2; background: #1e2a4a; color: #fff; text-align: left; font-size: 12.5px; font-weight: 600; padding: 8px 10px; line-height: 1.2; }
+  .rs-table th.c, .rs-table td.c { text-align: center; } .rs-sortable { cursor: pointer; user-select: none; } .rs-sortable:hover { background: #2a3a63; }
+  .rs-arr { margin-left: 4px; white-space: nowrap; font-size: 10px; opacity: .55; } .rs-sortable[aria-sort="ascending"] .rs-arr, .rs-sortable[aria-sort="descending"] .rs-arr { opacity: 1; }
+  .rs-table td { padding: 8px 10px; border-bottom: 1px solid #edf0f5; vertical-align: middle; } .rs-table td.nw { white-space: nowrap; }
+  .rs-row { cursor: pointer; } .rs-row:hover td { background: #f4f8fb; } .rs-row:focus-visible { outline: 2px solid #0f8a86; outline-offset: -2px; }
+  .rs-no { color: #0f766e; font-weight: 700; white-space: nowrap; }
+  .rs-cli { display: flex; align-items: center; gap: 8px; min-width: 130px; } .rs-bld { width: 32px; height: 32px; border-radius: 9px; background: #eef2f7; display: grid; place-items: center; flex: none; }
+  .rs-cli b, .rs-gcli b { display: block; font-size: 13px; } .rs-cli small, .rs-gcli small { display: flex; align-items: center; gap: 4px; color: #64748b; font-size: 12px; }
+  .rs-tech { display: inline-flex; align-items: center; gap: 6px; } .rs-tech svg { color: #64748b; }
+  .rs-units { display: inline-block; min-width: 26px; padding: 2px 8px; border-radius: 8px; background: #e6f2fb; color: #2b7bb9; font-weight: 700; }
+  .rs-find { min-width: 140px; max-width: 260px; color: #334155; line-height: 1.35; } .rs-find div:first-child { font-weight: 600; }
+  .rs-pill { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+  .rs-pill.rev { background: #fdf0d9; color: #a8620a; } .rs-pill.ok { background: #e1f5e7; color: #237a41; }
+  .rs-pend { display: inline-block; min-width: 26px; padding: 2px 8px; border-radius: 8px; font-weight: 700; } .rs-pend.has { background: #fde7e7; color: #c13a3a; } .rs-pend.none { background: #eef2f7; color: #64748b; }
+  .rs-acts { display: inline-flex; gap: 4px; } .rs-ib { all: unset; cursor: pointer; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; color: #475569; border: 1px solid #e3e8ef; background: #fff; }
+  .rs-ib:hover { background: #e0f2f1; color: #0f766e; border-color: #b7dedb; } .rs-ib:focus-visible { outline: 2px solid #0f8a86; outline-offset: 1px; }
+  .rs-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 14px; border-top: 1px solid #e3e8ef; font-size: 13px; color: #64748b; background: #fff; }
+  .rs-pager { display: inline-flex; gap: 4px; align-items: center; } .rs-pg { all: unset; cursor: pointer; min-width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; font-size: 13px; border: 1px solid #e3e8ef; color: #334155; box-sizing: border-box; }
+  .rs-pg.on { background: #0f766e; border-color: #0f766e; color: #fff; } .rs-pg[disabled] { opacity: .4; cursor: default; } .rs-pg:not([disabled]):not(.on):hover { background: #e0f2f1; } .rs-pg:focus-visible { outline: 2px solid #0f8a86; outline-offset: 1px; } .rs-dots { color: #94a3b8; padding: 0 2px; }
+  .rs-empty { flex: 1 1 auto; display: grid; place-items: center; color: #64748b; padding: 40px; }
+  .rs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; padding: 12px; align-content: start; }
+  .rs-gcard { cursor: pointer; border: 1px solid #e3e8ef; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: #fff; } .rs-gcard:hover { border-color: #0f8a86; box-shadow: 0 2px 8px rgba(15,23,42,.08); } .rs-gcard:focus-visible { outline: 2px solid #0f8a86; }
+  .rs-gtop { display: flex; justify-content: space-between; align-items: center; gap: 8px; } .rs-gmeta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: #475569; align-items: center; } .rs-gmeta span { display: inline-flex; gap: 5px; align-items: center; }
+  .rs-gfind { font-size: 12.5px; color: #334155; min-height: 34px; } .rs-gact { margin-top: auto; text-align: right; }
+  .rs-menu { position: fixed; z-index: 1000; min-width: 190px; background: #fff; border: 1px solid #d5dce6; border-radius: 10px; box-shadow: 0 8px 24px rgba(15,23,42,.18); padding: 4px; display: flex; flex-direction: column; }
+  .rs-menu button { all: unset; cursor: pointer; padding: 8px 12px; border-radius: 7px; font-size: 13.5px; } .rs-menu button:hover, .rs-menu button:focus-visible { background: #e0f2f1; color: #0f766e; }
+  .rs-pick { max-width: 560px; margin: 40px auto; text-align: center; background: #fff; border: 1px solid #e3e8ef; border-radius: 12px; padding: 28px; } .rs-pick h2 { margin: 0 0 6px; } .rs-pick p { color: #64748b; margin: 0 0 16px; } .rs-pick select { width: 100%; height: 40px; border-radius: 10px; border: 1px solid #d5dce6; padding: 0 10px; font-size: 14px; }
+  .rs-back { height: 36px; } .rs-refno { color: #0f766e; font-weight: 700; }
+  @media (max-width: 1280px) { .rs-bld { display: none; } .rs-table td, .rs-table thead th { padding-left: 6px; padding-right: 6px; } }
+  @media (max-width: 1100px) { .rs-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rs-tabs { margin-left: 0; } .rs-hd { flex-wrap: wrap; } }
+  @media (max-width: 700px) { .rs-cards { grid-template-columns: 1fr; } .rs-foot { flex-direction: column; } }
   .eqt-filters select { min-width: 120px; }
   .eqt-filters { gap: 10px 14px; }
   .rc-sum { display: grid; grid-template-columns: 1.6fr 1fr 1fr 1fr; gap: 0; padding: 10px 4px; align-items: center; }
@@ -2319,10 +2379,11 @@
     ]);
     if (vr.error) throw vr.error;
     rpt.canSave = used !== RPT_BASE;
-    rpt.visits = (vr.data || []).filter(rptIsReport);
+    rpt.visits = (vr.data || []).filter(rsIn);
     const ir = await db.from("invoices").select("visit_id,status").not("visit_id", "is", null).limit(5000);
     rpt.inv = new Map((ir.data || []).map((i) => [i.visit_id, i]));
     rpt.techs = tr.data || []; rpt.clients = cr.data || [];
+    try { await rsLoadInfo(); } catch (e) { rs.info = new Map(); }
     if (!rpt.visits.some((v) => v.id === rpt.sel)) { rpt.sel = null; rpt.saved = rpt.draft = null; }
   }
 
@@ -2369,35 +2430,201 @@
 
   const rptDirty = () => Boolean(rpt.draft) && rptSig(rpt.draft) !== rptSig(rpt.saved);
 
-  function rptSideHtml() {
-    const term = rpt.q.trim().toLowerCase();
-    const groups = new Map();
-    for (const v of rpt.visits) {
-      const name = v.clients?.name || "Unknown client";
-      if (term && ![name, v.reference, rptConcern(v), v.technician_name].some((x) => (x || "").toLowerCase().includes(term))) continue;
-      if (!groups.has(v.client_id)) groups.set(v.client_id, { name, rows: [] });
-      groups.get(v.client_id).rows.push(v);
+  // ---------- Report Summary: one full-width list of every service report ----------
+  // One row per visit, so a visit can never have two reports. Submitted visits show as For Review; the final report exists once the manager approves in Visits.
+  const rs = { q: "", tech: "", status: "", pend: false, from: "", to: "", sort: { key: "date", dir: -1 }, page: 1, size: 10, view: "table", info: new Map(), menu: null };
+  const RS_FLAG = /^(needs repair|needs cleaning|leak found)/i;
+  const rsIn = (v) => rptIsReport(v) || visitStage(v, null) === "review";
+  const rsStatus = (v) => visitStage(v, rpt.inv?.get(v.id)) === "review" ? "review" : "approved";
+  const rsDay = (v) => v.visit_date ? dspYmd(v.visit_date) : "";
+  const rsTech = (v) => v.technician_name || rpt.techs.find((t) => t.id === v.technician_id)?.full_name || "";
+  const rsSite = (v) => v.sublocation || v.clients?.address || "";
+  const rsPend = (v) => rs.info.get(v.id)?.pending || 0;
+  const rsClip = (t, n) => { t = String(t || "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t; };
+  const rsIco = {
+    doc: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/></svg>`,
+    clock: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`,
+    check: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`,
+    wrench: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 005 5L21 13l-8 8-4-4 8-8-2.3-2.7zM3 21l4-4"/></svg>`,
+    eye: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`,
+    pdf: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h4"/></svg>`,
+    more: `<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>`,
+    user: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>`,
+    pin: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>`,
+    list: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>`,
+    grid: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/></svg>`,
+    search: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>`,
+    cal: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>`,
+    bld: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="1.8"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/></svg>`
+  };
+
+  // Units, concerns and a short findings line per report, read from the visit's units (service_jobs) and their flagged checks.
+  async function rsLoadInfo() {
+    const ids = rpt.visits.map((v) => v.id), info = new Map(ids.map((id) => [id, { units: 0, pending: 0, diag: "", work: "", flagged: [] }]));
+    rs.info = info; if (!ids.length) return;
+    const chunk = (a, n) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
+    const jobsOf = new Map(), jobRows = [];
+    const res = await Promise.all(chunk(ids, 120).map((c) => dspTry(["id,visit_id,diagnosis,work_performed,recommendations", "id,visit_id"], (cols) => db.from("service_jobs").select(cols).in("visit_id", c))));
+    res.forEach((r) => (r.data || []).forEach((j) => { jobRows.push(j); }));
+    const flagged = new Map();
+    try {
+      const fr = await Promise.all(chunk(jobRows.map((j) => j.id), 120).map((c) => db.from("checklist_lines").select("job_id,label,value").in("job_id", c).or("value.ilike.Needs Repair*,value.ilike.Needs Cleaning*,value.ilike.Leak Found*")));
+      fr.forEach((r) => (r.data || []).forEach((l) => { if (RS_FLAG.test(String(l.value || ""))) { if (!flagged.has(l.job_id)) flagged.set(l.job_id, []); flagged.get(l.job_id).push(l.label); } }));
+    } catch (e) { /* the flagged checks are optional */ }
+    jobRows.forEach((j) => {
+      const i = info.get(j.visit_id); if (!i) return;
+      const recs = (Array.isArray(j.recommendations) ? j.recommendations : j.recommendations ? [j.recommendations] : []).some((t) => String(t || "").trim());
+      const fl = flagged.get(j.id) || [];
+      i.units++; if (recs || fl.length) i.pending++;
+      i.flagged.push(...fl);
+      if (!i.diag && String(j.diagnosis || "").trim()) i.diag = String(j.diagnosis).trim();
+      const w = (Array.isArray(j.work_performed) ? j.work_performed : j.work_performed ? [j.work_performed] : []).map((t) => String(t || "").trim()).find(Boolean);
+      if (!i.work && w) i.work = w;
+    });
+    rpt.visits.forEach((v) => {   // visits saved before findings were kept per unit
+      const i = info.get(v.id);
+      if (!i.diag && String(v.diagnosis || "").trim()) i.diag = String(v.diagnosis).trim();
+      if (!i.work) { const w = (Array.isArray(v.work_performed) ? v.work_performed : v.work_done ? [v.work_done] : []).map((t) => String(t || "").trim()).find(Boolean); if (w) i.work = w; }
+      if (!i.units) i.units = v.equipment_id ? 1 : 0;
+      if (!i.pending && Array.isArray(v.recommendations) && v.recommendations.some((t) => String(t || "").trim())) i.pending = 1;
+    });
+  }
+  const rsFindings = (v) => {
+    const i = rs.info.get(v.id) || {}, a = i.diag, b = i.work;
+    if (a || b) return [rsClip(a || b, 90), a && b ? rsClip(b, 90) : ""];
+    const fl = [...new Set(i.flagged || [])];
+    if (fl.length) return [`Needs attention: ${rsClip(fl.slice(0, 3).join(", "), 80)}`, ""];
+    return ["", ""];
+  };
+
+  function rsFiltered(ignoreStatus) {
+    const term = rs.q.trim().toLowerCase(), has = rs.from && rs.to;
+    return rpt.visits.filter((v) => {
+      const st = rsStatus(v), day = rsDay(v);
+      if (has && st !== "review" && (!day || day < rs.from || day > rs.to)) return false;   // reports waiting for approval always show
+      if (rs.tech && v.technician_id !== rs.tech) return false;
+      if (term && ![v.reference, v.clients?.name, v.sublocation, v.clients?.address].filter(Boolean).join(" ").toLowerCase().includes(term)) return false;
+      if (!ignoreStatus) { if (rs.status && st !== rs.status) return false; if (rs.pend && !rsPend(v)) return false; }
+      return true;
+    });
+  }
+  const rsSortVal = { no: (v) => v.reference || "", client: (v) => v.clients?.name || "", date: (v) => rsDay(v), tech: (v) => rsTech(v), units: (v) => rs.info.get(v.id)?.units || 0, pend: (v) => rsPend(v), status: (v) => rsStatus(v) };
+  function rsSorted() {
+    const f = rsSortVal[rs.sort.key] || rsSortVal.date, d = rs.sort.dir;
+    return rsFiltered().sort((a, b) => { const x = f(a), y = f(b); return (typeof x === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * d || String(b.reference || "").localeCompare(String(a.reference || ""), undefined, { numeric: true }); });
+  }
+  const rsPill = (v) => rsStatus(v) === "review" ? `<span class="rs-pill rev">${rsIco.clock.replace(/width="24" height="24"/, 'width="13" height="13"')}For Review</span>` : `<span class="rs-pill ok" title="${esc(VS_STAGES[visitStage(v, rpt.inv?.get(v.id))]?.[0] || "")}">${rsIco.check.replace(/width="24" height="24"/, 'width="13" height="13"')}Approved</span>`;
+  const rsPendBadge = (n) => `<span class="rs-pend ${n ? "has" : "none"}" title="${n ? n + " unit" + (n === 1 ? "" : "s") + " with unresolved concerns" : "No unresolved concerns"}">${n}</span>`;
+
+  function rsPaintCards() {
+    const base = rsFiltered(true), n = (f) => base.filter(f).length;
+    const cur = rs.pend ? "pending" : rs.status || "all";
+    const card = (key, ico, cls, label, val) => `<button type="button" class="rs-card ${cls}${cur === key ? " on" : ""}" data-rs-card="${key}" aria-pressed="${cur === key}"><span class="rs-cico">${ico}</span><span><small>${label}</small><b>${val}</b></span></button>`;
+    document.getElementById("rs-cards").innerHTML =
+      card("all", rsIco.doc, "c-all", "Total Reports", base.length) + card("review", rsIco.clock, "c-rev", "For Review", n((v) => rsStatus(v) === "review")) +
+      card("approved", rsIco.check, "c-ok", "Approved", n((v) => rsStatus(v) === "approved")) + card("pending", rsIco.wrench, "c-pend", "With Pending Works", n((v) => rsPend(v) > 0));
+  }
+  function rsPager(total, pages) {
+    const p = rs.page, nums = new Set([1, pages, p - 1, p, p + 1].filter((x) => x >= 1 && x <= pages));
+    const list = [...nums].sort((a, b) => a - b); let out = "", last = 0;
+    list.forEach((x) => { if (x - last > 1) out += `<span class="rs-dots">…</span>`; out += `<button type="button" class="rs-pg${x === p ? " on" : ""}" data-rs-page="${x}">${x}</button>`; last = x; });
+    return `<button type="button" class="rs-pg" data-rs-page="${p - 1}" ${p <= 1 ? "disabled" : ""} aria-label="Previous page">‹</button>${out}<button type="button" class="rs-pg" data-rs-page="${p + 1}" ${p >= pages ? "disabled" : ""} aria-label="Next page">›</button>`;
+  }
+  function rsPaintTable() {
+    const rows = rsSorted(), total = rows.length, pages = Math.max(1, Math.ceil(total / rs.size));
+    rs.page = Math.min(Math.max(1, rs.page), pages);
+    const from = (rs.page - 1) * rs.size, slice = rows.slice(from, from + rs.size);
+    const acts = (v) => `<span class="rs-acts"><button type="button" class="rs-ib" data-rs-act="view" data-id="${esc(v.id)}" title="View report" aria-label="View report">${rsIco.eye}</button><button type="button" class="rs-ib" data-rs-act="pdf" data-id="${esc(v.id)}" title="Preview PDF" aria-label="Preview PDF">${rsIco.pdf}</button><button type="button" class="rs-ib" data-rs-act="more" data-id="${esc(v.id)}" title="More options" aria-label="More options" aria-haspopup="menu">${rsIco.more}</button></span>`;
+    const find = (v) => { const [a, b] = rsFindings(v); return a || b ? `<div>${esc(a)}</div>${b ? `<div>${esc(b)}</div>` : ""}` : `<span class="muted">No findings recorded yet</span>`; };
+    let body;
+    if (!total) body = `<div class="rs-empty">No service reports match these filters.</div>`;
+    else if (rs.view === "grid") body = `<div class="rs-grid">${slice.map((v) => `<div class="rs-gcard" data-rs-open="${esc(v.id)}" tabindex="0" role="button"><div class="rs-gtop"><b class="rs-no">${esc(v.reference || "—")}</b>${rsPill(v)}</div>
+        <div class="rs-gcli"><b>${esc(v.clients?.name || "Unknown client")}</b><small>${rsIco.pin} ${esc(rsSite(v) || "—")}</small></div>
+        <div class="rs-gmeta"><span>${esc(rsDay(v) ? dspFmtDay(rsDay(v)) : "No date")}</span><span>${rsIco.user} ${esc(rsTech(v) || "—")}</span><span><b>${rs.info.get(v.id)?.units || 0}</b> units</span><span>Pending ${rsPendBadge(rsPend(v))}</span></div>
+        <div class="rs-gfind">${find(v)}</div><div class="rs-gact">${acts(v)}</div></div>`).join("")}</div>`;
+    else {
+      const th = (k, t, cls = "") => `<th class="rs-sortable ${cls}" data-rs-sort="${k}" aria-sort="${rs.sort.key === k ? (rs.sort.dir > 0 ? "ascending" : "descending") : "none"}">${t}<span class="rs-arr">${rs.sort.key === k ? (rs.sort.dir > 0 ? "▲" : "▼") : "↕"}</span></th>`;
+      body = `<div class="rs-tablewrap"><table class="rs-table"><thead><tr>${th("no", "Report No.")}${th("client", "Client / Site")}${th("date", "Visit Date")}${th("tech", "Technician")}${th("units", "Units", "c")}<th>Key Findings / Summary</th>${th("pend", "Pending Works", "c")}${th("status", "Status")}<th class="c">Actions</th></tr></thead><tbody>${slice.map((v) => `<tr class="rs-row" data-rs-open="${esc(v.id)}" tabindex="0">
+        <td class="rs-no">${esc(v.reference || "—")}</td>
+        <td><div class="rs-cli"><span class="rs-bld">${rsIco.bld}</span><div><b>${esc(v.clients?.name || "Unknown client")}</b><small>${rsIco.pin} ${esc(rsClip(rsSite(v), 40) || "—")}</small></div></div></td>
+        <td class="nw">${esc(rsDay(v) ? dspFmtDay(rsDay(v)) : "No date")}</td>
+        <td class="nw"><span class="rs-tech">${rsIco.user}${esc(rsTech(v) || "—")}</span></td>
+        <td class="c"><span class="rs-units">${rs.info.get(v.id)?.units || 0}</span></td>
+        <td class="rs-find">${find(v)}</td><td class="c">${rsPendBadge(rsPend(v))}</td><td>${rsPill(v)}</td><td class="c">${acts(v)}</td></tr>`).join("")}</tbody></table></div>`;
     }
-    const list = [...groups.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name));
-    if (!list.length) return `<div class="rpt2-empty">No reports match your search.</div>`;
-    return list.map(([cid, g]) => {
-      const open = Boolean(term) || rpt.open.has(cid);
-      return `<button class="rg-hd ${open ? "open" : ""}" data-rg="${esc(cid)}">${rptIco.bld}<span>${esc(g.name)} <span class="n">(${g.rows.length})</span></span>${rptIco.chev}</button>` +
-        (open ? g.rows.map((v) => `<button class="rg-item ${v.id === rpt.sel ? "on" : ""}" data-rsel="${esc(v.id)}">${rptIco.doc}<span><b>${esc(v.reference || "Report")} · ${esc(rptConcern(v) || "Service visit")}</b><span class="muted">${v.visit_date ? esc(dspFmtDay(dspYmd(v.visit_date))) : "No date"} · ${esc(rptStatus(v)[1])}${/demo/i.test(v.reference || "") ? " · Demo data" : ""}</span></span></button>`).join("") : "");
-    }).join("");
+    document.getElementById("rs-table").innerHTML = `${body}<div class="rs-foot"><span>${total ? `Showing ${from + 1}–${from + slice.length} of ${total} report${total === 1 ? "" : "s"}` : "No reports"}</span><span class="rs-pager">${total > rs.size ? rsPager(total, pages) : ""}</span></div>`;
+    document.querySelectorAll("[data-rs-vw]").forEach((b) => b.classList.toggle("on", b.dataset.rsVw === rs.view));
+  }
+  const rsPaint = () => { if (!document.getElementById("rs-table")) return false; rsPaintCards(); rsPaintTable(); return true; };
+  const rsRangeLabel = () => rs.from && rs.to ? (rs.from === rs.to ? dspFmtDay(rs.to) : `${dspFmtDay(rs.from).replace(/, \d{4}$/, "")} – ${dspFmtDay(rs.to)}`) : "All dates";
+
+  function rsPageHtml() {
+    const eq = rpt.tab === "equip";
+    const tabs = `<div class="rs-tabs"><button class="rs-tab ${eq ? "" : "on"}" data-rtab2="info">${rsIco.list.replace('width="17" height="17"', 'width="18" height="18"')}Report Summary</button><button class="rs-tab ${eq ? "on" : ""}" data-rtab2="equip"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5"/></svg>Equipment Data</button></div>`;
+    const head = `<div class="rs-hd"><span class="rs-logo">${rsIco.doc}</span><div><h1>Service Report</h1><div class="rs-sub"><b>Report Summary</b> • View, track, and manage all service reports.</div></div>${tabs}</div>`;
+    if (eq) {
+      const opts = rpt.visits.slice().sort((a, b) => rsDay(b).localeCompare(rsDay(a))).map((v) => `<option value="${esc(v.id)}">${esc([v.reference || "Report", v.clients?.name, rsDay(v) ? dspFmtDay(rsDay(v)) : ""].filter(Boolean).join(" · "))}</option>`).join("");
+      return `${head}<div class="rs-pick"><h2>Equipment Data</h2><p>Choose a service report to see the readings and inspection results for its units.</p><select id="rs-eqpick" aria-label="Service report"><option value="">Choose a report…</option>${opts}</select></div>`;
+    }
+    return `${head}<div class="rs-cards" id="rs-cards"></div>
+      <div class="rs-bar">
+        <div class="rs-field rs-fs">${rsIco.search}<input id="rs-q" type="search" placeholder="Search report no., client, or site…" value="${esc(rs.q)}" aria-label="Search reports"></div>
+        <div class="rs-datewrap dsp-datewrap"><button type="button" class="rs-field rs-datebtn" id="rs-datebtn">${rsIco.cal}<span id="rs-rlabel">${esc(rsRangeLabel())}</span><span class="rs-caret">⌄</span></button>
+          <div class="dsp-datepop hidden" id="rs-datepop"><label>From</label><input id="rs-from" type="date" value="${esc(rs.from)}"><label>To</label><input id="rs-to" type="date" value="${esc(rs.to)}"><div class="dsp-pop-act"><button type="button" class="btn ghost small" id="rs-alldates">All dates</button><button type="button" class="btn primary small" id="rs-dateok">Done</button></div></div></div>
+        <label class="rs-field rs-sel">${rsIco.user}<select id="rs-tech" aria-label="Technician"><option value="">All Technicians</option>${rpt.techs.map((t) => `<option value="${esc(t.id)}" ${rs.tech === t.id ? "selected" : ""}>${esc(t.full_name)}</option>`).join("")}</select></label>
+        <label class="rs-field rs-sel"><select id="rs-status" aria-label="Status"><option value="">All Status</option><option value="review" ${rs.status === "review" ? "selected" : ""}>For Review</option><option value="approved" ${rs.status === "approved" ? "selected" : ""}>Approved</option></select></label>
+        <div class="rs-vw"><button type="button" data-rs-vw="table" class="${rs.view === "table" ? "on" : ""}" title="Table view" aria-label="Table view">${rsIco.list}</button><button type="button" data-rs-vw="grid" class="${rs.view === "grid" ? "on" : ""}" title="Grid view" aria-label="Grid view">${rsIco.grid}</button></div>
+      </div>
+      <div class="rs-main" id="rs-table"></div>`;
+  }
+  function rsCloseMenu() { document.getElementById("rs-menu")?.remove(); rs.menu = null; }
+  function rsOpenMenu(btn, id) {
+    rsCloseMenu();
+    const v = rpt.visits.find((x) => x.id === id); if (!v) return;
+    const st = rsStatus(v), item = (act, t) => `<button type="button" role="menuitem" data-rs-mi="${act}" data-id="${esc(id)}">${t}</button>`;
+    const items = [item("view", "View report"), item("pdf", "Preview PDF"), item("print", "Print")];
+    if (rptCanEdit(v)) items.push(item("edit", "Edit report"));
+    items.push(item("visits", st === "review" && isSeniorOrAbove() ? "Review &amp; approve in Visits" : "Open in Visits"));
+    const m = document.createElement("div"); m.id = "rs-menu"; m.className = "rs-menu"; m.setAttribute("role", "menu"); m.innerHTML = items.join("");
+    document.body.appendChild(m);
+    const r = btn.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + "px";
+    m.style.top = (r.bottom + h + 12 > window.innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + "px";
+    rs.menu = id;
+  }
+  // Opens a report (the full detail view). Options: pdf (preview), print, edit.
+  async function rsOpen(id, how) {
+    rsCloseMenu();
+    if (!rpt.visits.some((v) => v.id === id)) return;
+    rpt.backAfter = how === "pdf";
+    await rptSelect(id);
+    if (rpt.sel !== id) return;
+    if (how === "edit" && rptCanEdit(rptCur())) { rpt.editing = true; rptRender(); }
+    else if (how === "pdf") {   // from the list: close the preview and you are back on the list
+      rptPreview();
+      ["pv-x", "pv-cancel"].forEach((i) => document.getElementById(i)?.addEventListener("click", () => { if (rpt.backAfter && rpt.sel === id) rptBack(); }));
+    }
+    else if (how === "print") rptPrintNow();
+  }
+  function rptBack() {
+    if (rpt.editing && rpt.draft && rptSig(rpt.draft) !== rptSig(rpt.saved) && !confirm("Discard your unsaved changes to this report?")) return;
+    rpt.sel = null; rpt.draft = rpt.saved = null; rpt.editing = false; rpt.tab = "info"; rpt.jobs = null; rpt.backAfter = false;
+    rptRender();
+    rptLoad().then(() => { if (!rpt.sel) rptRender(); }).catch(() => {});
   }
 
   const rptItems = (key, arr, label) => `<div class="rc-items" data-rlist="${key}">${arr.map((t, i) => `<div class="rc-item"><span class="dot"></span><input data-ritem="${key}" data-i="${i}" value="${esc(t)}" placeholder="${label}"><button type="button" class="rc-x" data-rdel="${key}" data-i="${i}" aria-label="Remove item" title="Remove">&times;</button></div>`).join("")}<button type="button" class="rc-add" data-radd="${key}">+ Add item</button></div>`;
 
-  const rptTabs = () => `<div class="rtabs rpt2-tabs"><button class="rtab ${rpt.tab === "info" ? "on" : ""}" data-rtab2="info">Report &amp; Info</button><button class="rtab ${rpt.tab === "equip" ? "on" : ""}" data-rtab2="equip">Equipment Data</button></div>`;
-  // One header for both tabs: title and status, the report reference strip, then the tabs. Edit and Print show on Report & Info only.
+  const rptTabs = () => `<div class="rtabs rpt2-tabs"><button class="rtab ${rpt.tab === "info" ? "on" : ""}" data-rtab2="info">Report Summary</button><button class="rtab ${rpt.tab === "equip" ? "on" : ""}" data-rtab2="equip">Equipment Data</button></div>`;
+  // Header of one open report: back to the summary, the reference, the tabs, and Edit / Preview PDF / Print on the report tab.
   function rptHead(v, editing) {
-    const canEdit = rptCanEdit(v), info = rpt.tab === "info";
-    return `<div class="rpt2-top"><h1>Service Report</h1>
+    const canEdit = rptCanEdit(v), info = rpt.tab === "info", [, stText] = rptStatus(v);
+    return `<div class="rpt2-top"><button type="button" class="btn ghost rs-back" id="rpt-back">&larr; Back to Summary</button><h1>Service Report</h1><span class="rs-refno">${esc(v.reference || "")}</span>${rsPill(v)}
         ${editing ? `<span class="rpt2-badge edit" id="rpt-badge">Editing report</span>` : ""}</div>
       <div class="rpt2-tabrow">${rptTabs()}${info ? `<div class="rpt2-acts">
           ${editing ? `<button class="btn ghost" id="rpt-cancel">Cancel</button><button class="btn primary" id="rpt-save">${rptIco.save}Save Changes</button>`
             : canEdit ? `<button class="btn ghost" id="rpt-edit">${rptIco.edit}Edit</button>` : ""}
+          <button class="btn ghost" id="rpt-pdf">${rsIco.pdf}Preview PDF</button>
           <button class="btn ${editing || canEdit ? "ghost" : "primary"}" id="rpt-print">${rptIco.print}Print</button>
         </div>` : ""}</div>
       ${rpt.canSave ? "" : `<div class="notice" style="margin-bottom:10px">Report editing needs database migration 032. Until it is run, reports are read-only.</div>`}`;
@@ -2465,7 +2692,7 @@
 
   function rptMainHtml() {
     const v = rptCur(), d = rpt.draft;
-    if (!v) return `<div class="rpt2-empty"><h1>Service Reports</h1>${rpt.visits.length ? "Choose a client and a report on the left." : "No service reports yet. Reports appear once a visit has been assigned to a technician."}</div>`;
+    if (!v) return `<div class="rpt2-empty"><h1>Service Reports</h1>${rpt.visits.length ? "Choose a report from the summary." : "No service reports yet. Reports appear once a technician submits a visit."}</div>`;
     if (rpt.loading || !d) return `<div class="rpt2-empty">Opening report…</div>`;
     const editing = rpt.editing && rptCanEdit(v);
     if (rpt.tab === "equip") {
@@ -2532,7 +2759,9 @@
     try {
       const sel = rpt.sel, before = rptCur()?.updated_at, tab = rpt.tab, term = rpt.q;
       const listSig = () => rpt.visits.map((x) => x.id + x.updated_at + x.state + x.dispatch_status).join("|"), sigBefore = listSig();
+      const sumSig = () => rpt.visits.map((x) => x.id + x.updated_at + x.state + x.dispatch_status + (rs.info.get(x.id)?.units || 0) + ":" + rsPend(x)).join("|"), sumBefore = sumSig();
       await rptLoad(); rpt.q = term;
+      if (!sel) { if (rpt.sel) return; if (rpt.tab !== "equip" && sumSig() !== sumBefore) { const w = document.querySelector(".rs-tablewrap"), top = w ? w.scrollTop : 0; rsPaint(); const w2 = document.querySelector(".rs-tablewrap"); if (w2) w2.scrollTop = top; } return; }
       const cur = rptCur();
       let changed = Boolean(sel) && !cur ? true : Boolean(cur) && cur.updated_at !== before;
       if (cur && !changed) {   // photos and unit findings added on the phone do not touch the visit row
@@ -2551,18 +2780,19 @@
 
   function rptRender() {
     const root = document.getElementById("rpt-root"); if (!root) return;
-    const sc = document.getElementById("rpt-scroll")?.scrollTop || 0, ls = document.getElementById("rpt-list")?.scrollTop || 0;
-    const cur = rptCur(), wide = rpt.tab === "equip" && Boolean(cur);
-    root.innerHTML = `${cur ? rptHead(cur, rpt.editing && rptCanEdit(cur)) : ""}
-      <div class="rpt2-body ${wide ? "wide" : ""}">
-      ${wide ? "" : `<aside class="rpt2-side"><h1>Service Reports</h1>
-        <label class="rpt2-search">${rptIco.search.replace("#0f766e", "#64748b")}<input id="rpt-q" type="search" placeholder="Search clients or reports…" value="${esc(rpt.q)}"></label>
-        <div class="rpt2-list" id="rpt-list">${rptSideHtml()}</div></aside>`}
-      <section class="rpt2-main" id="rpt-main">${rptMainHtml()}</section></div>`;
+    rsCloseMenu();
+    if (!rptCur()) {   // no report open: the full-width summary (or the report picker for Equipment Data)
+      rpt.sel = null;
+      root.innerHTML = rsPageHtml();
+      if (rpt.tab !== "equip") { rsPaint(); const q2 = document.getElementById("rs-q"); if (rpt.qFocus && q2) { q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); } }
+      return;
+    }
+    const sc = document.getElementById("rpt-scroll")?.scrollTop || 0;
+    const cur = rptCur();
+    root.innerHTML = `${rptHead(cur, rpt.editing && rptCanEdit(cur))}
+      <div class="rpt2-body wide"><section class="rpt2-main" id="rpt-main">${rptMainHtml()}</section></div>`;
     const s2 = document.getElementById("rpt-scroll"); if (s2) s2.scrollTop = sc;
-    const lst = document.getElementById("rpt-list"); if (lst) lst.scrollTop = ls;
     if (rpt.tab === "equip" && rpt.jobs?.id === rpt.sel) bindEquip(document.getElementById("rpt-main"), rpt.sel, null, () => { rpt.jobs = null; rptRender(); rptLoadJobs(rpt.sel); });
-    const q2 = document.getElementById("rpt-q"); if (rpt.qFocus && q2) { q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); }
   }
 
   function rptSync() {}  // the form edits the draft directly; Save and Cancel stay available while editing
@@ -2664,7 +2894,7 @@
     return `<div class="rpt-paper">
       <div class="pp-top"><span class="pp-brand">AirLogic</span><span class="pp-kind">HVAC Service Report</span></div>
       <div class="pp-meta"><div><h2>Service Report</h2><div>Report No. <b>${esc(v.reference || "")}</b></div></div><span class="pp-status ${stText === "Completed" ? "" : "open"}"><b>${esc(stText)}</b></span></div>
-      ${stText === "Completed" ? "" : `<div class="pp-note">This visit is not completed yet. Diagnosis and work details will be added after the technician's visit.</div>`}
+      ${stText === "Completed" ? "" : rsStatus(v) === "review" ? `<div class="pp-note">Awaiting manager approval. This is the technician's submitted report; the final report is issued once the visit is approved.</div>` : `<div class="pp-note">This visit is not completed yet. Diagnosis and work details will be added after the technician's visit.</div>`}
       <div class="pp-info"><div><span>Client / Site</span><b>${esc(client)}${d.site ? " – " + esc(d.site) : ""}</b></div><div><span>Technician</span><b>${esc(rptTechName(d) || "—")}</b></div><div><span>Visit Date</span><b>${d.date ? esc(dspFmtDay(d.date)) : "—"}</b></div></div>
       <div class="pp-sec"><h3>Customer concern</h3><p>${esc(d.concern) || "—"}</p></div>
       ${rpt.perUnit ? `${d.units.map((u) => `<div class="pp-unit"><h3 class="pp-unit-hd">${esc(u.name)}<span>${rptUnitLine(u).map(esc).join(" · ")}</span></h3>
@@ -2680,6 +2910,15 @@
       <div class="pp-foot">Printed ${esc(dspFmtDay(dspYmd(new Date())))} · ${esc(v.reference || "")}</div></div>`;
   }
 
+  // Print straight from the report page (Preview PDF shows the same paper first).
+  function rptPrintNow() {
+    if (!rptCur() || !rpt.draft) return;
+    const root = document.getElementById("rpt-print-root");
+    root.innerHTML = rptPaperHtml(); document.body.classList.add("rpt-printing");
+    const done = () => { document.body.classList.remove("rpt-printing"); root.innerHTML = ""; window.removeEventListener("afterprint", done); };
+    window.addEventListener("afterprint", done);
+    window.print();
+  }
   function rptPreview() {
     if (!rptCur() || !rpt.draft) return;
     const id = rpt.sel, html = rptPaperHtml();
@@ -2704,7 +2943,7 @@
     rptRender();
     root.addEventListener("input", (e) => {
       const el = e.target;
-      if (el.id === "rpt-q") { rpt.q = el.value; rpt.qFocus = true; document.getElementById("rpt-list").innerHTML = rptSideHtml(); return; }
+      if (el.id === "rs-q") { rs.q = el.value; rs.page = 1; rpt.qFocus = true; rsPaint(); return; }
       const d = rpt.draft; if (!d) return;
       if (el.dataset.ritem) { rptListOf(d, el.dataset.ritem)[Number(el.dataset.i)] = el.value; rptSync(); return; }
       const k = el.dataset.rf; if (!k) return;
@@ -2714,6 +2953,13 @@
     });
     root.addEventListener("change", async (e) => {
       const el = e.target;
+      if (el.id === "rs-tech") { rs.tech = el.value; rs.page = 1; rsPaint(); return; }
+      if (el.id === "rs-status") { rs.status = el.value; rs.pend = false; rs.page = 1; rsPaint(); return; }
+      if (el.id === "rs-from" || el.id === "rs-to") {
+        let f = document.getElementById("rs-from").value, t = document.getElementById("rs-to").value; if (!f || !t) return; if (f > t) [f, t] = [t, f];
+        rs.from = f; rs.to = t; rs.page = 1; document.getElementById("rs-rlabel").textContent = rsRangeLabel(); rsPaint(); return;
+      }
+      if (el.id === "rs-eqpick") { const id = el.value; if (!id) return; await rptSelect(id); if (rpt.sel === id) { rpt.tab = "equip"; rptRender(); rptLoadJobs(id); } return; }
       if (el.id === "rpt-file" && rpt.draft) {
         const room = 12 - rpt.draft.photos.length;
         const files = [...el.files].slice(0, Math.max(0, room));
@@ -2732,24 +2978,45 @@
     });
     root.addEventListener("click", (e) => {
       const t = e.target;
-      const rg = t.closest("[data-rg]"), sel = t.closest("[data-rsel]");
-      if (rg) { const id = rg.dataset.rg; rpt.open = rpt.open.has(id) ? new Set() : new Set([id]); document.getElementById("rpt-list").innerHTML = rptSideHtml(); return; }
-      if (sel) { if (sel.dataset.rsel !== rpt.sel) rptSelect(sel.dataset.rsel); return; }
+      const pop = document.getElementById("rs-datepop");
+      if (pop && !t.closest("#rs-datepop") && !t.closest("#rs-datebtn")) pop.classList.add("hidden");
+      if (t.closest("#rs-datebtn")) { pop.classList.toggle("hidden"); return; }
+      if (t.closest("#rs-dateok")) { pop.classList.add("hidden"); return; }
+      if (t.closest("#rs-alldates")) { rs.from = rs.to = ""; document.getElementById("rs-from").value = document.getElementById("rs-to").value = ""; document.getElementById("rs-rlabel").textContent = rsRangeLabel(); rs.page = 1; rsPaint(); return; }
+      const card = t.closest("[data-rs-card]");
+      if (card) { const k = card.dataset.rsCard; rs.pend = k === "pending"; rs.status = k === "review" || k === "approved" ? k : ""; if (k === "all") { rs.q = ""; rs.tech = ""; rs.from = rs.to = ""; const g = (i) => document.getElementById(i); g("rs-q").value = ""; g("rs-tech").value = ""; g("rs-from").value = g("rs-to").value = ""; g("rs-rlabel").textContent = rsRangeLabel(); } document.getElementById("rs-status").value = rs.status; rs.page = 1; rsPaint(); return; }
+      const so = t.closest("[data-rs-sort]"); if (so) { const k = so.dataset.rsSort; rs.sort = { key: k, dir: rs.sort.key === k ? -rs.sort.dir : (k === "date" || k === "pend" || k === "units" ? -1 : 1) }; rsPaint(); return; }
+      const pg = t.closest("[data-rs-page]"); if (pg && !pg.disabled) { rs.page = Number(pg.dataset.rsPage); rsPaint(); document.querySelector(".rs-tablewrap")?.scrollTo(0, 0); return; }
+      const vw = t.closest("[data-rs-vw]"); if (vw) { rs.view = vw.dataset.rsVw; rsPaint(); return; }
+      const ac = t.closest("[data-rs-act]");
+      if (ac) { e.stopPropagation(); const id = ac.dataset.id; if (ac.dataset.rsAct === "more") { rs.menu === id ? rsCloseMenu() : rsOpenMenu(ac, id); } else rsOpen(id, ac.dataset.rsAct === "pdf" ? "pdf" : ""); return; }
+      const row = t.closest("[data-rs-open]"); if (row) { rsOpen(row.dataset.rsOpen, ""); return; }
+      if (t.closest("#rpt-back")) { rptBack(); return; }
+      if (t.closest("#rpt-pdf")) { rptPreview(); return; }
       const d = rpt.draft;
       const add = t.closest("[data-radd]"), del = t.closest("[data-rdel]"), delph = t.closest("[data-rdelph]");
       if (add && d) { rptListOf(d, add.dataset.radd).push(""); rptRender(); const inputs = document.querySelectorAll(`[data-ritem="${add.dataset.radd}"]`); inputs[inputs.length - 1]?.focus(); return; }
       if (del && d) { rptListOf(d, del.dataset.rdel).splice(Number(del.dataset.i), 1); rptRender(); return; }
       if (delph && d) { const m = /^u:(\d+):(\d+)$/.exec(delph.dataset.rdelph); if (m) d.units[Number(m[1])].photos.splice(Number(m[2]), 1); else d.photos.splice(Number(delph.dataset.rdelph), 1); rptRender(); return; }
       const tab = t.closest("[data-rtab2]");
-      if (tab) { if (rpt.tab !== tab.dataset.rtab2) { rpt.tab = tab.dataset.rtab2; if (rpt.tab !== "equip") eqSynced = false; rptRender(); if (rpt.tab === "equip" && rpt.jobs?.id !== rpt.sel) rptLoadJobs(rpt.sel); } return; }
+      if (tab) { if (rpt.tab !== tab.dataset.rtab2) { rpt.tab = tab.dataset.rtab2; if (rpt.tab !== "equip") eqSynced = false; rptRender(); if (rpt.tab === "equip" && rpt.sel && rpt.jobs?.id !== rpt.sel) rptLoadJobs(rpt.sel); } return; }
       if (t.closest("#rpt-edit")) { rpt.tab = "info"; rpt.editing = true; rptRender(); return; }
       if (t.closest("#rpt-cancel")) { rpt.draft = JSON.parse(JSON.stringify(rpt.saved)); rpt.editing = false; rptRender(); return; }
       if (t.closest("#rpt-save")) { rptSave(t.closest("#rpt-save")); return; }
-      if (t.closest("#rpt-print")) rptPreview();
+      if (t.closest("#rpt-print")) rptPrintNow();
     });
+    root.addEventListener("keydown", (e) => { if (e.key !== "Enter") return; const row = e.target.closest?.("[data-rs-open]"); if (row && e.target === row) rsOpen(row.dataset.rsOpen, ""); });
+    if (!rs.docWired) {   // the "More options" menu lives on the page body, so it closes from out here
+      rs.docWired = true;
+      document.addEventListener("click", (e) => {
+        const mi = e.target.closest("#rs-menu [data-rs-mi]");
+        if (mi) { const id = mi.dataset.id, a = mi.dataset.rsMi; rsCloseMenu(); if (a === "visits") { vsUi.sel = id; vsUi.status = ""; render("visits"); } else rsOpen(id, a === "view" ? "" : a); return; }
+        if (!e.target.closest("[data-rs-act=more]")) rsCloseMenu();
+      });
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape") rsCloseMenu(); });
+    }
     // Cancel restores photos too: the saved copy still holds every image it started with.
     if (rpt.pendingSel) { const id = rpt.pendingSel; rpt.pendingSel = null; rpt.sel = null; if (rpt.visits.some((v) => v.id === id)) { rptSelect(id); return; } }
-    if (!rpt.sel && rpt.visits.length) rptSelect(rpt.visits[0].id);
   }
 
   // ---------- service report (opened from a visit) ----------
