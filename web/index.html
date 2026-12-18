@@ -2572,10 +2572,7 @@
     const eq = rpt.tab === "equip";
     const tabs = `<div class="rs-tabs"><button class="rs-tab ${eq ? "" : "on"}" data-rtab2="info">${rsIco.list.replace('width="17" height="17"', 'width="18" height="18"')}Report Summary</button><button class="rs-tab ${eq ? "on" : ""}" data-rtab2="equip"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5"/></svg>Equipment Data</button></div>`;
     const head = `<div class="rs-hd"><span class="rs-logo">${rsIco.doc}</span><div><h1>Service Report</h1><div class="rs-sub"><b>Report Summary</b> • View, track, and manage all service reports.</div></div>${tabs}</div>`;
-    if (eq) {
-      const opts = rpt.visits.slice().sort((a, b) => rsDay(b).localeCompare(rsDay(a))).map((v) => `<option value="${esc(v.id)}">${esc([v.reference || "Report", v.clients?.name, rsDay(v) ? dspFmtDay(rsDay(v)) : ""].filter(Boolean).join(" · "))}</option>`).join("");
-      return `${head}<div class="rs-pick"><h2>Equipment Data</h2><p>Choose a service report to see the readings and inspection results for its units.</p><select id="rs-eqpick" aria-label="Service report"><option value="">Choose a report…</option>${opts}</select></div>`;
-    }
+    if (eq) return `${head}<div class="rs-pick"><h2>Equipment Data</h2><p>Open a report from Report Summary to see the readings and inspection results for its units.</p><button type="button" class="btn primary" data-rtab2="info">Go to Report Summary</button></div>`;
     return `${head}<div class="rs-cards" id="rs-cards"></div>
       <div class="rs-bar">
         <div class="rs-field rs-fs">${rsIco.search}<input id="rs-q" type="search" placeholder="Search report no., client, or site…" value="${esc(rs.q)}" aria-label="Search reports"></div>
