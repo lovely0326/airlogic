@@ -3111,6 +3111,7 @@
       if (delph && d) { const m = /^u:(\d+):(\d+)$/.exec(delph.dataset.rdelph); if (m) d.units[Number(m[1])].photos.splice(Number(m[2]), 1); else d.photos.splice(Number(delph.dataset.rdelph), 1); rptRender(); return; }
       const tab = t.closest("[data-rtab2]");
       if (tab) {
+        if (tab.dataset.rtab2 === "info" && rpt.tab === "equip" && rpt.sel) { rptBack(); return; }   // Report Summary is always the list
         if (tab.dataset.rtab2 === "equip" && !rpt.sel && rpt.visits.length) {   // no report open: show the latest report's equipment readings
           const id = rpt.visits[0].id; rptSelect(id).then(() => { if (rpt.sel === id) { rpt.tab = "equip"; rptRender(); rptLoadJobs(id); } }); return;
         }
