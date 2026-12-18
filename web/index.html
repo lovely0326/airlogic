@@ -2572,7 +2572,7 @@
     const eq = rpt.tab === "equip";
     const tabs = `<div class="rs-tabs"><button class="rs-tab ${eq ? "" : "on"}" data-rtab2="info">${rsIco.list.replace('width="17" height="17"', 'width="18" height="18"')}Report Summary</button><button class="rs-tab ${eq ? "on" : ""}" data-rtab2="equip"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5"/></svg>Equipment Data</button></div>`;
     const head = `<div class="rs-hd"><span class="rs-logo">${rsIco.doc}</span><div><h1>Service Report</h1><div class="rs-sub"><b>Report Summary</b> • View, track, and manage all service reports.</div></div>${tabs}</div>`;
-    if (eq) return `${head}<div class="rs-pick"><h2>Equipment Data</h2><p>Open a report from Report Summary to see the readings and inspection results for its units.</p><button type="button" class="btn primary" data-rtab2="info">Go to Report Summary</button></div>`;
+    if (eq) return `${head}<div class="rs-pick"><h2>Equipment Data</h2><p>No service reports yet. Equipment readings appear here once a report is generated.</p></div>`;
     return `${head}<div class="rs-cards" id="rs-cards"></div>
       <div class="rs-bar">
         <div class="rs-field rs-fs">${rsIco.search}<input id="rs-q" type="search" placeholder="Search report no., client, or site…" value="${esc(rs.q)}" aria-label="Search reports"></div>
@@ -3110,7 +3110,11 @@
       if (del && d) { rptListOf(d, del.dataset.rdel).splice(Number(del.dataset.i), 1); rptRender(); return; }
       if (delph && d) { const m = /^u:(\d+):(\d+)$/.exec(delph.dataset.rdelph); if (m) d.units[Number(m[1])].photos.splice(Number(m[2]), 1); else d.photos.splice(Number(delph.dataset.rdelph), 1); rptRender(); return; }
       const tab = t.closest("[data-rtab2]");
-      if (tab) { if (rpt.tab !== tab.dataset.rtab2) { rpt.tab = tab.dataset.rtab2; if (rpt.tab !== "equip") eqSynced = false; rptRender(); if (rpt.tab === "equip" && rpt.sel && rpt.jobs?.id !== rpt.sel) rptLoadJobs(rpt.sel); } return; }
+      if (tab) {
+        if (tab.dataset.rtab2 === "equip" && !rpt.sel && rpt.visits.length) {   // no report open: show the latest report's equipment readings
+          const id = rpt.visits[0].id; rptSelect(id).then(() => { if (rpt.sel === id) { rpt.tab = "equip"; rptRender(); rptLoadJobs(id); } }); return;
+        }
+        if (rpt.tab !== tab.dataset.rtab2) { rpt.tab = tab.dataset.rtab2; if (rpt.tab !== "equip") eqSynced = false; rptRender(); if (rpt.tab === "equip" && rpt.sel && rpt.jobs?.id !== rpt.sel) rptLoadJobs(rpt.sel); } return; }
       if (t.closest("#rpt-edit")) { rpt.tab = "info"; rpt.editing = true; rptRender(); return; }
       if (t.closest("#rpt-cancel")) { rpt.draft = JSON.parse(JSON.stringify(rpt.saved)); rpt.editing = false; rptRender(); return; }
       if (t.closest("#rpt-save")) { rptSave(t.closest("#rpt-save")); return; }
