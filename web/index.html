@@ -747,6 +747,26 @@
     .owner-doc { position: absolute; left: 0; top: 0; width: 100%; border: 0; box-shadow: none; padding: 0; }
     .owner-bar { display: none; }
   }
+  /* ---- Invoice details: clean white page, navy accents ---- */
+  .ivd-actions { display: flex; gap: 8px; justify-content: flex-end; margin-bottom: 10px; }
+  .ivd { background: #fff; border: 1px solid #e3e8ef; border-radius: 12px; padding: 22px 26px; color: #12315e; }
+  .ivd-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+  .ivd-brand { display: flex; align-items: center; gap: 12px; } .ivd-co { font-size: 22px; font-weight: 800; color: #12315e; line-height: 1.15; } .ivd-tag { color: #3d5a80; font-size: 13px; }
+  .ivd-id { text-align: right; } .ivd-h { font-size: 30px; font-weight: 800; letter-spacing: .12em; color: #12315e; line-height: 1; }
+  .ivd-no { margin: 8px 0; padding: 6px 12px; background: #eaf1f9; border-radius: 8px; font-size: 14px; } .ivd-no b { font-weight: 700; }
+  .ivd-st { display: inline-block; padding: 5px 16px; border-radius: 8px; font-weight: 700; font-size: 14px; background: #eef2f7; color: #475569; }
+  .ivd-st.s-unpaid { background: #fde7e7; color: #c13a3a; } .ivd-st.s-paid { background: #e1f5e7; color: #237a41; } .ivd-st.s-draft { background: #eef2f7; color: #475569; } .ivd-st.s-cancelled { background: #f1f1f1; color: #6b7280; text-decoration: line-through; }
+  .ivd-meta { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 12px 0 14px; padding-bottom: 14px; border-bottom: 1px solid #cfdbe9; font-size: 14px; } .ivd-meta b { font-weight: 700; }
+  .ivd-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 0; padding-bottom: 14px; border-bottom: 1px solid #cfdbe9; font-size: 14px; }
+  .ivd-parties > div { padding: 0 20px; line-height: 1.5; } .ivd-parties > div:first-child { padding-left: 0; } .ivd-parties > div + div { border-left: 1px solid #cfdbe9; }
+  .ivd-parties b { display: block; font-size: 17px; } .ivd-lbl { display: inline-block; margin-bottom: 4px; padding: 2px 10px; background: #eaf1f9; border-radius: 6px; font-size: 12px; font-weight: 700; text-transform: uppercase; }
+  .ivd-sec { margin: 16px 0 8px; padding: 7px 12px; background: #dbe7f5; border-radius: 8px; font-size: 15px; text-transform: uppercase; letter-spacing: .03em; color: #12315e; }
+  .ivd-t { width: 100%; border-collapse: collapse; font-size: 13.5px; } .ivd-t thead th { background: #12315e; color: #fff; text-align: left; padding: 8px 12px; font-size: 12.5px; text-transform: uppercase; }
+  .ivd-t td { padding: 7px 12px; border: 1px solid #dbe3ee; color: #1b2b44; } .ivd-t tbody tr:nth-child(even) td { background: #f6f9fd; } .ivd-t .r { text-align: right; } .ivd-t .c { text-align: center; } .ivd-t .nw { white-space: nowrap; }
+  .ivd-tot { display: flex; justify-content: flex-end; margin-top: 10px; } .ivd-tot table { width: auto; min-width: 340px; border-collapse: collapse; font-size: 14px; }
+  .ivd-tot td { padding: 6px 12px; border: 1px solid #dbe3ee; } .ivd-tot td.r { text-align: right; } .ivd-tot tr.grand td { background: #12315e; color: #fff; font-weight: 800; font-size: 17px; padding: 9px 12px; border-color: #12315e; }
+  @media (max-width: 760px) { .ivd-parties { grid-template-columns: 1fr; } .ivd-parties > div + div { border-left: 0; padding-left: 0; padding-top: 10px; } .ivd-id { text-align: left; } }
+  @media print { body:has(.inv-doc) * { visibility: hidden; } .inv-doc, .inv-doc * { visibility: visible; } .inv-doc { position: absolute; left: 0; top: 0; width: 100%; border: 0; } }
   /* no width caps: use the full window */
   main, #app-view > main#page, #report-area, .owner-doc { max-width: none !important; width: 100%; }
   #app-view > main#page { margin: 0; }
@@ -1602,35 +1622,54 @@
   }
 
   async function invoiceDetail(id, inModal = false) {
-    const [{ data: inv, error }, { data: lines }] = await Promise.all([
-      db.from("invoices").select("id,number,issue_date,due_date,period_start,period_end,status,from_name,from_address,vat_reg,view_token,clients(name,address,email),service_visits(reference,visit_date,sublocation)").eq("id", id).single(),
-      db.from("invoice_lines").select("*").eq("invoice_id", id).order("id")
-    ]);
+    const cols = (c) => `id,number,issue_date,due_date,period_start,period_end,status,from_name,from_address,vat_reg,view_token,visit_id,clients(${c}),service_visits(reference,visit_date,sublocation,technician_name)`;
+    const run = (c) => db.from("invoices").select(cols(c)).eq("id", id).single();
+    let [{ data: inv, error }, { data: lines }] = await Promise.all([run("name,address,email,contact_person"), db.from("invoice_lines").select("*").eq("invoice_id", id).order("id")]);
+    if (error) ({ data: inv, error } = await run("name,address,email"));   // older databases have no contact person column
     if (error) throw error;
-    const total = (lines || []).reduce((s, l) => s + Number(l.amount || 0), 0);
-    const money = (n) => Number(n || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const period = inv.period_start ? `${fmtDate(inv.period_start)} – ${fmtDate(inv.period_end)}` : "";
+    lines = lines || [];
+    // Where each line was done: its visit (date, technician) and its unit (name, sublocation).
+    const vIds = [...new Set([inv.visit_id, ...lines.map((l) => l.visit_id)].filter(Boolean))], eIds = [...new Set(lines.map((l) => l.equipment_id).filter(Boolean))];
+    const [vr, er] = await Promise.all([
+      vIds.length ? db.from("service_visits").select("id,visit_date,technician_name,sublocation").in("id", vIds) : { data: [] },
+      eIds.length ? db.from("equipment").select("id,name,model,serial_number,sublocations(name)").in("id", eIds) : { data: [] }
+    ]);
+    const visits = new Map((vr.data || []).map((v) => [v.id, v])), units = new Map((er.data || []).map((u) => [u.id, u]));
+    const num = (n) => Number(n || 0), money = (n) => num(n).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const sub = lines.reduce((s, l) => s + num(l.amount), 0);
+    const vatRate = num(inv.vat_rate), vat = vatRate > 0 ? Math.round(sub * vatRate) / 100 : 0, total = sub + vat;   // VAT shows only when the invoice carries a rate
+    const period = inv.period_start ? (inv.period_start === inv.period_end || !inv.period_end ? fmtDate(inv.period_start) : `${fmtDate(inv.period_start)} – ${fmtDate(inv.period_end)}`) : "";
+    const st = String(inv.status || "draft").toLowerCase(), stLabel = { draft: "Draft", unpaid: "Unpaid", paid: "Paid", cancelled: "Cancelled", canceled: "Cancelled" }[st] || st;
+    const detail = lines.map((l) => {
+      const v = visits.get(l.visit_id || inv.visit_id) || {}, u = units.get(l.equipment_id) || {};
+      return { date: fmtDate(v.visit_date ? dspYmd(v.visit_date) : inv.issue_date), eq: l.equipment_label || u.name || "", sub: u.sublocations?.name || v.sublocation || "", svc: l.service_type || "", tech: v.technician_name || inv.service_visits?.technician_name || "", amt: num(l.amount) };
+    }).sort((a, b) => a.date.localeCompare(b.date));
+    const detailTotal = detail.reduce((s, d) => s + d.amt, 0);
+    const totals = (rows, big) => `<div class="ivd-tot"><table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="r"><b>${esc(v)}</b></td></tr>`).join("")}<tr class="grand"><td>Total Due</td><td class="r">₱ ${money(total)}</td></tr></table></div>`;
     return `
       ${inModal ? `<a class="back" data-close-invoice>← Back to service reports</a>` : `<a class="back" data-back-invoice>← Back to all invoices</a>`}
-      <div class="head">
-        <div><h1>Invoice #${esc(inv.number)}</h1><div class="sub">${esc(inv.clients?.name)}${period ? " · " + esc(period) : ""}${inv.service_visits ? " · Visit " + esc(inv.service_visits.reference) + (inv.service_visits.sublocation ? " (" + esc(inv.service_visits.sublocation) + ")" : "") : ""}</div></div>
-        <div class="actions"><button class="btn ghost" data-inv-print>↓ Download PDF</button> <button class="btn primary" data-inv-send data-inv-id="${esc(inv.id)}" data-inv-token="${esc(inv.view_token)}" data-inv-number="${esc(inv.number)}" data-inv-email="${esc(inv.clients?.email)}" data-inv-client="${esc(inv.clients?.name)}" data-inv-due="${esc(fmtDate(inv.due_date))}">✉ Send to client</button> <button class="btn ghost" data-inv-paid="${esc(inv.id)}" ${inv.status === "paid" ? "disabled" : ""}>✔ Mark as paid</button></div>
-      </div>
-      <div class="inv card">
-        <div class="inv-top">
-          <div><div class="inv-title">Invoice #${esc(inv.number)}</div>
-            <div class="inv-meta">Issue: <b>${fmtDate(inv.issue_date)}</b> &nbsp; Due: <b>${fmtDate(inv.due_date)}</b> &nbsp; Period: <b>${esc(period)}</b></div></div>
-          <span class="pill ${inv.status === "paid" ? "t-ok" : inv.status === "unpaid" ? "t-sent" : "t-draft"}">${esc(inv.status)}</span>
+      <div class="actions ivd-actions"><button class="btn ghost" data-inv-print>↓ Download PDF</button> <button class="btn primary" data-inv-send data-inv-id="${esc(inv.id)}" data-inv-token="${esc(inv.view_token)}" data-inv-number="${esc(inv.number)}" data-inv-email="${esc(inv.clients?.email)}" data-inv-client="${esc(inv.clients?.name)}" data-inv-due="${esc(fmtDate(inv.due_date))}">✉ Send to client</button> <button class="btn ghost" data-inv-paid="${esc(inv.id)}" ${st === "paid" || st === "cancelled" ? "disabled" : ""}>✔ Mark as paid</button></div>
+      <div class="ivd inv-doc">
+        <div class="ivd-top">
+          <div class="ivd-brand"><svg width="54" height="40" viewBox="0 0 54 40" fill="none" aria-hidden="true"><path d="M2 14c9-9 17-9 25-4s17 4 25-5" stroke="#4a90d9" stroke-width="5" stroke-linecap="round"/><path d="M2 25c9-9 17-9 25-4s17 4 25-5" stroke="#1f5fa8" stroke-width="5" stroke-linecap="round"/><path d="M2 36c9-9 17-9 25-4s17 4 25-5" stroke="#12315e" stroke-width="5" stroke-linecap="round"/></svg>
+            <div><div class="ivd-co">${esc(inv.from_name || "Standard Airlogic Service Co.")}</div><div class="ivd-tag">HVAC Service • Maintenance • Repair</div></div></div>
+          <div class="ivd-id"><div class="ivd-h">INVOICE</div><div class="ivd-no">Invoice No. <b>#${esc(inv.number)}</b></div>
+            <span class="ivd-st s-${esc(st === "canceled" ? "cancelled" : st)}">${esc(stLabel)}</span></div>
         </div>
-        <div class="inv-parties">
-          <div><label>From</label><b>${esc(inv.from_name)}</b><div class="muted">${esc(inv.from_address)}</div><div class="muted">VAT Reg: ${esc(inv.vat_reg)}</div></div>
-          <div><label>Bill to</label><b>${esc(inv.clients?.name)}</b><div class="muted">${esc(inv.clients?.address)}</div><div class="muted">${esc(inv.clients?.email)}</div></div>
+        <div class="ivd-meta"><span>Issue: <b>${esc(fmtDate(inv.issue_date)) || "—"}</b></span><span>Due: <b>${esc(fmtDate(inv.due_date)) || "—"}</b></span><span>Period: <b>${esc(period) || "—"}</b></span></div>
+        <div class="ivd-parties">
+          <div><span class="ivd-lbl">From</span><b>${esc(inv.from_name || "Standard Airlogic Service Co.")}</b><div>${esc(inv.from_address || "")}</div><div>${inv.vat_reg ? "VAT Reg: " + esc(inv.vat_reg) : ""}</div></div>
+          <div><span class="ivd-lbl">Bill to</span><b>${esc(inv.clients?.name || "")}</b>${inv.clients?.contact_person ? `<div>Attn: ${esc(inv.clients.contact_person)}</div>` : ""}<div>${esc(inv.clients?.address || "")}</div><div>${esc(inv.clients?.email || "")}</div></div>
         </div>
-        <div style="overflow-x:auto"><table>
-          <thead><tr><th>Service type</th><th>Equipment</th><th class="r">Qty</th><th class="r">Unit rate</th><th class="r">Subtotal (₱)</th></tr></thead>
-          <tbody>${(lines || []).map((l) => `<tr><td>${esc(l.service_type)}</td><td>${esc(l.equipment_label)}</td><td class="r">${esc(l.quantity ?? l.visits)}</td><td class="r">${money(l.unit_rate)}</td><td class="r">${money(l.amount)}</td></tr>`).join("")}</tbody>
-        </table></div>
-        <div class="inv-total"><span>Total due</span><b>₱ ${money(total)}</b></div>
+        <h2 class="ivd-sec">Service Summary</h2>
+        <table class="ivd-t"><thead><tr><th>Service Type</th><th>Equipment</th><th class="r">Visits</th><th class="r">Unit Rate (₱)</th><th class="r">Subtotal (₱)</th></tr></thead>
+          <tbody>${lines.length ? lines.map((l) => `<tr><td>${esc(l.service_type)}</td><td>${esc(l.equipment_label)}</td><td class="r">${esc(l.visits ?? l.quantity ?? 1)}</td><td class="r">${money(l.unit_rate)}</td><td class="r">${money(l.amount)}</td></tr>`).join("") : `<tr><td colspan="5" class="muted c">No line items yet.</td></tr>`}</tbody></table>
+        ${totals([["Subtotal", money(sub)], ...(vat ? [[`VAT (${vatRate}%)`, money(vat)]] : [])])}
+        <h2 class="ivd-sec">Line Items by Visit Date</h2>
+        <table class="ivd-t"><thead><tr><th>Visit Date</th><th>Equipment</th><th>Sublocation</th><th>Service Performed</th><th>Technician</th><th class="r">Amount (₱)</th></tr></thead>
+          <tbody>${detail.length ? detail.map((d) => `<tr><td class="nw">${esc(d.date)}</td><td>${esc(d.eq)}</td><td>${esc(d.sub) || "—"}</td><td>${esc(d.svc)}</td><td>${esc(d.tech) || "—"}</td><td class="r">${money(d.amt)}</td></tr>`).join("") : `<tr><td colspan="6" class="muted c">No visits billed yet.</td></tr>`}</tbody></table>
+        ${totals([["Line items total", money(detailTotal)], ...(vat ? [[`VAT (${vatRate}%)`, money(vat)]] : [])])}
+        ${Math.abs(detailTotal - sub) > 0.005 ? `<div class="notice">The line items (₱ ${money(detailTotal)}) do not add up to the service summary (₱ ${money(sub)}).</div>` : ""}
       </div>`;
   }
   // ---------- invoice for a service visit (opens in an in-app modal) ----------
