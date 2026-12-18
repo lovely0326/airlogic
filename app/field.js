@@ -296,12 +296,20 @@
 
   // ---------- Units area: All Locations → client equipment → unit readings (read-only) ----------
   const normTxt = (t) => String(t || "").toLowerCase();
+  // What was entered in Jobs on this phone (including changes not yet synced), so Units shows it straight away.
+  let localJobs = [];
+  const filledN = (j) => (j.checklist_lines || []).filter((c) => c.value != null && c.value !== "").length + (j.reading_lines || []).filter((r) => r.value != null && r.value !== "").length;
+  function setLocalJobs(visits) {
+    localJobs = [];
+    (visits || []).forEach((x) => (x.jobs || []).forEach((j) => { const eid = j.equipment?.id; if (eid && filledN(j)) localJobs.push({ id: j.id, equipment_id: eid, visit_date: x.visit.visit_date, service_visits: { visit_date: x.visit.visit_date, technician_name: x.visit.technician_name, reference: x.visit.reference, state: x.visit.state }, checklist_lines: j.checklist_lines || [], reading_lines: j.reading_lines || [] }); }));
+  }
+  const withLocalCounts = (c) => { const out = { ...(c || {}) }; localJobs.forEach((j) => { out[j.equipment_id] = Math.max(out[j.equipment_id] || 0, filledN(j)); }); return out; };
   async function fetchUnitReadCounts(ids) {
     if (!ids.length) return {};
     const key = "readCounts", cache = (await kvGet(key)) || {};
-    if (!navigator.onLine) return cache;
+    if (!navigator.onLine) return withLocalCounts(cache);
     const { data, error } = await sb.from("service_jobs").select("equipment_id, visit_date, checklist_lines(value), reading_lines(value)").in("equipment_id", ids).limit(5000);
-    if (error) return cache;
+    if (error) return withLocalCounts(cache);
     const best = {};
     (data || []).forEach((j) => {
       const n = (j.checklist_lines || []).filter((c) => c.value != null && c.value !== "").length + (j.reading_lines || []).filter((r) => r.value != null && r.value !== "").length;
@@ -310,19 +318,25 @@
       if (!cur || String(j.visit_date || "") > cur.d) best[j.equipment_id] = { n, d: String(j.visit_date || "") };
     });
     const out = { ...cache }; ids.forEach((id) => { out[id] = best[id] ? best[id].n : 0; });
-    await kvSet(key, out); return out;
+    await kvSet(key, out); return withLocalCounts(out);
   }
+  // Server jobs for a unit plus this phone's own (newer) copies of the same jobs.
+  const mergeLocal = (equipmentId, jobs) => {
+    const mine = localJobs.filter((j) => j.equipment_id === equipmentId), ids = new Set(mine.map((j) => j.id));
+    return [...(jobs || []).filter((j) => !ids.has(j.id)), ...mine]
+      .sort((a, b) => String(b.service_visits?.visit_date || "").localeCompare(String(a.service_visits?.visit_date || ""))).slice(0, 10);
+  };
   // Every saved reading for one unit, newest visit first. Cached so it still opens offline.
   async function fetchUnitReadings(equipmentId) {
     const ck = "ur:" + equipmentId;
-    if (!navigator.onLine) return { rows: (await kvGet(ck)) || null, offline: true };
+    if (!navigator.onLine) { const c = (await kvGet(ck)) || null, m = mergeLocal(equipmentId, c); return { rows: m.length ? m : null, offline: true }; }
     const { data, error } = await sb.from("service_jobs")
       .select("id, service_visits(visit_date, technician_name, reference, state), checklist_lines(key,label,value,standard,phase,section), reading_lines(value,is_out_of_range,measurement_fields(name,unit,standard,section,sequence))")
       .eq("equipment_id", equipmentId).order("visit_date", { foreignTable: "service_visits", ascending: false }).limit(40);
-    if (error) return { rows: (await kvGet(ck)) || null, error: true };
+    if (error) { const c = (await kvGet(ck)) || null, m = mergeLocal(equipmentId, c); return { rows: m.length ? m : null, error: true }; }
     const jobs = (data || []).filter((j) => (j.checklist_lines || []).some((c) => c.value != null && c.value !== "") || (j.reading_lines || []).some((r) => r.value != null && r.value !== ""))
       .sort((a, b) => String(b.service_visits?.visit_date || "").localeCompare(String(a.service_visits?.visit_date || ""))).slice(0, 10);
-    await kvSet(ck, jobs); return { rows: jobs };
+    await kvSet(ck, jobs); return { rows: mergeLocal(equipmentId, jobs) };
   }
   // Rows for the table: one per inspection item, grouped by section, with a value per visit. Only items someone actually recorded.
   function buildReadingTable(jobs) {
@@ -397,6 +411,7 @@
   }
 
   async function renderUnitsArea(visits) {
+    setLocalJobs(visits);
     const units = await unitsRegistry(visits);
     if (!units.length) { page.innerHTML = pageHd("Units") + `<div class="notice">No units on this phone yet. Connect to the internet and tap <b>Download</b> under More.</div>`; return; }
     const clients = clientList(units);
@@ -435,7 +450,7 @@
         <input class="u-search" id="u-search" type="search" placeholder="Search units (name, model, serial)…" value="${esc(st.usearch2 || "")}" aria-label="Search units">
         <div id="u-chips"></div><div id="u-rows" class="unit-list"></div>`;
       page.querySelector("[data-ubackl]").onclick = () => { st.uc = null; st.usub = null; st.usearch2 = ""; render(); };
-      const counts = (await kvGet("readCounts")) || null;
+      const counts = withLocalCounts(await kvGet("readCounts"));
       const paint = (cn) => {
         const r = clientUnitsHtml(client, st.usearch2, st.usub, cn);
         document.getElementById("u-chips").innerHTML = r.chips; document.getElementById("u-rows").innerHTML = r.rows;
