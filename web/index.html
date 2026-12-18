@@ -488,6 +488,13 @@
   .rs-menu { position: fixed; z-index: 1000; min-width: 190px; background: #fff; border: 1px solid #d5dce6; border-radius: 10px; box-shadow: 0 8px 24px rgba(15,23,42,.18); padding: 4px; display: flex; flex-direction: column; }
   .rs-menu button { all: unset; cursor: pointer; padding: 8px 12px; border-radius: 7px; font-size: 13.5px; } .rs-menu button:hover, .rs-menu button:focus-visible { background: #e0f2f1; color: #0f766e; }
   .rs-pick { max-width: 560px; margin: 40px auto; text-align: center; background: #fff; border: 1px solid #e3e8ef; border-radius: 12px; padding: 28px; } .rs-pick h2 { margin: 0 0 6px; } .rs-pick p { color: #64748b; margin: 0 0 16px; } .rs-pick select { width: 100%; height: 40px; border-radius: 10px; border: 1px solid #d5dce6; padding: 0 10px; font-size: 14px; }
+  .pp-rstat { margin: 0 0 8px; font-size: 13px; } .pp-rstat b.review { color: #a8620a; } .pp-rstat b.approved { color: #237a41; } .pp-rstat b.rejected { color: #c13a3a; }
+  .pp-rd { width: 100%; border-collapse: collapse; font-size: 12px; } .pp-rd th, .pp-rd td { text-align: left; padding: 3px 6px; border-bottom: 1px solid #e5e9f0; } .pp-rd tr.bad td { color: #b42323; font-weight: 600; background: #fdeeee; }
+  .rs-pill.rej { background: #fde7e7; color: #b42323; }
+  .rs-dlg.dialog { width: min(980px, 96vw); } .rs-mhd { gap: 12px; flex-wrap: wrap; } .rs-mt { display: flex; align-items: center; gap: 10px; } .rs-mt h1 { margin: 0; font-size: 20px; } .rs-mact { display: flex; gap: 8px; flex-wrap: wrap; }
+  .rs-rejbtn { background: #fff; color: #b42323; border: 1px solid #e5a3a3; } .rs-rejbtn:hover { background: #fde7e7; }
+  .rs-rej { padding: 10px 20px; background: #fff7f7; border-bottom: 1px solid #f3d3d3; } .rs-rej.hidden { display: none; } .rs-rej label { font-weight: 600; font-size: 13px; } .rs-rej textarea { width: 100%; box-sizing: border-box; margin: 6px 0; } .rs-rejact { display: flex; justify-content: flex-end; gap: 8px; }
+  .rs-hist { margin-top: 12px; } .rs-hist h3 { margin: 0 0 6px; font-size: 14px; } .rs-hist ul { margin: 0; padding-left: 18px; font-size: 13px; } .rs-hist li { margin-bottom: 6px; }
   .rs-back { height: 36px; } .rs-refno { color: #0f766e; font-weight: 700; }
   @media (max-width: 1280px) { .rs-bld { display: none; } .rs-table td, .rs-table thead th { padding-left: 6px; padding-right: 6px; } }
   @media (max-width: 1100px) { .rs-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rs-tabs { margin-left: 0; } .rs-hd { flex-wrap: wrap; } }
@@ -2098,7 +2105,9 @@
         const r = await withBusy(btn, "Approving…", async () => db.from("service_visits").update({ state: "approved", review_notes: null, reviewed_by: await reviewer(), reviewed_at: new Date().toISOString() }).eq("id", id).in("state", ["review", "draft", "open", "in_progress"]).select("id"));
         if (r.error) throw r.error;
         if (!r.data?.length) { toast("This visit is no longer waiting for review. Refreshing."); await vsRefresh(true); return; }
-        toast("Approved. The service report is ready.", "ok");
+        let invNote = "";
+        try { if (!(await findVisitInvoice(id, v.reference || ""))) await createInvoiceForVisit(id, v.reference || ""); } catch (e) { invNote = " The invoice could not be created yet: " + (e.message || e); }
+        toast(invNote ? "Approved. The service report is ready." + invNote : "Approved. The service report and invoice were created.", invNote ? "error" : "ok");
         if (btn.textContent.includes("Create Report")) { rpt.pendingSel = id; render("report"); return; }
         await vsRefresh(true); return;
       }
@@ -2334,6 +2343,7 @@
   const RPT_FULL = RPT_BASE + ",request_details,customer_concern,diagnosis,work_performed,recommendations,report_equipment,work_done,equipment_id,equipment(" + RPT_EQ + ")";
   // started_at / finished_at are filled in by the technician's phone (migration 035); older databases fall back to RPT_FULL.
   const RPT_TIMED = RPT_FULL + ",started_at,finished_at";
+  const RPT_REVIEW = RPT_TIMED + ",report_status,report_approved_by,report_approved_at,report_rejected_by,report_rejected_at,report_reject_reason";
   const RPT_TYPES = ["Split-Type Air Conditioner", "Window-Type Air Conditioner", "Cassette Type", "Floor-Mounted", "Ceiling-Suspended", "VRF / VRV", "Chiller", "Air Handling Unit"];
   const rptIco = {
     chat: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2"><path d="M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12z"/></svg>`,
@@ -2374,12 +2384,11 @@
     const run = (cols) => db.from("service_visits").select(cols).order("visit_date", { ascending: false }).limit(1000);
     let used = RPT_FULL;
     const [vr, tr, cr] = await Promise.all([
-      dspTry([RPT_TIMED, RPT_FULL, RPT_BASE], (cols) => { used = cols; return run(cols); }),
+      dspTry([RPT_REVIEW, RPT_TIMED, RPT_FULL, RPT_BASE], (cols) => { used = cols; return run(cols); }),
       q.techs(), db.from("clients").select("id,name").order("name").limit(2000)
     ]);
     if (vr.error) throw vr.error;
-    rpt.canSave = used !== RPT_BASE;
-    rs.reviewN = (vr.data || []).filter((v) => visitStage(v, null) === "review").length;   // waiting for approval: counted here, listed in Visits
+    rpt.canSave = used !== RPT_BASE; rpt.hasStatus = used === RPT_REVIEW;
     rpt.visits = (vr.data || []).filter(rptIsReport);
     const ir = await db.from("invoices").select("visit_id,status").not("visit_id", "is", null).limit(5000);
     rpt.inv = new Map((ir.data || []).map((i) => [i.visit_id, i]));
@@ -2433,9 +2442,10 @@
 
   // ---------- Report Summary: one full-width list of every service report ----------
   // One row per visit, so a visit can never have two reports. Submitted visits show as For Review; the final report exists once the manager approves in Visits.
-  const rs = { reviewN: 0, q: "", tech: "", status: "", pend: false, from: "", to: "", sort: { key: "date", dir: -1 }, page: 1, size: 10, view: "table", info: new Map(), menu: null };
+  const rs = { q: "", tech: "", status: "", pend: false, from: "", to: "", sort: { key: "date", dir: -1 }, page: 1, size: 10, view: "table", info: new Map(), menu: null };
   const RS_FLAG = /^(needs repair|needs cleaning|leak found)/i;
-    const rsStatus = (v) => visitStage(v, rpt.inv?.get(v.id)) === "review" ? "review" : "approved";
+    // Report approval is its own step (migration 043); before it is run every report counts as Approved, as it always has.
+  const rsStatus = (v) => rpt.hasStatus ? (v.report_status || "review") : "approved";
   const rsDay = (v) => v.visit_date ? dspYmd(v.visit_date) : "";
   const rsTech = (v) => v.technician_name || rpt.techs.find((t) => t.id === v.technician_id)?.full_name || "";
   const rsSite = (v) => v.sublocation || v.clients?.address || "";
@@ -2501,7 +2511,7 @@
     const term = rs.q.trim().toLowerCase(), has = rs.from && rs.to;
     return rpt.visits.filter((v) => {
       const st = rsStatus(v), day = rsDay(v);
-      if (has && st !== "review" && (!day || day < rs.from || day > rs.to)) return false;   // reports waiting for approval always show
+      if (has && (!day || day < rs.from || day > rs.to)) return false;   // reports waiting for approval always show
       if (rs.tech && v.technician_id !== rs.tech) return false;
       if (term && ![v.reference, v.clients?.name, v.sublocation, v.clients?.address].filter(Boolean).join(" ").toLowerCase().includes(term)) return false;
       if (!ignoreStatus) { if (rs.status && st !== rs.status) return false; if (rs.pend && !rsPend(v)) return false; }
@@ -2513,7 +2523,7 @@
     const f = rsSortVal[rs.sort.key] || rsSortVal.date, d = rs.sort.dir;
     return rsFiltered().sort((a, b) => { const x = f(a), y = f(b); return (typeof x === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * d || String(b.reference || "").localeCompare(String(a.reference || ""), undefined, { numeric: true }); });
   }
-  const rsPill = (v) => rsStatus(v) === "review" ? `<span class="rs-pill rev">${rsIco.clock.replace(/width="24" height="24"/, 'width="13" height="13"')}For Review</span>` : `<span class="rs-pill ok" title="${esc(VS_STAGES[visitStage(v, rpt.inv?.get(v.id))]?.[0] || "")}">${rsIco.check.replace(/width="24" height="24"/, 'width="13" height="13"')}Approved</span>`;
+  const rsPill = (v) => { const st = rsStatus(v), tip = st === "rejected" ? (v.report_reject_reason || "Rejected") : st === "approved" && v.report_approved_at ? "Approved " + rsWhen(v.report_approved_at) : "Waiting for report approval"; const ic = (k) => rsIco[k].replace(/width="24" height="24"/, 'width="13" height="13"'); return `<span class="rs-pill ${st === "review" ? "rev" : st === "rejected" ? "rej" : "ok"}" title="${esc(tip)}">${st === "review" ? ic("clock") + "For Review" : st === "rejected" ? "&#10005; Rejected" : ic("check") + "Approved"}</span>`; };
   const rsPendBadge = (n) => `<span class="rs-pend ${n ? "has" : "none"}" title="${n ? n + " unit" + (n === 1 ? "" : "s") + " with unresolved concerns" : "No unresolved concerns"}">${n}</span>`;
 
   function rsPaintCards() {
@@ -2521,7 +2531,7 @@
     const cur = rs.pend ? "pending" : rs.status || "all";
     const card = (key, ico, cls, label, val) => `<button type="button" class="rs-card ${cls}${cur === key ? " on" : ""}" data-rs-card="${key}" aria-pressed="${cur === key}"><span class="rs-cico">${ico}</span><span><small>${label}</small><b>${val}</b></span></button>`;
     document.getElementById("rs-cards").innerHTML =
-      card("all", rsIco.doc, "c-all", "Total Reports", base.length) + card("review", rsIco.clock, "c-rev", "For Review", rs.reviewN || 0) +
+      card("all", rsIco.doc, "c-all", "Total Reports", base.length) + card("review", rsIco.clock, "c-rev", "For Review", n((v) => rsStatus(v) === "review")) +
       card("approved", rsIco.check, "c-ok", "Approved", n((v) => rsStatus(v) === "approved")) + card("pending", rsIco.wrench, "c-pend", "With Pending Works", n((v) => rsPend(v) > 0));
   }
   function rsPager(total, pages) {
@@ -2572,7 +2582,7 @@
         <div class="rs-datewrap dsp-datewrap"><button type="button" class="rs-field rs-datebtn" id="rs-datebtn">${rsIco.cal}<span id="rs-rlabel">${esc(rsRangeLabel())}</span><span class="rs-caret">⌄</span></button>
           <div class="dsp-datepop hidden" id="rs-datepop"><label>From</label><input id="rs-from" type="date" value="${esc(rs.from)}"><label>To</label><input id="rs-to" type="date" value="${esc(rs.to)}"><div class="dsp-pop-act"><button type="button" class="btn ghost small" id="rs-alldates">All dates</button><button type="button" class="btn primary small" id="rs-dateok">Done</button></div></div></div>
         <label class="rs-field rs-sel">${rsIco.user}<select id="rs-tech" aria-label="Technician"><option value="">All Technicians</option>${rpt.techs.map((t) => `<option value="${esc(t.id)}" ${rs.tech === t.id ? "selected" : ""}>${esc(t.full_name)}</option>`).join("")}</select></label>
-        <label class="rs-field rs-sel"><select id="rs-status" aria-label="Status"><option value="">All Status</option><option value="approved" ${rs.status === "approved" ? "selected" : ""}>Approved</option></select></label>
+        <label class="rs-field rs-sel"><select id="rs-status" aria-label="Status"><option value="">All Status</option><option value="review" ${rs.status === "review" ? "selected" : ""}>For Review</option><option value="approved" ${rs.status === "approved" ? "selected" : ""}>Approved</option><option value="rejected" ${rs.status === "rejected" ? "selected" : ""}>Rejected</option></select></label>
         <div class="rs-vw"><button type="button" data-rs-vw="table" class="${rs.view === "table" ? "on" : ""}" title="Table view" aria-label="Table view">${rsIco.list}</button><button type="button" data-rs-vw="grid" class="${rs.view === "grid" ? "on" : ""}" title="Grid view" aria-label="Grid view">${rsIco.grid}</button></div>
       </div>
       <div class="rs-main" id="rs-table"></div>`;
@@ -2582,7 +2592,8 @@
     rsCloseMenu();
     const v = rpt.visits.find((x) => x.id === id); if (!v) return;
     const st = rsStatus(v), item = (act, t) => `<button type="button" role="menuitem" data-rs-mi="${act}" data-id="${esc(id)}">${t}</button>`;
-    const items = [item("view", "View report"), item("pdf", "Preview PDF"), item("print", "Print")];
+    const items = [item("view", "View report"), item("full", "Open full report"), item("pdf", "Preview PDF"), item("print", "Print")];
+    if (st === "rejected" && rptCanEdit(v)) items.push(item("resubmit", "Resubmit for approval"));
     if (rptCanEdit(v)) items.push(item("edit", "Edit report"));
     items.push(item("visits", st === "review" && isSeniorOrAbove() ? "Review &amp; approve in Visits" : "Open in Visits"));
     const m = document.createElement("div"); m.id = "rs-menu"; m.className = "rs-menu"; m.setAttribute("role", "menu"); m.innerHTML = items.join("");
@@ -2592,19 +2603,115 @@
     m.style.top = (r.bottom + h + 12 > window.innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + "px";
     rs.menu = id;
   }
+  // ---------- Report approval: preview modal, approve / reject / resubmit, change history ----------
+  rs.names = new Map(); rs.audit = [];
+  const rsWhen = (t) => t ? new Date(t).toLocaleString("en-GB", { timeZone: "Asia/Manila", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+  async function rsAudit(visitId, action, detail) {
+    try { await db.from("service_report_audit").insert({ visit_id: visitId, action, detail: detail || {}, changed_by: me?.id || null, changed_by_name: me?.full_name || null }); } catch (e) { /* history is best effort */ }
+  }
+  async function rsLoadExtras(v) {
+    const ids = [v.report_approved_by, v.report_rejected_by].filter((x) => x && !rs.names.has(x));
+    if (ids.length) { const r = await db.from("profiles").select("id,full_name").in("id", ids); (r.data || []).forEach((p) => rs.names.set(p.id, p.full_name)); }
+    const a = await db.from("service_report_audit").select("action,detail,changed_by_name,created_at").eq("visit_id", v.id).order("created_at", { ascending: true });
+    rs.audit = a.error ? [] : (a.data || []);
+  }
+  const rptEnsureJobs = async () => { if (rpt.sel && rpt.jobs?.id !== rpt.sel) await rptLoadJobs(rpt.sel, true); };
+  // Readings, inspection results and unresolved concerns for the report paper (same data as the Equipment Data tab).
+  function rsPaperTop(v) {
+    const st = rsStatus(v);
+    return `<div class="pp-rstat"><span>Report status</span> <b class="${st}">${st === "review" ? "For Review" : st === "rejected" ? "Rejected" : "Approved"}</b>
+      ${st === "approved" && v.report_approved_at ? ` · Approved by ${esc(rs.names.get(v.report_approved_by) || "manager")} on ${esc(rsWhen(v.report_approved_at))}` : ""}</div>
+      ${st === "rejected" ? `<div class="pp-note">Rejected${v.report_rejected_at ? " on " + esc(rsWhen(v.report_rejected_at)) : ""}${v.report_rejected_by ? " by " + esc(rs.names.get(v.report_rejected_by) || "manager") : ""}: ${esc(v.report_reject_reason || "")}</div>` : ""}`;
+  }
+  function rsPaperBottom(v) {
+    const d = rpt.draft, jobs = rpt.jobs?.id === v.id ? rpt.jobs.list : null; let out = "";
+    if (jobs) {
+      const blocks = jobs.map((j) => {
+        const rows = [...(j.reading_lines || []).filter((r) => r.value != null && r.measurement_fields).sort((a, b) => (a.measurement_fields.sequence ?? 0) - (b.measurement_fields.sequence ?? 0)).map((r) => [r.measurement_fields.name, `${r.value}${r.measurement_fields.unit ? " " + r.measurement_fields.unit : ""}`, r.measurement_fields.standard || "", r.is_out_of_range]),
+          ...(j.checklist_lines || []).filter((c) => c.value != null && String(c.value).trim() !== "").sort((a, b) => (a.phase ?? 0) - (b.phase ?? 0) || String(a.key).localeCompare(String(b.key))).map((c) => [c.label, String(c.value), c.standard || "", RS_FLAG.test(String(c.value))])];
+        return rows.length ? `<div class="pp-sec"><h3>${esc(j.equipment?.name || "Unit")} · readings &amp; inspection</h3><table class="pp-rd"><tr><th>Item</th><th>Result</th><th>Standard</th></tr>${rows.map(([a, b, c, bad]) => `<tr class="${bad ? "bad" : ""}"><td>${esc(a)}</td><td>${esc(b)}</td><td>${esc(c)}</td></tr>`).join("")}</table></div>` : "";
+      }).join("");
+      out += blocks || `<div class="pp-sec"><h3>Readings &amp; inspection results</h3><p class="muted">None recorded.</p></div>`;
+    }
+    const pend = [];
+    (d?.units || []).forEach((u) => { const j = jobs?.find((x) => x.id === u.job_id); const fl = (j?.checklist_lines || []).filter((c) => RS_FLAG.test(String(c.value || ""))).map((c) => `${c.label}: ${c.value}`); const rc = (u.recs || []).map((t) => t.trim()).filter(Boolean); if (fl.length || rc.length) pend.push(`<li><b>${esc(u.name)}</b>${[...fl, ...rc].map((t) => `<div>${esc(t)}</div>`).join("")}</li>`); });
+    out += `<div class="pp-sec"><h3>Pending works</h3>${pend.length ? `<ul>${pend.join("")}</ul>` : `<p class="muted">No unresolved concerns.</p>`}</div>`;
+    return out;
+  }
+  let rsBusy = false;
+  async function rsDecide(id, kind, reason) {
+    if (rsBusy) return; rsBusy = true;
+    try {
+      const now = new Date().toISOString(), uid = me?.id || null;
+      const patch = kind === "approve" ? { report_status: "approved", report_approved_by: uid, report_approved_at: now }
+        : kind === "reject" ? { report_status: "rejected", report_rejected_by: uid, report_rejected_at: now, report_reject_reason: reason }
+        : { report_status: "review" };
+      const from = kind === "resubmit" ? ["rejected"] : ["review"];
+      const r = await db.from("service_visits").update(patch).eq("id", id).in("report_status", from).select("id");
+      if (r.error) { toast(r.error.message || "Could not save.", "error"); return false; }
+      if (!r.data?.length) { toast("This report was already updated by someone else. Refreshing.", "error"); await rptLoad(); return true; }
+      await rsAudit(id, kind === "approve" ? "approved" : kind === "reject" ? "rejected" : "resubmitted", reason ? { reason } : {});
+      toast(kind === "approve" ? "Report approved." : kind === "reject" ? "Report rejected." : "Report resubmitted for approval.", "ok");
+      await rptLoad(); return true;
+    } finally { rsBusy = false; }
+  }
+  const rsModalOpen = () => rpt.modal && !document.getElementById("dialog-back").classList.contains("hidden");
+  function rsModalReset() { rpt.modal = false; if (rpt.sel && !rpt.editing) { rpt.sel = null; rpt.draft = rpt.saved = null; rpt.jobs = null; } }
+  function rsModalClose() { closeDialog(); rsModalReset(); rptRender(); }
+  function rsModalPaint() {
+    const v = rptCur(); if (!v || !rpt.draft) return;
+    const st = rsStatus(v), decide = isSeniorOrAbove() && rpt.hasStatus, canEdit = rptCanEdit(v);
+    const hist = rs.audit.length ? `<div class="rpt-paper rs-hist"><h3>Change history</h3><ul>${rs.audit.map((a) => `<li><b>${esc({ edited: "Edited", approved: "Approved", rejected: "Rejected", resubmitted: "Resubmitted" }[a.action] || a.action)}</b> · ${esc(a.changed_by_name || "—")} · ${esc(rsWhen(a.created_at))}${a.detail?.reason ? `<div>Reason: ${esc(a.detail.reason)}</div>` : ""}${a.detail?.fields?.length ? `<div>${esc(a.detail.fields.join(", "))}</div>` : ""}</li>`).join("")}</ul></div>` : "";
+    openDialog(`<div class="pv-hd rs-mhd"><div class="rs-mt"><h1>Service Report ${esc(v.reference || "")}</h1>${rsPill(v)}</div>
+        <div class="rs-mact">${canEdit ? `<button class="btn ghost" id="rs-m-edit">${rptIco.edit}Edit</button>` : ""}
+          ${st === "review" && decide ? `<button class="btn rs-rejbtn" id="rs-m-rej">Reject</button><button class="btn primary" id="rs-m-ok">Approve</button>` : ""}
+          ${st === "rejected" && canEdit ? `<button class="btn primary" id="rs-m-resub">Resubmit for approval</button>` : ""}
+          ${st === "approved" ? `<button class="btn ghost" id="rs-m-print">${rptIco.print}Print / Download PDF</button>` : ""}
+          <button class="btn ghost" id="rs-m-x">Close</button></div></div>
+      <div class="rs-rej hidden" id="rs-rej"><label for="rs-reason">Reason for rejecting this report</label><textarea id="rs-reason" rows="2" placeholder="Tell the technician what needs correcting"></textarea><div class="rs-rejact"><button class="btn ghost" id="rs-rej-c">Cancel</button><button class="btn rs-rejbtn" id="rs-rej-ok">Confirm rejection</button></div></div>
+      <div class="pv-body">${rptPaperHtml()}${hist}</div>`, true);
+    document.getElementById("dialog").classList.add("rpt-dlg", "rs-dlg");
+    const g = (i) => document.getElementById(i), on = (i, f) => { const e = g(i); if (e) e.onclick = f; };
+    on("rs-m-x", rsModalClose);
+    on("rs-m-edit", () => { closeDialog(); rpt.modal = false; rpt.tab = "info"; rpt.editing = true; rptRender(); });
+    on("rs-m-print", () => { rptPrintNow(); });
+    on("rs-m-ok", async (e) => { const id = v.id; e.target.disabled = true; if (await rsDecide(id, "approve")) { closeDialog(); rsModalReset(); rptRender(); } else e.target.disabled = false; });
+    on("rs-m-resub", async (e) => { const id = v.id; e.target.disabled = true; if (await rsDecide(id, "resubmit")) { closeDialog(); rsModalReset(); rptRender(); } else e.target.disabled = false; });
+    on("rs-m-rej", () => { g("rs-rej").classList.remove("hidden"); g("rs-reason").focus(); });
+    on("rs-rej-c", () => g("rs-rej").classList.add("hidden"));
+    on("rs-rej-ok", async (e) => {
+      const reason = g("rs-reason").value.trim(); if (!reason) { toast("Please give a reason for rejecting.", "error"); g("rs-reason").focus(); return; }
+      const id = v.id; e.target.disabled = true; if (await rsDecide(id, "reject", reason)) { closeDialog(); rsModalReset(); rptRender(); } else e.target.disabled = false;
+    });
+  }
+  async function rsModal(id) {
+    rsCloseMenu();
+    if (!rpt.visits.some((x) => x.id === id)) return;
+    rpt.modalLoading = true; rpt.backAfter = false;
+    try {
+      await rptSelect(id);
+      if (rpt.sel !== id) return;
+      await Promise.all([rptEnsureJobs(), rsLoadExtras(rptCur())]);
+    } finally { rpt.modalLoading = false; }
+    if (rpt.sel === id) { rpt.modal = true; rsModalPaint(); }
+  }
+
   // Opens a report (the full detail view). Options: pdf (preview), print, edit.
   async function rsOpen(id, how) {
     rsCloseMenu();
     if (!rpt.visits.some((v) => v.id === id)) return;
+    if (how === "") return rsModal(id);
     rpt.backAfter = how === "pdf";
     await rptSelect(id);
     if (rpt.sel !== id) return;
+    if (how === "pdf" || how === "print") await rptEnsureJobs();
     if (how === "edit" && rptCanEdit(rptCur())) { rpt.editing = true; rptRender(); }
     else if (how === "pdf") {   // from the list: close the preview and you are back on the list
       rptPreview();
       ["pv-x", "pv-cancel"].forEach((i) => document.getElementById(i)?.addEventListener("click", () => { if (rpt.backAfter && rpt.sel === id) rptBack(); }));
     }
     else if (how === "print") rptPrintNow();
+    else if (how === "full") { /* the full report page is already showing */ }
   }
   function rptBack() {
     if (rpt.editing && rpt.draft && rptSig(rpt.draft) !== rptSig(rpt.saved) && !confirm("Discard your unsaved changes to this report?")) return;
@@ -2754,7 +2861,7 @@
   // Looks for changes made elsewhere (the technician's phone) and shows them without touching what you are typing.
   let rptBusy = false;
   async function rptRefresh() {
-    if (rptBusy || rpt.loading || rpt.editing || !document.getElementById("rpt-root")) return;
+    if (rptBusy || rpt.loading || rpt.editing || rpt.modal || rpt.modalLoading || !document.getElementById("rpt-root")) return;
     rptBusy = true;
     try {
       const sel = rpt.sel, before = rptCur()?.updated_at, tab = rpt.tab, term = rpt.q;
@@ -2780,6 +2887,8 @@
 
   function rptRender() {
     const root = document.getElementById("rpt-root"); if (!root) return;
+    if (rpt.modalLoading) return;
+    if (rpt.modal && !rsModalOpen()) rsModalReset();
     rsCloseMenu();
     if (!rptCur()) {   // no report open: the full-width summary (or the report picker for Equipment Data)
       rpt.sel = null;
@@ -2830,6 +2939,10 @@
       ...(rpt.perUnit ? {} : { diagnosis: d.diagnosis.trim() || null, work_performed: work, recommendations: recs, report_equipment: d.eq, work_done: work.join("; ") || null }),
       ...(changedDay ? { visit_date: `${d.date}T${time}:00+08:00` } : {})
     };
+    const changedKeys = [["concern", "Customer concern"], ["site", "Site"], ["date", "Visit date"], ["tech", "Technician"], ["client_id", "Client"], ["diagnosis", "Diagnosis"]].filter(([k]) => d[k] !== rpt.saved[k]).map(([, n]) => n)
+      .concat(JSON.stringify([d.work, d.recs, d.eq]) !== JSON.stringify([rpt.saved.work, rpt.saved.recs, rpt.saved.eq]) ? ["Visit findings"] : [])
+      .concat(d.units.flatMap((u, i) => JSON.stringify([u.diagnosis, u.work, u.recs, u.photos.map((p) => p.id || p.key)]) !== JSON.stringify([rpt.saved.units[i].diagnosis, rpt.saved.units[i].work, rpt.saved.units[i].recs, rpt.saved.units[i].photos.map((p) => p.id || p.key)]) ? [`${u.name} findings`] : []))
+      .concat(JSON.stringify(d.photos.map((p) => p.id || p.key)) !== JSON.stringify(rpt.saved.photos.map((p) => p.id || p.key)) ? ["Photos"] : []);
     let force = false;
     for (;;) {
       var res = await withBusy(btn, "Saving…", async () => {
@@ -2879,6 +2992,7 @@
     }
     if (res.error) return toast(res.error.message || "Could not save the report.", "error");
     toast("Report saved.", "ok");
+    if (rpt.hasStatus) rsAudit(v.id, "edited", { fields: changedKeys });
     const keepSel = v.id, term = rpt.q;
     await rptLoad(); rpt.q = term; rpt.draft = null; rpt.saved = null; rpt.sel = keepSel;
     rptSelectFresh(keepSel);
@@ -2894,8 +3008,8 @@
     return `<div class="rpt-paper">
       <div class="pp-top"><span class="pp-brand">AirLogic</span><span class="pp-kind">HVAC Service Report</span></div>
       <div class="pp-meta"><div><h2>Service Report</h2><div>Report No. <b>${esc(v.reference || "")}</b></div></div><span class="pp-status ${stText === "Completed" ? "" : "open"}"><b>${esc(stText)}</b></span></div>
-      ${stText === "Completed" ? "" : rsStatus(v) === "review" ? `<div class="pp-note">Awaiting manager approval. This is the technician's submitted report; the final report is issued once the visit is approved.</div>` : `<div class="pp-note">This visit is not completed yet. Diagnosis and work details will be added after the technician's visit.</div>`}
-      <div class="pp-info"><div><span>Client / Site</span><b>${esc(client)}${d.site ? " – " + esc(d.site) : ""}</b></div><div><span>Technician</span><b>${esc(rptTechName(d) || "—")}</b></div><div><span>Visit Date</span><b>${d.date ? esc(dspFmtDay(d.date)) : "—"}</b></div></div>
+      ${stText === "Completed" ? "" : rpt.hasStatus && rsStatus(v) === "review" ? `<div class="pp-note">Awaiting approval. The final report is issued once the manager approves it.</div>` : rpt.hasStatus && rsStatus(v) !== "review" ? ""  : `<div class="pp-note">This visit is not completed yet. Diagnosis and work details will be added after the technician's visit.</div>`}
+      ${rsPaperTop(v)}<div class="pp-info"><div><span>Client / Site</span><b>${esc(client)}${d.site ? " – " + esc(d.site) : ""}</b></div><div><span>Technician</span><b>${esc(rptTechName(d) || "—")}</b></div><div><span>Visit Date</span><b>${d.date ? esc(dspFmtDay(d.date)) : "—"}</b></div></div>
       <div class="pp-sec"><h3>Customer concern</h3><p>${esc(d.concern) || "—"}</p></div>
       ${rpt.perUnit ? `${d.units.map((u) => `<div class="pp-unit"><h3 class="pp-unit-hd">${esc(u.name)}<span>${rptUnitLine(u).map(esc).join(" · ")}</span></h3>
         <div class="pp-sec"><h3>Diagnosis</h3><p>${u.diagnosis.trim() ? esc(u.diagnosis) : `<span class="muted">${esc(rptEmpty(v, "diagnosis"))}</span>`}</p></div>
@@ -2907,7 +3021,7 @@
       <div class="pp-sec"><h3>Recommendations</h3>${list(d.recs, "recommendations")}</div>
       <div class="pp-two"><div class="pp-sec"><h3>Equipment details</h3><table>${eqRows.map(([k, x]) => `<tr><td>${k}</td><td>${esc(x) || "—"}</td></tr>`).join("")}</table></div>
         <div class="pp-sec"><h3>Visit photos</h3>${d.photos.length ? `<div class="pp-ph">${d.photos.map((p) => `${phTag(p.image, ``)}`).join("")}</div>` : `<p class="muted">No photos uploaded</p>`}</div></div>`}
-      <div class="pp-foot">Printed ${esc(dspFmtDay(dspYmd(new Date())))} · ${esc(v.reference || "")}</div></div>`;
+      ${rsPaperBottom(v)}<div class="pp-foot">Printed ${esc(dspFmtDay(dspYmd(new Date())))} · ${esc(v.reference || "")}</div></div>`;
   }
 
   // Print straight from the report page (Preview PDF shows the same paper first).
@@ -2984,7 +3098,7 @@
       if (t.closest("#rs-dateok")) { pop.classList.add("hidden"); return; }
       if (t.closest("#rs-alldates")) { rs.from = rs.to = ""; document.getElementById("rs-from").value = document.getElementById("rs-to").value = ""; document.getElementById("rs-rlabel").textContent = rsRangeLabel(); rs.page = 1; rsPaint(); return; }
       const card = t.closest("[data-rs-card]");
-      if (card) { const k = card.dataset.rsCard; if (k === "review") { vsUi.sel = null; vsUi.status = "review"; render("visits"); return; } rs.pend = k === "pending"; rs.status = k === "review" || k === "approved" ? k : ""; if (k === "all") { rs.q = ""; rs.tech = ""; rs.from = rs.to = ""; const g = (i) => document.getElementById(i); g("rs-q").value = ""; g("rs-tech").value = ""; g("rs-from").value = g("rs-to").value = ""; g("rs-rlabel").textContent = rsRangeLabel(); } document.getElementById("rs-status").value = rs.status; rs.page = 1; rsPaint(); return; }
+      if (card) { const k = card.dataset.rsCard; rs.pend = k === "pending"; rs.status = k === "review" || k === "approved" ? k : ""; if (k === "all") { rs.q = ""; rs.tech = ""; rs.from = rs.to = ""; const g = (i) => document.getElementById(i); g("rs-q").value = ""; g("rs-tech").value = ""; g("rs-from").value = g("rs-to").value = ""; g("rs-rlabel").textContent = rsRangeLabel(); } document.getElementById("rs-status").value = rs.status; rs.page = 1; rsPaint(); return; }
       const so = t.closest("[data-rs-sort]"); if (so) { const k = so.dataset.rsSort; rs.sort = { key: k, dir: rs.sort.key === k ? -rs.sort.dir : (k === "date" || k === "pend" || k === "units" ? -1 : 1) }; rsPaint(); return; }
       const pg = t.closest("[data-rs-page]"); if (pg && !pg.disabled) { rs.page = Number(pg.dataset.rsPage); rsPaint(); document.querySelector(".rs-tablewrap")?.scrollTo(0, 0); return; }
       const vw = t.closest("[data-rs-vw]"); if (vw) { rs.view = vw.dataset.rsVw; rsPaint(); return; }
@@ -2992,7 +3106,7 @@
       if (ac) { e.stopPropagation(); const id = ac.dataset.id; if (ac.dataset.rsAct === "more") { rs.menu === id ? rsCloseMenu() : rsOpenMenu(ac, id); } else rsOpen(id, ac.dataset.rsAct === "pdf" ? "pdf" : ""); return; }
       const row = t.closest("[data-rs-open]"); if (row) { rsOpen(row.dataset.rsOpen, ""); return; }
       if (t.closest("#rpt-back")) { rptBack(); return; }
-      if (t.closest("#rpt-pdf")) { rptPreview(); return; }
+      if (t.closest("#rpt-pdf")) { rptEnsureJobs().then(rptPreview); return; }
       const d = rpt.draft;
       const add = t.closest("[data-radd]"), del = t.closest("[data-rdel]"), delph = t.closest("[data-rdelph]");
       if (add && d) { rptListOf(d, add.dataset.radd).push(""); rptRender(); const inputs = document.querySelectorAll(`[data-ritem="${add.dataset.radd}"]`); inputs[inputs.length - 1]?.focus(); return; }
@@ -3003,14 +3117,14 @@
       if (t.closest("#rpt-edit")) { rpt.tab = "info"; rpt.editing = true; rptRender(); return; }
       if (t.closest("#rpt-cancel")) { rpt.draft = JSON.parse(JSON.stringify(rpt.saved)); rpt.editing = false; rptRender(); return; }
       if (t.closest("#rpt-save")) { rptSave(t.closest("#rpt-save")); return; }
-      if (t.closest("#rpt-print")) rptPrintNow();
+      if (t.closest("#rpt-print")) rptEnsureJobs().then(rptPrintNow);
     });
     root.addEventListener("keydown", (e) => { if (e.key !== "Enter") return; const row = e.target.closest?.("[data-rs-open]"); if (row && e.target === row) rsOpen(row.dataset.rsOpen, ""); });
     if (!rs.docWired) {   // the "More options" menu lives on the page body, so it closes from out here
       rs.docWired = true;
       document.addEventListener("click", (e) => {
         const mi = e.target.closest("#rs-menu [data-rs-mi]");
-        if (mi) { const id = mi.dataset.id, a = mi.dataset.rsMi; rsCloseMenu(); if (a === "visits") { vsUi.sel = id; vsUi.status = ""; render("visits"); } else rsOpen(id, a === "view" ? "" : a); return; }
+        if (mi) { const id = mi.dataset.id, a = mi.dataset.rsMi; rsCloseMenu(); if (a === "visits") { vsUi.sel = id; vsUi.status = ""; render("visits"); } else if (a === "resubmit") { rsDecide(id, "resubmit").then(() => rsPaint()); } else rsOpen(id, a === "view" ? "" : a); return; }
         if (!e.target.closest("[data-rs-act=more]")) rsCloseMenu();
       });
       document.addEventListener("keydown", (e) => { if (e.key === "Escape") rsCloseMenu(); });
