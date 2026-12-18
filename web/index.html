@@ -2568,10 +2568,14 @@
   const rsPaint = () => { if (!document.getElementById("rs-table")) return false; rsPaintCards(); rsPaintTable(); return true; };
   const rsRangeLabel = () => rs.from && rs.to ? (rs.from === rs.to ? dspFmtDay(rs.to) : `${dspFmtDay(rs.from).replace(/, \d{4}$/, "")} – ${dspFmtDay(rs.to)}`) : "All dates";
 
-  function rsPageHtml() {
+  function rsHeadHtml() {
     const eq = rpt.tab === "equip";
     const tabs = `<div class="rs-tabs"><button class="rs-tab ${eq ? "" : "on"}" data-rtab2="info">${rsIco.list.replace('width="17" height="17"', 'width="18" height="18"')}Report Summary</button><button class="rs-tab ${eq ? "on" : ""}" data-rtab2="equip"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5"/></svg>Equipment Data</button></div>`;
     const head = `<div class="rs-hd"><span class="rs-logo">${rsIco.doc}</span><div><h1>Service Report</h1><div class="rs-sub"><b>Report Summary</b> • View, track, and manage all service reports.</div></div>${tabs}</div>`;
+    return head;
+  }
+  function rsPageHtml() {
+    const eq = rpt.tab === "equip", head = rsHeadHtml();
     if (eq) return `${head}<div class="rs-pick"><h2>Equipment Data</h2><p>No service reports yet. Equipment readings appear here once a report is generated.</p></div>`;
     return `${head}<div class="rs-cards" id="rs-cards"></div>
       <div class="rs-bar">
@@ -2722,10 +2726,10 @@
   const rptTabs = () => `<div class="rtabs rpt2-tabs"><button class="rtab ${rpt.tab === "info" ? "on" : ""}" data-rtab2="info">Report Summary</button><button class="rtab ${rpt.tab === "equip" ? "on" : ""}" data-rtab2="equip">Equipment Data</button></div>`;
   // Header of one open report: back to the summary, the reference, the tabs, and Edit / Preview PDF / Print on the report tab.
   function rptHead(v, editing) {
-    const canEdit = rptCanEdit(v), info = rpt.tab === "info", [, stText] = rptStatus(v);
-    return `<div class="rpt2-top"><button type="button" class="btn ghost rs-back" id="rpt-back">&larr; Back to Summary</button><h1>Service Report</h1><span class="rs-refno">${esc(v.reference || "")}</span>${rsPill(v)}
-        ${editing ? `<span class="rpt2-badge edit" id="rpt-badge">Editing report</span>` : ""}</div>
-      <div class="rpt2-tabrow">${rptTabs()}${info ? `<div class="rpt2-acts">
+    const canEdit = rptCanEdit(v), info = rpt.tab === "info";
+    return `${rsHeadHtml()}
+      <div class="rpt2-tabrow rs-sub2"><button type="button" class="btn ghost rs-back" id="rpt-back">&larr; Back to Summary</button><span class="rs-refno">${esc(v.reference || "")}</span>${rsPill(v)}
+        ${editing ? `<span class="rpt2-badge edit" id="rpt-badge">Editing report</span>` : ""}${info ? `<div class="rpt2-acts">
           ${editing ? `<button class="btn ghost" id="rpt-cancel">Cancel</button><button class="btn primary" id="rpt-save">${rptIco.save}Save Changes</button>`
             : canEdit ? `<button class="btn ghost" id="rpt-edit">${rptIco.edit}Edit</button>` : ""}
           <button class="btn ghost" id="rpt-pdf">${rsIco.pdf}Preview PDF</button>
