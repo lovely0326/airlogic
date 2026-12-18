@@ -329,24 +329,42 @@
   // Every saved reading for one unit, newest visit first. Cached so it still opens offline.
   async function fetchUnitReadings(equipmentId) {
     const ck = "ur:" + equipmentId;
-    if (!navigator.onLine) { const c = (await kvGet(ck)) || null, m = mergeLocal(equipmentId, c); return { rows: m.length ? m : null, offline: true }; }
+    if (!navigator.onLine) { const c = (await kvGet(ck)) || null, m = mergeLocal(equipmentId, c); return { rows: m.length ? m : await blankReadingJob([]), offline: true }; }
     const { data, error } = await sb.from("service_jobs")
       .select("id, service_visits(visit_date, technician_name, reference, state), checklist_lines(key,label,value,standard,phase,section), reading_lines(value,is_out_of_range,measurement_fields(name,unit,standard,section,sequence))")
       .eq("equipment_id", equipmentId).order("visit_date", { foreignTable: "service_visits", ascending: false }).limit(40);
-    if (error) { const c = (await kvGet(ck)) || null, m = mergeLocal(equipmentId, c); return { rows: m.length ? m : null, error: true }; }
+    if (error) { const c = (await kvGet(ck)) || null, m = mergeLocal(equipmentId, c); return { rows: m.length ? m : await blankReadingJob([]), error: true }; }
     const jobs = (data || []).filter((j) => (j.checklist_lines || []).some((c) => c.value != null && c.value !== "") || (j.reading_lines || []).some((r) => r.value != null && r.value !== ""))
       .sort((a, b) => String(b.service_visits?.visit_date || "").localeCompare(String(a.service_visits?.visit_date || ""))).slice(0, 10);
-    await kvSet(ck, jobs); return { rows: mergeLocal(equipmentId, jobs) };
+    await kvSet(ck, jobs);
+    const merged = mergeLocal(equipmentId, jobs);
+    if (merged.length) return { rows: merged };
+    return { rows: await blankReadingJob(data) };
+  }
+  // A unit with nothing recorded yet still shows the same table, with every inspection item and empty cells.
+  async function blankReadingJob(serverJobs) {
+    let lines = null;
+    const own = (serverJobs || []).find((j) => (j.checklist_lines || []).length);
+    if (own) lines = own.checklist_lines;
+    if (!lines) lines = (await kvGet("rdTemplate")) || null;
+    if (!lines && navigator.onLine) {
+      const { data } = await sb.from("service_jobs").select("checklist_lines(key,label,standard,phase,section)").limit(1).order("created_at", { ascending: false });
+      const l = data && data[0] && data[0].checklist_lines; if (l && l.length) lines = l;
+    }
+    if (lines && lines.length) await kvSet("rdTemplate", lines.map((c) => ({ key: c.key, label: c.label, standard: c.standard, phase: c.phase, section: c.section })));
+    if (!lines || !lines.length) return null;
+    return [{ id: "blank", _blank: true, service_visits: null, checklist_lines: lines.map((c) => ({ ...c, value: null })), reading_lines: [] }];
   }
   // Rows for the table: one per inspection item, grouped by section, with a value per visit. Only items someone actually recorded.
   function buildReadingTable(jobs) {
     const secs = new Map();
     const put = (sec, id, label, unit, std, order, ji, val, bad) => {
-      if (val == null || val === "") return;
+      if ((val == null || val === "") && !blank) return;
       if (!secs.has(sec)) secs.set(sec, new Map());
       const m = secs.get(sec); if (!m.has(id)) m.set(id, { label, unit, std, order, vals: {} });
-      const r = m.get(id); r.vals[ji] = { v: String(val), bad }; if (!r.std && std) r.std = std;
+      const r = m.get(id); r.vals[ji] = { v: val == null ? "" : String(val), bad }; if (!r.std && std) r.std = std;
     };
+    const blank = Boolean(jobs[0] && jobs[0]._blank);
     jobs.forEach((j, ji) => {
       (j.checklist_lines || []).forEach((c) => { const sec = rdSection(c), n = keyNo(c); put(sec, "c:" + c.key, c.label || c.key, UNITS[c.key] || "", c.standard, (c.phase ?? 0) * 1000 + n, ji, c.value, false); });
       (j.reading_lines || []).forEach((r) => { const f = r.measurement_fields; if (f) put(rdSectionName(f.section), "r:" + f.name, f.name, f.unit || "", f.standard, 100000 + (f.sequence || 0), ji, r.value, r.is_out_of_range); });
@@ -360,10 +378,10 @@
     if (!tables.length) return `<div class="notice">No readings have been saved for this unit yet.</div>`;
     const sec = tables.find((t) => t.name === secName) || tables[0];
     const chips = tables.map((t) => `<button type="button" class="ur-chip ${t.name === sec.name ? "on" : ""}" data-ursec="${esc(t.name)}">${esc(t.name)}</button>`).join("");
-    const head = jobs.map((j) => { const d = j.service_visits?.visit_date ? new Date(j.service_visits.visit_date) : null;
+    const head = jobs.map((j) => { if (j._blank) return `<th>No data yet<small>Blank until a visit is filled</small></th>`; const d = j.service_visits?.visit_date ? new Date(j.service_visits.visit_date) : null;
       return `<th>${d ? esc(d.toLocaleString("en", { month: "short", day: "numeric" }) + " '" + String(d.getFullYear()).slice(2)) : "—"}<small>${d ? esc(d.toLocaleString("en", { weekday: "short" }) + " " + d.toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hour12: false })) : ""}</small><small>${esc(j.service_visits?.technician_name || "")}</small></th>`; }).join("");
     const body = sec.rows.map((r) => `<tr><th scope="row" class="ur-item"><b>${esc(r.label)}</b>${r.unit ? ` <span>(${esc(r.unit)})</span>` : ""}</th>${jobs.map((_, i) => {
-      const x = r.vals[i]; if (!x) return `<td class="ur-v none">—</td>`;
+      const x = r.vals[i]; if (!x) return `<td class="ur-v none">—</td>`; if (x.v === "") return `<td class="ur-v none"></td>`;
       const good = /^(normal|no leak|clean)$/i.test(x.v.split(" — ")[0]);
       return `<td class="ur-v ${x.bad ? "bad" : good ? "ok" : /^(needs|leak)/i.test(x.v) ? "warn" : ""}">${good && x.v.indexOf(" — ") < 0 ? "✓" : esc(x.v)}</td>`; }).join("")}</tr>`).join("");
     return `<div class="ur-chips" role="tablist" aria-label="Reading categories">${chips}</div>
