@@ -2379,7 +2379,8 @@
     ]);
     if (vr.error) throw vr.error;
     rpt.canSave = used !== RPT_BASE;
-    rpt.visits = (vr.data || []).filter(rsIn);
+    rs.reviewN = (vr.data || []).filter((v) => visitStage(v, null) === "review").length;   // waiting for approval: counted here, listed in Visits
+    rpt.visits = (vr.data || []).filter(rptIsReport);
     const ir = await db.from("invoices").select("visit_id,status").not("visit_id", "is", null).limit(5000);
     rpt.inv = new Map((ir.data || []).map((i) => [i.visit_id, i]));
     rpt.techs = tr.data || []; rpt.clients = cr.data || [];
@@ -2432,10 +2433,9 @@
 
   // ---------- Report Summary: one full-width list of every service report ----------
   // One row per visit, so a visit can never have two reports. Submitted visits show as For Review; the final report exists once the manager approves in Visits.
-  const rs = { q: "", tech: "", status: "", pend: false, from: "", to: "", sort: { key: "date", dir: -1 }, page: 1, size: 10, view: "table", info: new Map(), menu: null };
+  const rs = { reviewN: 0, q: "", tech: "", status: "", pend: false, from: "", to: "", sort: { key: "date", dir: -1 }, page: 1, size: 10, view: "table", info: new Map(), menu: null };
   const RS_FLAG = /^(needs repair|needs cleaning|leak found)/i;
-  const rsIn = (v) => rptIsReport(v) || visitStage(v, null) === "review";
-  const rsStatus = (v) => visitStage(v, rpt.inv?.get(v.id)) === "review" ? "review" : "approved";
+    const rsStatus = (v) => visitStage(v, rpt.inv?.get(v.id)) === "review" ? "review" : "approved";
   const rsDay = (v) => v.visit_date ? dspYmd(v.visit_date) : "";
   const rsTech = (v) => v.technician_name || rpt.techs.find((t) => t.id === v.technician_id)?.full_name || "";
   const rsSite = (v) => v.sublocation || v.clients?.address || "";
@@ -2521,7 +2521,7 @@
     const cur = rs.pend ? "pending" : rs.status || "all";
     const card = (key, ico, cls, label, val) => `<button type="button" class="rs-card ${cls}${cur === key ? " on" : ""}" data-rs-card="${key}" aria-pressed="${cur === key}"><span class="rs-cico">${ico}</span><span><small>${label}</small><b>${val}</b></span></button>`;
     document.getElementById("rs-cards").innerHTML =
-      card("all", rsIco.doc, "c-all", "Total Reports", base.length) + card("review", rsIco.clock, "c-rev", "For Review", n((v) => rsStatus(v) === "review")) +
+      card("all", rsIco.doc, "c-all", "Total Reports", base.length) + card("review", rsIco.clock, "c-rev", "For Review", rs.reviewN || 0) +
       card("approved", rsIco.check, "c-ok", "Approved", n((v) => rsStatus(v) === "approved")) + card("pending", rsIco.wrench, "c-pend", "With Pending Works", n((v) => rsPend(v) > 0));
   }
   function rsPager(total, pages) {
@@ -2572,7 +2572,7 @@
         <div class="rs-datewrap dsp-datewrap"><button type="button" class="rs-field rs-datebtn" id="rs-datebtn">${rsIco.cal}<span id="rs-rlabel">${esc(rsRangeLabel())}</span><span class="rs-caret">⌄</span></button>
           <div class="dsp-datepop hidden" id="rs-datepop"><label>From</label><input id="rs-from" type="date" value="${esc(rs.from)}"><label>To</label><input id="rs-to" type="date" value="${esc(rs.to)}"><div class="dsp-pop-act"><button type="button" class="btn ghost small" id="rs-alldates">All dates</button><button type="button" class="btn primary small" id="rs-dateok">Done</button></div></div></div>
         <label class="rs-field rs-sel">${rsIco.user}<select id="rs-tech" aria-label="Technician"><option value="">All Technicians</option>${rpt.techs.map((t) => `<option value="${esc(t.id)}" ${rs.tech === t.id ? "selected" : ""}>${esc(t.full_name)}</option>`).join("")}</select></label>
-        <label class="rs-field rs-sel"><select id="rs-status" aria-label="Status"><option value="">All Status</option><option value="review" ${rs.status === "review" ? "selected" : ""}>For Review</option><option value="approved" ${rs.status === "approved" ? "selected" : ""}>Approved</option></select></label>
+        <label class="rs-field rs-sel"><select id="rs-status" aria-label="Status"><option value="">All Status</option><option value="approved" ${rs.status === "approved" ? "selected" : ""}>Approved</option></select></label>
         <div class="rs-vw"><button type="button" data-rs-vw="table" class="${rs.view === "table" ? "on" : ""}" title="Table view" aria-label="Table view">${rsIco.list}</button><button type="button" data-rs-vw="grid" class="${rs.view === "grid" ? "on" : ""}" title="Grid view" aria-label="Grid view">${rsIco.grid}</button></div>
       </div>
       <div class="rs-main" id="rs-table"></div>`;
@@ -2984,7 +2984,7 @@
       if (t.closest("#rs-dateok")) { pop.classList.add("hidden"); return; }
       if (t.closest("#rs-alldates")) { rs.from = rs.to = ""; document.getElementById("rs-from").value = document.getElementById("rs-to").value = ""; document.getElementById("rs-rlabel").textContent = rsRangeLabel(); rs.page = 1; rsPaint(); return; }
       const card = t.closest("[data-rs-card]");
-      if (card) { const k = card.dataset.rsCard; rs.pend = k === "pending"; rs.status = k === "review" || k === "approved" ? k : ""; if (k === "all") { rs.q = ""; rs.tech = ""; rs.from = rs.to = ""; const g = (i) => document.getElementById(i); g("rs-q").value = ""; g("rs-tech").value = ""; g("rs-from").value = g("rs-to").value = ""; g("rs-rlabel").textContent = rsRangeLabel(); } document.getElementById("rs-status").value = rs.status; rs.page = 1; rsPaint(); return; }
+      if (card) { const k = card.dataset.rsCard; if (k === "review") { vsUi.sel = null; vsUi.status = "review"; render("visits"); return; } rs.pend = k === "pending"; rs.status = k === "review" || k === "approved" ? k : ""; if (k === "all") { rs.q = ""; rs.tech = ""; rs.from = rs.to = ""; const g = (i) => document.getElementById(i); g("rs-q").value = ""; g("rs-tech").value = ""; g("rs-from").value = g("rs-to").value = ""; g("rs-rlabel").textContent = rsRangeLabel(); } document.getElementById("rs-status").value = rs.status; rs.page = 1; rsPaint(); return; }
       const so = t.closest("[data-rs-sort]"); if (so) { const k = so.dataset.rsSort; rs.sort = { key: k, dir: rs.sort.key === k ? -rs.sort.dir : (k === "date" || k === "pend" || k === "units" ? -1 : 1) }; rsPaint(); return; }
       const pg = t.closest("[data-rs-page]"); if (pg && !pg.disabled) { rs.page = Number(pg.dataset.rsPage); rsPaint(); document.querySelector(".rs-tablewrap")?.scrollTo(0, 0); return; }
       const vw = t.closest("[data-rs-vw]"); if (vw) { rs.view = vw.dataset.rsVw; rsPaint(); return; }
