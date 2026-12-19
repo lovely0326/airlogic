@@ -283,6 +283,15 @@
   .ml-new { display: inline-block; margin-left: 6px; font-size: 10.5px; font-weight: 800; color: #0f766e; background: #e6f4f1; padding: 2px 7px; border-radius: 999px; vertical-align: middle; }
   .ml-c div { line-height: 1.5; } .ml-c .muted { color: #7b8794; }
   .ml-act { text-align: right; white-space: nowrap; }
+  .st-card { padding: 20px; max-width: 640px; margin-bottom: 16px; }
+  .st-hd { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+  .st-hd h3 { margin: 0 0 2px; } .st-hd .muted { font-size: 13px; }
+  .st-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .st-av { width: 38px; height: 38px; border-radius: 50%; background: #0f2a4a; color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 14px; flex: none; }
+  .st-nm { flex: 1; min-width: 0; } .st-nm b { display: block; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .st-pill { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: #e6f4f1; color: #0f766e; white-space: nowrap; }
+  .st-pill.senior_tech { background: #e8eefc; color: #1d4ed8; } .st-pill.manager { background: #fff3dc; color: #a16207; }
+  .st-dlg select { width: 100%; box-sizing: border-box; font: inherit; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
   .ml-dlg label { display: block; margin: 12px 0 4px; font-size: 13px; font-weight: 700; }
   .ml-dlg input, .ml-dlg textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; }
   .ml-dlg .ml-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } @media (max-width: 600px) { .ml-dlg .ml-2 { grid-template-columns: 1fr; } }
@@ -1530,18 +1539,10 @@
           <input id="set-pw" type="password" autocomplete="new-password" placeholder="At least 8 characters" style="display:block;width:100%;max-width:320px;margin:4px 0 10px">
           <button class="btn primary" id="set-pw-go">Update password</button> <span id="set-msg" class="muted"></span>
         </div>
-        ${isManager() ? `<div class="reg-card" style="padding:20px;max-width:640px;margin-bottom:16px">
-          <h3 style="margin:0 0 4px">Technicians &amp; staff</h3>
-          <div class="muted" style="margin-bottom:10px">Rename people and change their role. Only managers see this.</div>
-          <div id="st-list"><div class="muted">Loading…</div></div>
-          <h3 style="margin:18px 0 8px">Add technician</h3>
-          <div style="display:grid;gap:8px;max-width:360px">
-            <input id="st-name" placeholder="Full name" autocomplete="off">
-            <input id="st-email" type="email" placeholder="Email (used to sign in)" autocomplete="off">
-            <input id="st-pw" type="text" placeholder="Temporary password (min 8 characters)" autocomplete="off">
-            <select id="st-role"><option value="tech">Technician</option><option value="senior_tech">Senior Technician</option><option value="manager">Manager</option></select>
-            <div><button class="btn primary" id="st-add">Add technician</button> <span id="st-msg" class="muted"></span></div>
-          </div>
+        ${isManager() ? `<div class="reg-card st-card">
+          <div class="st-hd"><div><h3>Technicians &amp; staff</h3><div class="muted">People who can sign in to the website and the phone app</div></div>
+            <button class="btn primary" id="st-new">+ Add technician</button></div>
+          <div id="st-list"><div class="muted" style="padding:14px 0">Loading…</div></div>
         </div>` : ""}
         <div class="reg-card" style="padding:20px;max-width:640px">
           <h3 style="margin:0 0 10px">Sync options</h3>
@@ -2309,37 +2310,55 @@
   }
 
   const ROLE_OPTS = [["tech", "Technician"], ["senior_tech", "Senior Technician"], ["manager", "Manager"]];
+  const roleLabel = (r) => (ROLE_OPTS.find(([v]) => v === r) || [0, String(r || "").replace(/_/g, " ")])[1];
   async function wireStaff() {
     const box = $("#st-list"); if (!box) return;
+    let people = [];
+    const paint = () => {
+      box.innerHTML = people.map((p) => `<div class="st-row"><div class="st-av">${esc((p.full_name || "?").trim().charAt(0).toUpperCase())}</div>
+        <div class="st-nm"><b>${esc(p.full_name || "—")}</b></div><span class="st-pill ${esc(p.role)}">${esc(roleLabel(p.role))}</span>
+        <button class="btn ghost" data-st="${esc(p.id)}">Edit</button></div>`).join("") || `<div class="muted" style="padding:14px 0">No staff yet.</div>`;
+      box.querySelectorAll("[data-st]").forEach((b) => b.onclick = () => dlg(people.find((x) => x.id === b.dataset.st)));
+    };
     const load = async () => {
       const r = await db.from("profiles").select("id,full_name,role").order("full_name");
       if (r.error) { box.innerHTML = `<div class="muted">Could not load staff: ${esc(r.error.message)}</div>`; return; }
-      box.innerHTML = (r.data || []).map((p) => `<div class="st-row" data-id="${esc(p.id)}" style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
-        <input class="st-n" value="${esc(p.full_name || "")}" style="flex:1;min-width:150px">
-        <select class="st-r">${ROLE_OPTS.map(([v, l]) => `<option value="${v}" ${p.role === v ? "selected" : ""}>${l}</option>`).join("")}${ROLE_OPTS.some(([v]) => v === p.role) ? "" : `<option selected>${esc(p.role)}</option>`}</select>
-        <button class="btn ghost st-s">Save</button><span class="muted st-m"></span></div>`).join("") || `<div class="muted">No staff yet.</div>`;
-      box.querySelectorAll(".st-row").forEach((row) => row.querySelector(".st-s").onclick = async () => {
-        const name = row.querySelector(".st-n").value.trim(), role = row.querySelector(".st-r").value, m = row.querySelector(".st-m");
-        if (!name) { m.textContent = "Name is required."; return; }
-        const u = await db.from("profiles").update({ full_name: name, role }).eq("id", row.dataset.id);
-        m.textContent = u.error ? u.error.message : "Saved."; if (!u.error) toast("Staff updated.", "ok");
-      });
+      people = r.data || []; paint();
     };
+    const roleSel = (cur) => `<select id="st-f-role">${ROLE_OPTS.map(([v, l]) => `<option value="${v}" ${cur === v ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+    function dlg(p) {
+      openDialog(`<div class="ml-dlg st-dlg"><h1>${p ? "Edit staff" : "Add technician"}</h1>
+        <label for="st-f-name">Full name</label><input id="st-f-name" value="${esc(p?.full_name || "")}" autocomplete="off">
+        ${p ? "" : `<label for="st-f-email">Email (used to sign in)</label><input id="st-f-email" type="email" autocomplete="off">
+        <label for="st-f-pw">Temporary password</label><input id="st-f-pw" type="text" autocomplete="off" placeholder="At least 8 characters">
+        <div class="muted" style="font-size:12.5px;margin-top:4px">They can change it after signing in.</div>`}
+        <label for="st-f-role">Role</label>${roleSel(p?.role || "tech")}
+        <div class="err" id="st-err"></div>
+        <div class="row"><button class="btn ghost" id="st-cancel">Cancel</button><button class="btn primary" id="st-save">${p ? "Save changes" : "Add technician"}</button></div></div>`);
+      $("#st-f-name").focus(); $("#st-cancel").onclick = closeDialog;
+      $("#st-save").onclick = () => withBusy($("#st-save"), "Saving…", async () => {
+        const err = $("#st-err"); err.textContent = "";
+        const name = $("#st-f-name").value.trim(), role = $("#st-f-role").value;
+        if (!name) { err.textContent = "Name is required."; return; }
+        if (p) {
+          const u = await db.from("profiles").update({ full_name: name, role }).eq("id", p.id);
+          if (u.error) { err.textContent = u.error.message; return; }
+          closeDialog(); toast("Staff updated.", "ok"); await load(); return;
+        }
+        const email = $("#st-f-email").value.trim(), pw = $("#st-f-pw").value;
+        if (!/^\S+@\S+\.\S+$/.test(email)) { err.textContent = "Enter a valid email."; return; }
+        if (pw.length < 8) { err.textContent = "Password needs at least 8 characters."; return; }
+        // A separate, non-persistent client so the manager stays signed in.
+        const tmp = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+        const r = await tmp.auth.signUp({ email, password: pw, options: { data: { full_name: name } } });
+        if (r.error) { err.textContent = /disabled|not allowed/i.test(r.error.message) ? "Sign-ups are turned off in Supabase. Turn them on to add people here, or create the login in Supabase Authentication." : r.error.message; return; }
+        const id = r.data?.user?.id;
+        if (id) await db.from("profiles").upsert({ id, full_name: name, role }, { onConflict: "id" });
+        closeDialog(); toast("Technician added.", "ok"); await load();
+      });
+    }
+    $("#st-new").onclick = () => dlg(null);
     await load();
-    $("#st-add").onclick = () => withBusy($("#st-add"), "Adding…", async () => {
-      const name = $("#st-name").value.trim(), email = $("#st-email").value.trim(), pw = $("#st-pw").value, role = $("#st-role").value, m = $("#st-msg");
-      if (!name || !/^\S+@\S+\.\S+$/.test(email)) { m.textContent = "Enter a name and a valid email."; return; }
-      if (pw.length < 8) { m.textContent = "Password needs at least 8 characters."; return; }
-      // A separate, non-persistent client so the manager stays signed in.
-      const tmp = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
-      const r = await tmp.auth.signUp({ email, password: pw, options: { data: { full_name: name } } });
-      if (r.error) { m.textContent = /disabled|not allowed/i.test(r.error.message) ? "Sign-ups are turned off in Supabase. Turn them on to add people here, or create the login in Supabase Authentication." : r.error.message; return; }
-      const id = r.data?.user?.id;
-      if (id) { await db.from("profiles").upsert({ id, full_name: name, role }, { onConflict: "id" }); }
-      m.textContent = "Added. If email confirmation is on, they must confirm before signing in.";
-      ["st-name", "st-email", "st-pw"].forEach((k) => { $("#" + k).value = ""; });
-      toast("Technician added.", "ok"); await load();
-    });
   }
 
   function wirePage() {
