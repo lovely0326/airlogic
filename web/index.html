@@ -1530,6 +1530,19 @@
           <input id="set-pw" type="password" autocomplete="new-password" placeholder="At least 8 characters" style="display:block;width:100%;max-width:320px;margin:4px 0 10px">
           <button class="btn primary" id="set-pw-go">Update password</button> <span id="set-msg" class="muted"></span>
         </div>
+        ${isManager() ? `<div class="reg-card" style="padding:20px;max-width:640px;margin-bottom:16px">
+          <h3 style="margin:0 0 4px">Technicians &amp; staff</h3>
+          <div class="muted" style="margin-bottom:10px">Rename people and change their role. Only managers see this.</div>
+          <div id="st-list"><div class="muted">Loading…</div></div>
+          <h3 style="margin:18px 0 8px">Add technician</h3>
+          <div style="display:grid;gap:8px;max-width:360px">
+            <input id="st-name" placeholder="Full name" autocomplete="off">
+            <input id="st-email" type="email" placeholder="Email (used to sign in)" autocomplete="off">
+            <input id="st-pw" type="text" placeholder="Temporary password (min 8 characters)" autocomplete="off">
+            <select id="st-role"><option value="tech">Technician</option><option value="senior_tech">Senior Technician</option><option value="manager">Manager</option></select>
+            <div><button class="btn primary" id="st-add">Add technician</button> <span id="st-msg" class="muted"></span></div>
+          </div>
+        </div>` : ""}
         <div class="reg-card" style="padding:20px;max-width:640px">
           <h3 style="margin:0 0 10px">Sync options</h3>
           <label style="display:flex;flex-direction:row;gap:12px;align-items:flex-start;cursor:pointer;margin:0;text-transform:none;letter-spacing:0;font-size:14px;color:#0f172a"><input type="checkbox" id="set-live" ${on ? "checked" : ""} style="width:18px;height:18px;min-width:18px;flex:none;margin:2px 0 0;padding:0"><span style="display:block;text-align:left"><b style="font-size:14px;color:#0f172a">Automatic refresh</b><div class="muted" style="font-size:13px;font-weight:400;margin-top:2px">Every 30 seconds, bring in what technicians do on their phones (status, readings, findings, photos).${on ? "" : " Currently off: reload or press Refresh now."}</div></span></label>
@@ -2295,10 +2308,45 @@
     $("#ml-body").addEventListener("click", (e) => { const t = e.target.closest("[data-ml]"); if (t) mlDialog(t.dataset.ml); });
   }
 
+  const ROLE_OPTS = [["tech", "Technician"], ["senior_tech", "Senior Technician"], ["manager", "Manager"]];
+  async function wireStaff() {
+    const box = $("#st-list"); if (!box) return;
+    const load = async () => {
+      const r = await db.from("profiles").select("id,full_name,role").order("full_name");
+      if (r.error) { box.innerHTML = `<div class="muted">Could not load staff: ${esc(r.error.message)}</div>`; return; }
+      box.innerHTML = (r.data || []).map((p) => `<div class="st-row" data-id="${esc(p.id)}" style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
+        <input class="st-n" value="${esc(p.full_name || "")}" style="flex:1;min-width:150px">
+        <select class="st-r">${ROLE_OPTS.map(([v, l]) => `<option value="${v}" ${p.role === v ? "selected" : ""}>${l}</option>`).join("")}${ROLE_OPTS.some(([v]) => v === p.role) ? "" : `<option selected>${esc(p.role)}</option>`}</select>
+        <button class="btn ghost st-s">Save</button><span class="muted st-m"></span></div>`).join("") || `<div class="muted">No staff yet.</div>`;
+      box.querySelectorAll(".st-row").forEach((row) => row.querySelector(".st-s").onclick = async () => {
+        const name = row.querySelector(".st-n").value.trim(), role = row.querySelector(".st-r").value, m = row.querySelector(".st-m");
+        if (!name) { m.textContent = "Name is required."; return; }
+        const u = await db.from("profiles").update({ full_name: name, role }).eq("id", row.dataset.id);
+        m.textContent = u.error ? u.error.message : "Saved."; if (!u.error) toast("Staff updated.", "ok");
+      });
+    };
+    await load();
+    $("#st-add").onclick = () => withBusy($("#st-add"), "Adding…", async () => {
+      const name = $("#st-name").value.trim(), email = $("#st-email").value.trim(), pw = $("#st-pw").value, role = $("#st-role").value, m = $("#st-msg");
+      if (!name || !/^\S+@\S+\.\S+$/.test(email)) { m.textContent = "Enter a name and a valid email."; return; }
+      if (pw.length < 8) { m.textContent = "Password needs at least 8 characters."; return; }
+      // A separate, non-persistent client so the manager stays signed in.
+      const tmp = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+      const r = await tmp.auth.signUp({ email, password: pw, options: { data: { full_name: name } } });
+      if (r.error) { m.textContent = /disabled|not allowed/i.test(r.error.message) ? "Sign-ups are turned off in Supabase. Turn them on to add people here, or create the login in Supabase Authentication." : r.error.message; return; }
+      const id = r.data?.user?.id;
+      if (id) { await db.from("profiles").upsert({ id, full_name: name, role }, { onConflict: "id" }); }
+      m.textContent = "Added. If email confirmation is on, they must confirm before signing in.";
+      ["st-name", "st-email", "st-pw"].forEach((k) => { $("#" + k).value = ""; });
+      toast("Technician added.", "ok"); await load();
+    });
+  }
+
   function wirePage() {
     if (current === "masterlist") { wireMasterlist(); return; }
     if (current === "visits") { wireVisits(); return; }
     if (current === "settings") {
+      if (isManager()) wireStaff();
       $("#set-live").onchange = (e) => { try { localStorage.setItem("al-live", e.target.checked ? "on" : "off"); } catch (x) { /* ignore */ } toast(e.target.checked ? "Automatic refresh is on." : "Automatic refresh is off.", "ok"); render("settings"); };
       $("#set-refresh").onclick = () => { $("#set-ref-msg").textContent = "Refreshed " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + ". Open Service Report or Dispatch to see the latest."; };
       $("#set-pw-go").onclick = () => withBusy($("#set-pw-go"), "Updating…", async () => {
