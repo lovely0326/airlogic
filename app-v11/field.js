@@ -572,7 +572,7 @@
     const visits = all.filter((x) => isMine(x.visit));
     if (!visits.length) {
       const s = air.status();
-      return pageHd("Jobs", "Visits assigned to you") + `${st.user ? '<button type="button" class="btn teal nj-open" data-newjob>+ New Service Job</button>' : ""}<div class="notice">${s.code === "syncing" ? "Loading your visits…" : "No visits assigned to you yet. Open <b>More</b> and tap <b>Sync now</b> to check for new ones."}</div>`;
+      return pageHd("Jobs", "Visits assigned to you") + `<div class="notice">${s.code === "syncing" ? "Loading your visits…" : "No visits assigned to you yet. Open <b>More</b> and tap <b>Sync now</b> to check for new ones."}</div>`;
     }
     // Until the technician picks a filter themselves, open on the first one that has jobs, so a newly assigned
     // job for another day is not hidden behind an empty "Today".
@@ -586,7 +586,7 @@
         <label>From<input type="date" id="job-from" value="${esc(st.jobFrom)}" max="${esc(st.jobTo)}"></label>
         <label>To<input type="date" id="job-to" value="${esc(st.jobTo)}" min="${esc(st.jobFrom)}"></label>
       </div>` : "";
-    return pageHd("Jobs", "Visits assigned to you") + `${st.user ? '<button type="button" class="btn teal nj-open" data-newjob>+ New Service Job</button>' : ""}<div class="jobs-top${st.jobFilter === "custom" ? " tall" : ""}">
+    return pageHd("Jobs", "Visits assigned to you") + `<div class="jobs-top${st.jobFilter === "custom" ? " tall" : ""}">
       <div class="jsearch">${JIC.search}<input id="job-q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Client, job no., location, issue" aria-label="Search jobs by client, job number, location or issue" value="${esc(st.jobQuery)}"><button type="button" class="jclear" id="job-qx" aria-label="Clear search"${st.jobQuery ? "" : " hidden"}>${JIC.x}</button></div>
       <div class="job-filters" role="group" aria-label="Date filter">${chip("today", "Today")}${chip("upcoming", "Upcoming")}${chip("all", "All")}${chip("custom", "Custom", JIC.cal)}</div>
       ${range}
@@ -692,6 +692,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
         ${info ? `<div class="jd-info">${info}</div>` : ""}
         <div class="jd-status-row">${statusBadge(v)} <span class="jd-progress">${done} of ${total} units done · ${pct}%</span></div>
       </div>
+      ${st.user ? `<button type="button" class="btn nj-open" data-newjob="${esc(v.client_id || "")}">+ New Service Job</button>` : ""}
       ${st.user ? `<button type="button" class="btn teal jd-addeq" data-goadd="${esc(v.id)}">+ Add Equipment</button>` : ""}
       ${stage === "returned" ? `<div class="jd-review-notes">↩ <b>Reviewer notes:</b><br>${esc(v.review_notes)}</div>` : ""}
       ${total > 0 ? `<div class="jd-units-hd">Equipment (${total})</div>${filterBar}<div class="jd-units">${equipRows || `<div class="notice">${emptyMsg}</div>`}</div>` : `<div class="notice">No equipment is linked to this visit yet.<br><button class="btn teal" style="margin-top:10px" data-addunits="${esc(v.id)}">Load this client's equipment</button><div class="sub" id="addunits-msg" style="margin-top:8px"></div></div>`}
@@ -1924,7 +1925,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   }
 
   function bindPage(visits) {
-    const nj = page.querySelector("[data-newjob]"); if (nj) nj.onclick = () => { st.newJob = { data: null, client: "", picks: [] }; render(); };
+    page.querySelectorAll("[data-newjob]").forEach((nj) => nj.onclick = () => { st.newJob = { data: null, client: nj.dataset.newjob || "", picks: [] }; render(); });
     // Job card → job detail
     page.querySelectorAll("[data-job]").forEach((b) => b.onclick = () => openJobCard(b));
     // Back from job detail → always return to jobs list
