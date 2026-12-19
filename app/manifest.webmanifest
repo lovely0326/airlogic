@@ -1,6 +1,6 @@
 {
-  "name": "AirLogic Field Entry",
-  "short_name": "AirLogic",
+  "name": "AirLogic 1.0",
+  "short_name": "AirLogic 1.0",
   "start_url": "./mobile.html",
   "scope": "./",
   "display": "standalone",

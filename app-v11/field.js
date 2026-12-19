@@ -755,7 +755,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
         <div class="more-email">${esc(s.detail || (s.code === "synced" ? "Everything on this phone matches the website." : ""))}</div>
         <div class="more-email">Last confirmed by the server: ${esc(last)}${s.pending ? ` · ${s.pending} waiting` : ""}</div>
       </div>
-      <div class="pg-sub" style="margin:0 16px 10px">AirLogic Field v1.1</div>
+      <div class="pg-sub" style="margin:0 16px 10px">AirLogic v1.1</div>
       <button class="btn teal" id="sync-now" style="margin:0 16px 16px;width:calc(100% - 32px)">Sync now</button>
       ${confl ? `<div class="cf-list"><div class="cf-hd">Needs your decision</div>${confl}</div>` : ""}</div>`;
   }
