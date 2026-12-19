@@ -143,6 +143,7 @@
     if (!session) return null;
     let profile = null;
     if (navigator.onLine) { try { profile = (await sb.from("profiles").select("*").eq("id", session.user.id).single()).data; } catch (e) { /* use the saved copy */ } }
+    if (profile && profile.active === false) { try { await sb.auth.signOut(); } catch (e) { /* ignore */ } return null; }   // deactivated in Settings → User & Access
     const saved = await kvGet("profile");
     const u = profile ? {
       id: session.user.id, email: session.user.email, role: profile.role || "tech",
