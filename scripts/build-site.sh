@@ -7,6 +7,8 @@ set -euo pipefail
 rm -rf dist && mkdir dist
 # Mobile app → dist root
 cp -r app/. dist/
+# Phone app v1.1 (adds New Service Job; the stable app stays at the root) → dist/v1.1
+mkdir -p dist/v1.1 && cp -r app-v11/. dist/v1.1/
 # Desktop site → dist/admin
 mkdir -p dist/admin && cp -r web/. dist/admin/
 # Root redirect to mobile app
@@ -19,3 +21,4 @@ fi
 printf 'window.AIRLOGIC_CONFIG = { supabaseUrl: "%s", supabaseAnonKey: "%s"%s };\n' \
   "$SUPABASE_URL" "$SUPABASE_ANON_KEY" "$EMAILJS_BLOCK" > dist/config.js
 cp dist/config.js dist/admin/config.js
+cp dist/config.js dist/v1.1/config.js
