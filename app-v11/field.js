@@ -593,7 +593,7 @@
     const first = String(st.user?.name || "").split(" ")[0];
     const hero = `<div class="c-hero"><div class="c-hero-date">${esc(new Date().toLocaleDateString("en", { weekday: "long", day: "numeric", month: "long" }))}</div>
       <div class="c-hero-hi">${greet}${first ? ", " + esc(first) : ""}</div>
-      <div class="c-stats"><div><b>${tdy.length}</b><span>Jobs today</span></div><div><b>${wipN}</b><span>In progress</span></div><div><b>${pendU}</b><span>Units to do today</span></div></div></div>`;
+      <div class="c-stats"><div><b>${tdy.length}</b><span>Jobs today</span></div><div><b>${wipN}</b><span>In progress</span></div><div><b>${pendU}</b><span>To do</span></div></div></div>`;
     return hero + `<div class="jobs-top${st.jobFilter === "custom" ? " tall" : ""}">
       <div class="jsearch">${JIC.search}<input id="job-q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Client, job no., location, issue" aria-label="Search jobs by client, job number, location or issue" value="${esc(st.jobQuery)}"><button type="button" class="jclear" id="job-qx" aria-label="Clear search"${st.jobQuery ? "" : " hidden"}>${JIC.x}</button></div>
       <div class="job-filters" role="group" aria-label="Date filter">${chip("today", "Today")}${chip("upcoming", "Upcoming")}${chip("all", "All")}${chip("custom", "Custom", JIC.cal)}</div>
