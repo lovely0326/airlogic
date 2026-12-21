@@ -612,6 +612,55 @@
   .wa-cmp-n { flex: 1; font-size: 16px; font-weight: 600; } .wa-cmp-o { font-size: 14px; color: #54656f; } .wa-cmp-ar { color: #8696a0; }
   .wa-cmp-v { min-width: 48px; text-align: right; font-size: 17px; font-weight: 800; } .wa-cmp-v.same { color: #0b7a4b; } .wa-cmp-v.chg { color: #b45309; }
   .wa-cmp-note { padding: 10px 16px; font-size: 12px; color: #54656f; background: #f0f2f5; }
+
+  /* ===== Requested changes, 21 Dec: readings form, units header, visit summary, history client search ===== */
+  /* readings form: clearer headings, tighter rows, small save status at the top */
+  .mk .ph-title { display: flex; background: var(--accent); color: #fff; font-size: 14px; letter-spacing: .05em; padding: 9px 16px; border: 0; }
+  .mk .ph-title .ph-ic svg { width: 16px; height: 16px; }
+  .mk .ph-zone { background: #e6f4f3; color: var(--brand); font-size: 13px; font-weight: 800; letter-spacing: .05em; padding: 8px 16px; margin-top: 6px; border: 0; border-bottom: 1px solid #cfe7e5; }
+  .mk .ph-title + .ph-zone { margin-top: 0; }
+  .mk .rd { padding: 2px 16px; min-height: 0; }
+  .mk .rd .rd-hd { margin: 0; } .mk .rd label { margin: 0 0 1px; font-size: 14px; }
+  .mk .vc-row { padding: 0; min-height: 42px; gap: 8px; }
+  .mk .vc-label { font-size: 15px; }
+  .mk .rd-num { margin-bottom: 2px; }
+  .mk .rd .rd-num input[data-num] { padding: 4px 6px; }
+  .mk-clock { padding: 4px 16px; font-size: 12px; }
+  .mk-hd { padding: 0 16px 8px; }
+  .mk-back { min-height: 30px; padding: 2px 0; }
+  .mk-dev { font-size: 16px; } .mk-sub { font-size: 11px; margin-top: 0; }
+  .mk-st { margin: 0; padding: 0; min-height: 0; font-size: 11px; font-weight: 600; color: #a9bdd3 !important; white-space: nowrap; }
+  .mk .msg { padding: 0; }
+  /* numbered section buttons: done = green with tick, current = ringed, not done = outlined */
+  .ph-dots { gap: 6px; }
+  .ph-dot { width: 34px; height: 34px; background: #fff; color: #5b6470; border: 2px solid #cdd3dc; font-size: 14px; }
+  .ph-dot.done { background: #1a7f4b; border-color: #1a7f4b; color: #fff; }
+  .ph-dot.done::after { content: "✓"; position: absolute; font-size: 9px; margin: -22px -26px 0 0; display: none; }
+  .ph-dot.on { background: var(--brand); border-color: var(--brand); color: #fff; box-shadow: 0 0 0 3px rgba(15,42,71,.2); }
+  .ph-dot.on.done { background: #1a7f4b; border-color: var(--brand); }
+  /* units: compact info card, no read-only badge */
+  .ur-hd { padding: 8px 12px !important; margin-bottom: 6px !important; }
+  .ur-hd .jd-client { font-size: 16px; } .ur-hd .jd-ref { font-size: 12px; margin-top: 1px; }
+  .ur-tabs { margin-top: 0; margin-bottom: 8px; } .ur-tab { min-height: 42px; }
+  /* visit summary: smaller client card, small Add, aligned Mark Done */
+  .jd-hd { padding: 10px 12px; margin-bottom: 8px; }
+  .jd-hd .jd-client { font-size: 18px; } .jd-hd .jd-ref, .jd-hd .jd-time, .jd-hd .jd-info { font-size: 12px; margin-top: 1px; line-height: 1.45; }
+  .jd-hd .jd-status-row { margin-top: 6px; }
+  .jd-quick { margin-top: 8px; gap: 6px; } .jd-q { min-height: 36px; font-size: 13px; }
+  .jd-eqhd { display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 4px 14px; }
+  .jd-addsm { min-height: 36px; padding: 0 12px; border: 1.5px solid var(--accent); border-radius: 999px; background: #fff; color: var(--accent); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .jd-uside { align-items: stretch; min-width: 104px; gap: 4px; padding: 8px 12px 8px 0; }
+  .jd-uside .jd-state { text-align: center; }
+  .jd-uside .jd-markdone { min-height: 36px; padding: 0 12px; font-size: 13px; width: 100%; }
+  /* history: searchable client picker */
+  .hc { position: relative; flex: none; width: 52%; }
+  .hc-in { width: 100%; min-height: 44px; border: 1.5px solid #cdd3dc; border-radius: 12px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; padding: 0 12px; color: var(--text); }
+  .hc-in:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(15,138,134,.15); }
+  .hc-list { position: absolute; right: 0; top: 48px; z-index: 40; width: min(320px, 86vw); max-height: 260px; overflow-y: auto; -webkit-overflow-scrolling: touch; background: #fff; border: 1px solid var(--sep); border-radius: 12px; box-shadow: 0 8px 24px rgba(15,23,42,.2); }
+  .hc-list[hidden] { display: none; }
+  .hc-opt { display: block; width: 100%; min-height: 46px; padding: 8px 14px; border: 0; border-bottom: 1px solid #f0f2f4; background: #fff; text-align: left; font: inherit; font-size: 15px; color: var(--text); cursor: pointer; }
+  .hc-opt.on { background: var(--accent-soft); font-weight: 700; } .hc-opt:active { background: var(--accent-soft); }
+  .hc-none { padding: 14px; font-size: 14px; color: var(--sub); }
 </style>
 </head>
 <body>

@@ -442,7 +442,7 @@
     if (unit) {                                                   // screen 3: one unit, view-only
       const sum = [unit.equipment_brands?.name, unit.model, unit.serial_number ? "SN " + unit.serial_number : "", unit._sub].filter(Boolean).join(" • ");
       page.innerHTML = `<button class="back" data-uback>← ${esc(client.name)}</button>
-        <div class="jd-hd"><div class="jd-client">${esc(unit.name)}</div><div class="jd-ref">${esc(sum)}</div><div class="jd-status-row"><span class="ur-ro">🔒 Read-only</span></div></div>
+        <div class="jd-hd ur-hd"><div class="jd-client">${esc(unit.name)}</div><div class="jd-ref">${esc(sum)}</div></div>
         <div class="ur-tabs" role="tablist"><button class="ur-tab ${st.etab !== "details" ? "on" : ""}" data-etab="readings">Readings</button><button class="ur-tab ${st.etab === "details" ? "on" : ""}" data-etab="details">Unit Details</button></div>
         <div id="ur-body"><div class="notice">Loading readings…</div></div>`;
       page.querySelector("[data-uback]").onclick = () => { st.ueq = null; st.etab = null; st.rsec = null; render(); };
@@ -667,7 +667,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
           ? `<div class="jd-ufoot is-done"><div class="jd-done-info"><b>Done</b> · ${esc(j.completed_by_name || "Technician")}${doneAt ? " · " + esc(doneAt) : ""}${j._donePending ? ` <span class="pend-tag">● not sent</span>` : ""}${j._doneConflict ? ` <span class="pend-tag bad">⚠ check</span>` : ""}</div>${locked ? "" : `<button type="button" class="jd-reopen" data-reopen="${esc(vid)}:${esc(j.id)}">Reopen</button>`}</div>`
           : "";
         // A submitted visit can still have units marked done by a reviewer (manager / senior technician).
-        const mark = !isDone && (!locked || (stage === "review" && canManageEquip())) ? `<button type="button" class="jd-markdone" data-markdone="${esc(vid)}:${esc(j.id)}" aria-label="Close ${esc(eq?.name || "unit")}">✓ Close Job</button>` : "";
+        const mark = !isDone && (!locked || (stage === "review" && canManageEquip())) ? `<button type="button" class="jd-markdone" data-markdone="${esc(vid)}:${esc(j.id)}" aria-label="Mark ${esc(eq?.name || "unit")} done">✓ Mark Done</button>` : "";
         return `<div class="jd-ucard ${isDone ? "jd-unit-done" : ""}"><div class="jd-urow"><button class="jd-unit-row" data-vunit="${esc(vid)}:${esc(j.id)}"
           data-equip-id="${esc(eq?.id || "")}"
           data-equip-name="${esc(eq?.name || "")}"
@@ -682,8 +682,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       return `<div class="unit-sub-hd">${esc(loc.toUpperCase())} · ${locDone}/${all.length} done</div>${rows}`;
     }).join("");
     const canSubmit = !locked && done === total && total > 0;
-    const tabSel = st.jdInfo ? "info" : flt === "pending" ? "pending" : "units";
-    const filterBar = total > 0 ? `<div class="jd-tabs" role="tablist" aria-label="Job sections">${[["units", `Units ${done}/${total}`], ["info", "Info"], ["pending", `Pending works ${total - done}`]].map(([k, l]) => `<button type="button" role="tab" aria-selected="${tabSel === k}" class="jd-tab ${tabSel === k ? "on" : ""}" data-jtab="${k}">${l}</button>`).join("")}</div>` : "";
+    const filterBar = total > 0 ? `<div class="jd-filters" role="tablist" aria-label="Show equipment">${[["all", "All", total], ["pending", "Pending", total - done], ["done", "Completed", done]].map(([k, l, n]) => `<button type="button" role="tab" aria-selected="${flt === k}" class="jd-filter ${flt === k ? "on" : ""}" data-jfilter="${k}">${l} <span>${n}</span></button>`).join("")}</div>` : "";
     const emptyMsg = flt === "pending" ? "All equipment on this visit is done. ✅" : flt === "done" ? "No equipment marked done yet." : "";
     const c = v.clients || {};
     const concern = v.customer_concern || v.request_details || v.service_details || "";
@@ -703,9 +702,9 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
         <div class="jd-quick">${c.phone ? `<a class="jd-q" href="tel:${esc(String(c.phone).replace(/[^+\d]/g, ""))}">Call</a>` : `<span class="jd-q off">Call</span>`}${c.address ? `<a class="jd-q" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(c.address)}">Directions</a>` : `<span class="jd-q off">Directions</span>`}<button type="button" class="jd-q" data-jhist="${esc(c.name || "")}">History</button></div>
       </div>
       ${stage === "returned" ? `<div class="jd-review-notes">↩ <b>Reviewer notes:</b><br>${esc(v.review_notes)}</div>` : ""}
-      ${total > 0 ? `${filterBar}${st.jdInfo ? `<div class="card ud-card"><div class="ud-row"><span>Customer concern</span><b>${esc(concern || "None noted")}</b></div><div class="ud-row"><span>Contact</span><b>${esc(c.contact_person || "—")}</b></div><div class="ud-row"><span>Phone</span><b>${esc(c.phone || "—")}</b></div><div class="ud-row"><span>Address</span><b>${esc(c.address || "—")}</b></div><div class="ud-row"><span>Reference</span><b>${esc(v.reference || "—")}</b></div></div>` : `<div class="jd-units">${equipRows || `<div class="notice">${emptyMsg}</div>`}</div>`}` : `<div class="notice">No equipment is linked to this visit yet.<br><button class="btn teal" style="margin-top:10px" data-addunits="${esc(v.id)}">Load this client's equipment</button><div class="sub" id="addunits-msg" style="margin-top:8px"></div></div>`}
-      ${!canSubmit && !locked && total > 0 ? `<div class="sub" style="color:#6b7587;margin:8px 2px">Tap Close Job on each unit to submit this visit (${done} of ${total} done).</div>` : ""}
-      ${st.user || canSubmit ? `<div class="jd-bar">${st.user ? `<button type="button" class="btn teal jd-bar-main" data-goadd="${esc(v.id)}">+ Add Equipment</button><button type="button" class="btn jd-bar-2 nj-open" data-newjob="${esc(v.client_id || "")}">+ New Job</button>` : ""}${locked ? "" : canSubmit ? `<button class="btn dark jd-bar-2" data-submitjob="${esc(vid)}">Close out</button>` : `<button type="button" class="btn jd-bar-2 jd-co-off" data-closeout-left="${total - done}">Close out</button>`}</div>` : ""}`;
+      ${total > 0 ? `<div class="jd-units-hd jd-eqhd"><span>Equipment (${total})</span>${st.user ? `<button type="button" class="jd-addsm" data-goadd="${esc(v.id)}">+ Add</button>` : ""}</div>${filterBar}<div class="jd-units">${equipRows || `<div class="notice">${emptyMsg}</div>`}</div>` : `<div class="notice">No equipment is linked to this visit yet.<br><button class="btn teal" style="margin-top:10px" data-addunits="${esc(v.id)}">Load this client's equipment</button><div class="sub" id="addunits-msg" style="margin-top:8px"></div></div>`}
+      ${!canSubmit && !locked && total > 0 ? `<div class="sub" style="color:#6b7587;margin:8px 2px">Tap Mark Done on each unit to submit this visit (${done} of ${total} done).</div>` : ""}
+      ${st.user || canSubmit ? `<div class="jd-bar">${st.user ? `<button type="button" class="btn jd-bar-2 nj-open" data-newjob="${esc(v.client_id || "")}">+ New Job</button>` : ""}${locked ? "" : canSubmit ? `<button class="btn teal jd-bar-main" data-submitjob="${esc(vid)}">Close out</button>` : `<button type="button" class="btn jd-bar-main jd-co-off" data-closeout-left="${total - done}">Close out</button>`}</div>` : ""}`;
   }
 
   function reviewView(visits) {
@@ -913,7 +912,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     if (!d.units.length) return `<div class="notice">No units on this phone yet. Connect to the internet and tap <b>Download</b>.</div>`;
     const s = histState(d);
     return pageHd("History", "Past service visits for each unit") + `<div class="h-hd"><div class="h-hd-l"><div class="h-name">${esc(s.cur)}</div><div class="h-count" id="h-count">${s.mineAll.length} ${s.mineAll.length === 1 ? "device" : "devices"}</div></div>
-      ${s.clients.length > 1 ? `<select class="hist-pick" data-hist-client aria-label="Choose client">${s.clients.map((c) => `<option value="${esc(c)}" ${c === s.cur ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>` : ""}</div>
+      ${s.clients.length > 1 ? `<div class="hc"><input type="text" class="hc-in" id="hc-in" role="combobox" aria-expanded="false" aria-controls="hc-list" autocomplete="off" placeholder="Search client or company" value="${esc(s.cur)}" aria-label="Client or company"><div class="hc-list" id="hc-list" role="listbox" hidden></div></div>` : ""}</div>
       <input id="h-search" class="u-search" type="search" placeholder="Search equipment or serial number" aria-label="Search equipment, model or serial number" autocomplete="off" enterkeyhint="search" value="${esc(st.histQ || "")}">
       <div class="ur-chips h-chips" id="h-chips">${histChipsHtml(s)}</div>
       <div id="h-list">${histListHtml(d, s)}</div>`;
@@ -934,8 +933,22 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   }
   function wireHistory() {
     wireHistList();
-    const pick = page.querySelector("[data-hist-client]");
-    if (pick) pick.onchange = () => { st.histClient = pick.value; st.histSub = null; st.histQ = ""; render(); };
+    const hin = document.getElementById("hc-in"), hl = document.getElementById("hc-list");
+    if (hin && hl) {
+      const all = histState(st.histData).clients, cur = hin.value;
+      const show = (q) => {
+        const t = q.trim().toLowerCase(), list = t ? all.filter((c) => c.toLowerCase().includes(t)) : all;
+        hl.innerHTML = list.length ? list.map((c) => `<button type="button" role="option" class="hc-opt${c === cur ? " on" : ""}" data-hc="${esc(c)}">${esc(c)}</button>`).join("") : `<div class="hc-none">No client matches “${esc(q.trim())}”</div>`;
+        hl.hidden = false; hin.setAttribute("aria-expanded", "true");
+      };
+      const hide = () => { hl.hidden = true; hin.setAttribute("aria-expanded", "false"); };
+      hin.onfocus = () => { hin.select(); show(""); };
+      hin.oninput = () => show(hin.value);
+      hl.onpointerdown = (e) => e.preventDefault();   // keep the keyboard up while picking
+      hl.onclick = (e) => { const b = e.target.closest("[data-hc]"); if (!b) return; hide(); hin.blur(); st.histClient = b.dataset.hc; st.histSub = null; st.histQ = ""; render(); };
+      hin.onblur = () => { hide(); hin.value = cur; };
+      hin.onkeydown = (e) => { if (e.key === "Enter") { const f = hl.querySelector("[data-hc]"); if (f) f.click(); } else if (e.key === "Escape") hin.blur(); };
+    }
     const q = document.getElementById("h-search");
     if (q) q.oninput = () => { st.histQ = q.value; histRepaint(); };
   }
@@ -1193,7 +1206,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     if (k.kind === "measure") {
       const stdT = c.standard && c.standard !== "—" ? esc(c.standard) : "";
       return `<div class="rd" data-line="${id}" data-kind="measure" data-unit="${esc(k.unit)}"><div class="rd-hd"><label for="m-${id}">${esc(keyNo(c) === 10 ? "Amp Draw" : c.label)}</label>${flag}</div>
-        <div class="rd-num"><input id="m-${id}" data-num inputmode="decimal" autocomplete="off" value="${esc(numPart(c.value, k.unit))}" ${locked ? "readonly" : ""} placeholder="0.0"><span class="rd-unit">${esc(k.unit)}</span>${stdT ? `<span class="rd-std">${stdT}</span>` : ""}</div></div>`;
+        <div class="rd-num"><input id="m-${id}" data-num inputmode="decimal" autocomplete="off" value="${esc(numPart(c.value, k.unit))}" ${locked ? "readonly" : ""} placeholder="0.0"><span class="rd-unit">${esc(k.unit)}</span></div></div>`;
     }
     if (k.kind === "notes") {
       return `<div class="rd" data-line="${id}" data-kind="text">${flag}<textarea id="m-${id}" data-text rows="3" aria-label="${esc(c.label)}" ${locked ? "readonly" : ""} placeholder="Additional observations, findings, recommendations…">${esc(c.value ?? "")}</textarea></div>`;
@@ -1261,13 +1274,12 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const main = live.map((p, i) => `<div class="rd-pane" role="group" data-step="${i}" ${i === cur ? "" : "hidden"}><div class="ph-title"><span class="ph-ic">${ICONS[i] || "•"}</span>${esc(p.t)}</div>${p.gs.map((g) => gHtml(g)).join("")}</div>`).join("");
     const nm = [eq.name, serial ? "···" + serial : ""].filter(Boolean).join(" ");
     return `<div class="mk"><div class="mk-clock" id="mk-clock">—</div>
-      <div class="mk-hd"><div class="mk-row"><button class="mk-back" data-back-unit>‹ Back to Visit Summary</button></div>
+      <div class="mk-hd"><div class="mk-row"><button class="mk-back" data-back-unit>‹ Back to Visit Summary</button><span class="msg mk-st" id="msg" role="status" aria-live="polite"></span></div>
         <button type="button" class="mk-dev" data-unit-hist="${esc(eq.id || j.equipment_id || "")}">${esc(nm)} <span class="mk-hint">↗ History</span></button>
         <div class="mk-sub">${esc(eq.sublocations?.name || "")}</div></div>
       ${locked ? `<div class="notice" style="margin:8px 12px">This visit is ${esc(STAGES[stageOf(x.visit)][1].toLowerCase())}, so it can't be edited.</div>` : ""}
       ${(j.checklist_lines || []).length ? "" : `<div class="notice" style="margin:8px 12px">This unit has no inspection form yet. Tap <b>Sync</b> while online.</div>`}
-      ${main}
-      <div class="msg" id="msg"></div></div>` + unitFindingsCard(x, j);
+      ${main}</div>` + unitFindingsCard(x, j);
   }
 
   // ---------- loading feedback ----------
@@ -1472,7 +1484,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const [vid, jid] = ref.split(":"), top = page.scrollTop;
     try {
       const x = (await air.view()).find((v) => v.visit.id === vid), j = x?.jobs.find((q) => q.id === jid);
-      if (await air.setJobDone(vid, jid, isDone)) toast(isDone ? `${j?.equipment?.name || "Unit"} closed.` : `${j?.equipment?.name || "Unit"} reopened.`);
+      if (await air.setJobDone(vid, jid, isDone)) toast(isDone ? `${j?.equipment?.name || "Unit"} marked done.` : `${j?.equipment?.name || "Unit"} reopened.`);
     } catch (e) { alert(e.message); }
     await render(); page.scrollTop = top;
   }
@@ -1514,17 +1526,17 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       if (!row || norm(row.value) === val) continue;
       if (await air.setLine(x.visit.id, id, val)) changed++;
     }
-    if (!changed) { msg.style.color = "#6b7587"; msg.textContent = "No changes to save."; return; }
+    if (!changed) { msg.style.color = "#6b7587"; msg.textContent = "✓ Up to date"; return; }
     await air.startVisit(x.visit.id);
     msg.style.color = "#6b7587";
-    msg.textContent = navigator.onLine ? "Saved on this phone. Sending to the website…" : "Saved on this phone. It will sync when you're online.";
+    msg.textContent = navigator.onLine ? "● Saved · sending…" : "● Saved on phone · will sync";
     if (!navigator.onLine) return;
     let s = await air.sync("save");
     if (s.pending && s.code !== "failed") s = await air.sync("save");   // an edit made while a sync was running
     if (!document.getElementById("msg")) return;
-    if (s.code === "synced") { msg.style.color = "#1a7f4b"; msg.textContent = "Saved and synced with the website."; }
-    else if (s.conflicts) { msg.style.color = "#b42318"; msg.textContent = "Saved here, but the website has a different value for some readings. Open More › Sync to choose."; }
-    else { msg.style.color = "#6b7587"; msg.textContent = "Saved on this phone. " + (s.detail || "It will be sent shortly."); }
+    if (s.code === "synced") { msg.style.color = "#1a7f4b"; msg.textContent = "✓ Saved & synced"; }
+    else if (s.conflicts) { msg.style.color = "#b42318"; msg.textContent = "Saved · check More › Sync"; }
+    else { msg.style.color = "#6b7587"; msg.textContent = "● Saved on phone" }
   }
 
   // ---------- nav ----------
@@ -1977,7 +1989,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     page.querySelectorAll("[data-reopen]").forEach((b) => b.onclick = () => markUnitDone(b.dataset.reopen, false));
     page.querySelectorAll("[data-jtab]").forEach((b) => b.onclick = () => { const top = page.scrollTop; const k = b.dataset.jtab; st.jdInfo = k === "info"; st.eqFilter = k === "pending" ? "pending" : "all"; render().then(() => { page.scrollTop = top; }); });
     page.querySelectorAll("[data-jhist]").forEach((b) => b.onclick = () => { st.histClient = b.dataset.jhist; st.histSub = null; st.histQ = ""; st.tab = "history"; st.jobId = null; render(); });
-    page.querySelectorAll("[data-closeout-left]").forEach((b) => b.onclick = () => toast(`Close the ${b.dataset.closeoutLeft} remaining unit${b.dataset.closeoutLeft === "1" ? "" : "s"} first.`));
+    page.querySelectorAll("[data-closeout-left]").forEach((b) => b.onclick = () => toast(`Mark the ${b.dataset.closeoutLeft} remaining unit${b.dataset.closeoutLeft === "1" ? "" : "s"} done first.`));
     page.querySelectorAll("[data-jfilter]").forEach((b) => b.onclick = () => { const top = page.scrollTop; st.eqFilter = b.dataset.jfilter; render().then(() => { page.scrollTop = top; }); });
     wireGoAdd();
     page.querySelectorAll("[data-addunits]").forEach((b) => b.onclick = async () => {
