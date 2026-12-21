@@ -1,7 +1,7 @@
 /* AirLogic v1.1 design system (Template C). One file for the look of the phone app.
    Loaded after the base styles in mobile.html, so these rules win. See DESIGN.md for the rules.
    Tokens (colors, radius) are the CSS variables in mobile.html :root: --brand --accent --accent-soft --bg --card --sep --text --sub --ok --warn --bad --radius */
-:root { --ds-navy: #0f2a47; --ds-navy-2: #1d416a; --ds-navy-text: #a9bdd3; --ds-teal: #0f8a86; --ds-ok: #1a7f4b; --ds-warn: #b45309; --ds-tap: 44px; }
+:root { --ds-navy: #0f2a47; --ds-navy-2: #1d416a; --ds-navy-text: #a9bdd3; --ds-teal: #0f8a86; --ds-ok: #1a7f4b; --ds-warn: #b45309; --ds-tap: 44px; --ds-purple: #5b3fd0; --ds-purple-soft: #ede9fe; --ds-ok-soft: #e3f6ea; --ds-warn-soft: #fff4e0; --ds-red: #c0392b; }
   /* ===== Template C (approved 21 Dec 2026): navy headers, status pills, progress bars, one action bar per screen ===== */
   .c-hero { margin: -14px -16px 12px; padding: calc(10px + env(safe-area-inset-top)) 18px 16px; background: var(--brand); color: #fff; }
   .c-hero-date { font-size: 13px; color: #a9bdd3; }
@@ -118,3 +118,46 @@
   .c-stats > div { display: flex; align-items: baseline; gap: 6px; padding: 6px 10px; border-radius: 10px; }
   .c-stats b { font-size: 18px; display: inline; }
   .c-stats span { font-size: 11px; margin: 0; line-height: 1.15; }
+
+  /* ===== Job Details actions + Quotation (v1.1, 21 Dec 2026) ===== */
+  .jd-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 10px; }
+  .jd-act { min-height: var(--ds-tap); display: flex; align-items: center; justify-content: center; gap: 6px; border: 1.5px solid var(--sep); border-radius: 12px; background: var(--card); color: var(--brand); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; padding: 0 6px; }
+  .jd-act.on { border-color: var(--brand); }
+  .jd-act-q { background: var(--ds-purple); border-color: var(--ds-purple); color: #fff; }
+  .jd-qbar { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 0 10px; padding: 0 12px; border: 1.5px solid var(--ok); border-radius: 12px; background: var(--ds-ok-soft); color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+  .jd-qbar.warn { border-color: var(--warn); background: var(--ds-warn-soft); }
+  .jd-qchk { width: 22px; height: 22px; border-radius: 50%; background: var(--ok); color: #fff; display: grid; place-items: center; flex: none; }
+  .jd-qbar.warn .jd-qchk { background: var(--warn); }
+  .jd-qtot { margin-left: auto; white-space: nowrap; }
+  .jd-qtot b { font-size: 16px; }
+  .jd-qgo { font-size: 20px; color: var(--sub); }
+  .jd-bar .jd-bar-main { flex: 1 1 100%; width: 100%; }
+  .q-hd { margin: -14px -16px 12px; padding: calc(12px + env(safe-area-inset-top)) 16px 12px; background: var(--brand); color: #fff; font-size: 20px; font-weight: 800; display: flex; align-items: center; gap: 12px; }
+  .q-back { border: 0; background: none; color: #fff; font-size: 24px; line-height: 1; padding: 6px 8px 6px 0; cursor: pointer; }
+  .q-client { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--sep); border-radius: var(--radius); background: var(--card); }
+  .q-client b { display: block; font-size: 17px; } .q-client small { color: var(--sub); font-size: 13px; }
+  .q-bi { width: 40px; height: 40px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; flex: none; }
+  .q-lab { margin: 14px 2px 6px; font-size: 15px; font-weight: 800; } .q-lab small { color: var(--sub); font-weight: 500; font-size: 12px; }
+  .q-types { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .q-type { min-height: var(--ds-tap); display: flex; align-items: center; justify-content: center; gap: 6px; border: 1.5px solid var(--sep); border-radius: 12px; background: var(--card); color: var(--text); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .q-type.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .q-items { border: 1px solid var(--sep); border-radius: var(--radius); background: var(--card); padding: 4px 10px; }
+  .q-row { display: grid; grid-template-columns: minmax(0, 1.5fr) auto auto auto; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--sep); }
+  .q-row:last-child { border-bottom: 0; }
+  .q-sel { min-width: 0; min-height: 40px; border: 1px solid var(--sep); border-radius: 10px; background: var(--card); font: inherit; font-size: 14px; padding: 0 6px; color: var(--text); }
+  .q-qty { display: inline-flex; align-items: center; border: 1px solid var(--sep); border-radius: 10px; overflow: hidden; }
+  .q-qty button { width: 32px; min-height: 38px; border: 0; background: var(--bg); font: inherit; font-size: 18px; font-weight: 700; cursor: pointer; }
+  .q-qty b { min-width: 26px; text-align: center; font-size: 15px; }
+  .q-amt { min-width: 62px; text-align: right; font-weight: 800; font-size: 14px; }
+  .q-del { border: 0; background: none; color: var(--bad); width: 32px; min-height: 38px; cursor: pointer; }
+  .q-add { display: block; margin: 10px auto 0; min-height: 40px; padding: 0 22px; border: 1.5px solid var(--accent); border-radius: 999px; background: var(--card); color: var(--accent); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .q-warn { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: var(--ds-warn-soft); color: var(--warn); font-size: 13px; }
+  .q-prepay { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 14px; }
+  .q-note { margin-top: 8px; font-size: 13px; color: var(--sub); }
+  .q-sum { margin-top: 12px; border: 1px solid var(--sep); border-radius: var(--radius); overflow: hidden; background: var(--card); }
+  .q-sum > div { display: flex; justify-content: space-between; padding: 8px 12px; font-size: 14px; }
+  .q-sum .q-total { background: var(--ds-ok-soft); padding: 12px; font-size: 17px; font-weight: 800; }
+  .q-sum .q-total b { font-size: 24px; }
+  .q-rem { width: 100%; border: 1px solid var(--sep); border-radius: 12px; padding: 10px; font: inherit; font-size: 14px; background: var(--card); resize: vertical; }
+  .q-bar { position: sticky; bottom: 0; margin: 8px -16px -14px; padding: 10px 16px; background: rgba(255,255,255,.97); border-top: 1px solid var(--sep); }
+  .q-bar .btn { width: 100%; min-height: 52px; font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px; }

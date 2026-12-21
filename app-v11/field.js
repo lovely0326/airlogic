@@ -699,12 +699,108 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
         <div class="jd-time">📅 ${esc(fmtDate(when(v)))}${end}${v.priority && v.priority !== "normal" ? ` <span class="prio">${esc(v.priority)}</span>` : ""}</div>
         ${info ? `<div class="jd-info">${info}</div>` : ""}
         <div class="jd-status-row">${statusBadge(v)} <span class="jd-progress">${done} of ${total} units done · ${pct}%</span></div>
-        <div class="jd-quick">${c.phone ? `<a class="jd-q" href="tel:${esc(String(c.phone).replace(/[^+\d]/g, ""))}">Call</a>` : `<span class="jd-q off">Call</span>`}${c.address ? `<a class="jd-q" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(c.address)}">Directions</a>` : `<span class="jd-q off">Directions</span>`}<button type="button" class="jd-q" data-jhist="${esc(c.name || "")}">History</button></div>
       </div>
+      <div class="jd-actions"><button type="button" class="jd-act nj-open" data-newjob="${esc(v.client_id || "")}">${QI.plus}<span>Add Job</span></button><button type="button" class="jd-act ${st.jdView === "equip" ? "on" : ""}" data-jview="equip">${QI.layers}<span>Equipment</span></button><button type="button" class="jd-act jd-act-q" data-quote="${esc(vid)}">${QI.doc}<span>Quotation</span></button></div>
+      ${quoteBarHtml(x.quote)}
       ${stage === "returned" ? `<div class="jd-review-notes">↩ <b>Reviewer notes:</b><br>${esc(v.review_notes)}</div>` : ""}
       ${total > 0 ? `<div class="jd-units-hd jd-eqhd"><span>Equipment (${total})</span>${st.user ? `<button type="button" class="jd-addsm" data-goadd="${esc(v.id)}">+ Add</button>` : ""}</div>${filterBar}<div class="jd-units">${equipRows || `<div class="notice">${emptyMsg}</div>`}</div>` : `<div class="notice">No equipment is linked to this visit yet.<br><button class="btn teal" style="margin-top:10px" data-addunits="${esc(v.id)}">Load this client's equipment</button><div class="sub" id="addunits-msg" style="margin-top:8px"></div></div>`}
       ${!canSubmit && !locked && total > 0 ? `<div class="sub" style="color:#6b7587;margin:8px 2px">Tap Mark Done on each unit to submit this visit (${done} of ${total} done).</div>` : ""}
-      ${st.user || canSubmit ? `<div class="jd-bar">${st.user ? `<button type="button" class="btn jd-bar-2 nj-open" data-newjob="${esc(v.client_id || "")}">+ New Job</button>` : ""}${locked ? "" : canSubmit ? `<button class="btn teal jd-bar-main" data-submitjob="${esc(vid)}">Close out</button>` : `<button type="button" class="btn jd-bar-main jd-co-off" data-closeout-left="${total - done}">Close out</button>`}</div>` : ""}`;
+      ${st.user || canSubmit ? `<div class="jd-bar">${locked ? "" : canSubmit ? `<button class="btn teal jd-bar-main" data-submitjob="${esc(vid)}">Close out</button>` : `<button type="button" class="btn jd-bar-main jd-co-off" data-closeout-left="${total - done}">Close out</button>`}</div>` : ""}`;
+  }
+
+
+  // ---------- Quotation (one per visit; saved on the phone first, then sent with the visit) ----------
+  const QI = {
+    plus: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+    layers: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg>',
+    doc: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+    building: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v16M14 10h5a1 1 0 0 1 1 1v10M3 21h18M8 8h2M8 12h2M8 16h2"/></svg>',
+    check: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg>',
+  };
+  const peso = (n) => window.QuoteCalc.peso(n);
+  const QSTATUS = { saved: ["Quotation Saved", "ok"], submitted: ["Quotation Submitted", "ok"], approved: ["Quotation Approved", "ok"], returned: ["Quotation Returned. Tap to revise", "warn"] };
+  function quoteBarHtml(q) {
+    if (!q) return "";
+    const [label, tone] = QSTATUS[q.status] || QSTATUS.saved;
+    return `<button type="button" class="jd-qbar ${tone}" data-quote="${esc(q.visit_id)}"><span class="jd-qchk">${QI.check}</span><b>${esc(label)}</b>${q._pending ? `<small class="pend-tag">● not sent</small>` : ""}<span class="jd-qtot">Total: <b>${esc(peso(q.total))}</b></span><span class="jd-qgo">›</span></button>`;
+  }
+  const quoteCfgOf = (setup) => { const c = setup.cfg || {}; return { bands: c.retainer_bands || [], retainer: c.retainer_terms || {}, one_time: c.one_time_terms || {} }; };
+  const qNewLine = () => ({ id: null, item_id: "", name: "", qty: 1, unit_price: 0 });
+  const qPrice = (Q, l) => { const it = Q.setup.prices.find((p) => p.id === l.item_id); return it ? Number(it.price) || 0 : Number(l.unit_price) || 0; };
+  const qRead = (Q) => ({ type: Q.type, lines: (Q.sets[Q.type] || []).filter((l) => l.item_id).map((l) => ({ qty: l.qty, unit_price: qPrice(Q, l) })) });
+  async function openQuote(visitId) {
+    const x = (await air.view()).find((v) => v.visit.id === visitId); if (!x) return;
+    const setup = await air.quoteSetup(), q = x.quote;
+    st.quote = { visitId, type: q ? q.quote_type : "one_time", prepay: q ? Boolean(q.prepay) : false, remarks: q ? (q.remarks || "") : "", sets: { one_time: [], retainer: [] }, setup, msg: "" };
+    if (q) st.quote.sets[q.quote_type] = (q.lines || []).map((l) => ({ id: l.id, item_id: l.item_id || "", name: l.name, qty: l.qty, unit_price: l.unit_price }));
+    render();
+  }
+  function renderQuote(x) {
+    saveBar.hidden = true;
+    const Q = st.quote;
+    if (!x) { st.quote = null; render(); return; }
+    const v = x.visit, c = v.clients || {};
+    const locked = isLocked(v) || (x.quote && x.quote.status === "approved");
+    const items = Q.setup.prices.filter((p) => p.kind === Q.type);
+    if (!Q.sets[Q.type].length) Q.sets[Q.type] = [qNewLine()];
+    const lines = Q.sets[Q.type], cfg = quoteCfgOf(Q.setup);
+    const { type, lines: cl } = qRead(Q), r = window.QuoteCalc.calc(type, cl, type === "retainer" && Q.prepay, cfg);
+    const noSetup = !Q.setup.prices.length;
+    const dis = locked ? "disabled" : "";
+    const unpriced = lines.some((l) => l.item_id && qPrice(Q, l) === 0);
+    const row = (l, i) => `<div class="q-row"><select class="q-sel" data-qsel="${i}" ${dis} aria-label="Service or item"><option value="">Select…</option>${items.map((it) => `<option value="${esc(it.id)}" ${l.item_id === it.id ? "selected" : ""}>${esc(it.name)}</option>`).join("")}${l.item_id && !items.some((it) => it.id === l.item_id) ? `<option value="${esc(l.item_id)}" selected>${esc(l.name)}</option>` : ""}</select>
+      <div class="q-qty"><button type="button" data-qdec="${i}" ${dis} aria-label="Less">−</button><b>${l.qty}</b><button type="button" data-qinc="${i}" ${dis} aria-label="More">+</button></div>
+      <div class="q-amt">${l.item_id ? esc(peso(l.qty * qPrice(Q, l))) : "—"}</div>
+      <button type="button" class="q-del" data-qdel="${i}" ${dis} aria-label="Delete item">${QI.trash}</button></div>`;
+    page.innerHTML = `<div class="q-hd"><button type="button" class="q-back" data-qback aria-label="Back">←</button><div>Quotation</div></div>
+      <div class="q-client"><span class="q-bi">${QI.building}</span><div><b>${esc(c.name || "Client")}</b><small>${esc(v.reference || "")}</small></div></div>
+      ${noSetup ? `<div class="notice">Quotation prices are not set up yet. Ask the manager to add them in Settings › Configuration on the website, then tap Sync.</div>` : ""}
+      ${x.quote && x.quote.status === "returned" && x.quote.review_notes ? `<div class="jd-review-notes">↩ <b>Manager notes:</b><br>${esc(x.quote.review_notes)}</div>` : ""}
+      <div class="q-lab">Quotation Type</div>
+      <div class="q-types"><button type="button" class="q-type ${Q.type === "one_time" ? "on" : ""}" data-qtype="one_time" ${dis}>${Q.type === "one_time" ? QI.check : ""}One-time Service</button><button type="button" class="q-type ${Q.type === "retainer" ? "on" : ""}" data-qtype="retainer" ${dis}>${Q.type === "retainer" ? QI.check : ""}Retainer</button></div>
+      <div class="q-lab">Items${Q.type === "retainer" ? ` <small>(units · price per unit per month)</small>` : ""}</div>
+      <div class="q-items">${lines.map(row).join("")}</div>
+      ${locked ? "" : `<button type="button" class="q-add" data-qadd>+ Add Item</button>`}
+      ${unpriced ? `<div class="q-warn">An item has no price yet. Ask the manager to set it in Settings › Configuration.</div>` : ""}
+      ${Q.type === "retainer" && !locked ? `<label class="q-prepay"><input type="checkbox" id="q-prepay" ${Q.prepay ? "checked" : ""}> <span>Client prepays the quarter (−${esc(String(cfg.retainer.prepay_discount_pct ?? 0))}%)</span></label>` : ""}
+      ${Q.type === "retainer" && Q.prepay && locked ? `<div class="q-note">Quarterly prepay discount applied.</div>` : ""}
+      <div class="q-sum"><div><span>Sub-total</span><b>${esc(peso(r.subtotal))}</b></div>
+        <div><span>Discount (${esc(String(r.discount_pct))}%)</span><b>${esc(peso(r.band_discount))}</b></div>
+        ${r.prepay_discount ? `<div><span>Quarterly prepay (${esc(String(r.prepay_pct))}%)</span><b>${esc(peso(r.prepay_discount))}</b></div>` : ""}
+        ${r.minimum_adjust ? `<div><span>Minimum charge (${esc(peso(r.minimum))})</span><b>+${esc(peso(r.minimum_adjust))}</b></div>` : ""}
+        <div class="q-total"><span>Total Amount</span><b>${esc(peso(r.total))}</b></div></div>
+      <div class="q-lab">Remarks (Optional)</div>
+      <textarea id="q-rem" class="q-rem" rows="3" placeholder="e.g. additional parts, notes, etc." ${dis}>${esc(Q.remarks)}</textarea>
+      <div class="msg" id="q-msg" style="min-height:18px">${esc(Q.msg || (locked ? "This quotation can no longer be changed." : ""))}</div>
+      ${locked ? "" : `<div class="q-bar"><button type="button" class="btn dark" id="q-save" ${noSetup ? "disabled" : ""}>${QI.doc.replace('width="18" height="18"', 'width="20" height="20"')} Save Quotation</button></div>`}`;
+    wireQuote(x);
+  }
+  function wireQuote(x) {
+    const Q = st.quote, lines = () => Q.sets[Q.type];
+    const redraw = () => { Q.remarks = (document.getElementById("q-rem") || {}).value ?? Q.remarks; Q.msg = ""; const top = page.scrollTop; renderQuote(x); page.scrollTop = top; };
+    page.querySelector("[data-qback]").onclick = () => { st.quote = null; render(); };
+    page.querySelectorAll("[data-qtype]").forEach((b) => b.onclick = () => { Q.remarks = document.getElementById("q-rem").value; Q.type = b.dataset.qtype; Q.msg = ""; renderQuote(x); });
+    page.querySelectorAll("[data-qsel]").forEach((el) => el.onchange = () => { const l = lines()[+el.dataset.qsel], it = Q.setup.prices.find((p) => p.id === el.value); l.item_id = el.value; l.name = it ? it.name : ""; l.unit_price = it ? Number(it.price) : 0; redraw(); });
+    page.querySelectorAll("[data-qinc]").forEach((b) => b.onclick = () => { const l = lines()[+b.dataset.qinc]; l.qty = Math.min(99, l.qty + 1); redraw(); });
+    page.querySelectorAll("[data-qdec]").forEach((b) => b.onclick = () => { const l = lines()[+b.dataset.qdec]; l.qty = Math.max(1, l.qty - 1); redraw(); });
+    page.querySelectorAll("[data-qdel]").forEach((b) => b.onclick = () => { lines().splice(+b.dataset.qdel, 1); redraw(); });
+    const add = page.querySelector("[data-qadd]"); if (add) add.onclick = () => { lines().push(qNewLine()); redraw(); };
+    const pp = document.getElementById("q-prepay"); if (pp) pp.onchange = () => { Q.prepay = pp.checked; redraw(); };
+    const save = document.getElementById("q-save");
+    if (save) save.onclick = () => withBusy(save, "Saving…", async () => {
+      const msg = document.getElementById("q-msg"), fail = (t) => { msg.style.color = "#b42318"; msg.textContent = t; };
+      const picked = lines().filter((l) => l.item_id);
+      if (!picked.length) { fail("Add at least one item before saving."); return; }
+      const cfg = quoteCfgOf(Q.setup), prepay = Q.type === "retainer" && Q.prepay;
+      const withPrice = picked.map((l) => ({ ...l, unit_price: qPrice(Q, l) }));
+      const r = window.QuoteCalc.calc(Q.type, withPrice, prepay, cfg);
+      try {
+        await air.saveQuotation(Q.visitId, { quote_type: Q.type, prepay, remarks: document.getElementById("q-rem").value, lines: withPrice, subtotal: r.subtotal, discount_pct: r.discount_pct, discount_amount: r.discount_amount, minimum_adjust: r.minimum_adjust, total: r.total });
+      } catch (e) { fail(e.message || "Could not save the quotation."); return; }
+      st.quote = null; st.jobId = Q.visitId;
+      toast("Quotation saved."); render();
+    });
   }
 
   function reviewView(visits) {
@@ -1870,6 +1966,8 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     if (st.newJob) { nav.hidden = true; renderNewJob(); return; }
     // "+ Add Equipment" screen (opens straight from a job)
     if (st.addEq) { nav.hidden = true; renderAddEquipment(byId(st.addEq.visitId)); return; }
+    // Quotation page (single page, opens from Job Details)
+    if (st.quote) { nav.hidden = true; renderQuote(byId(st.quote.visitId)); return; }
 
     // Unit form (highest priority — hides nav)
     const fx = st.formVisit != null ? byId(st.formVisit) : null, fj = fx && fx.jobs.find((q) => q.id === st.formJob);
@@ -1978,6 +2076,8 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   }
 
   function bindPage(visits) {
+    page.querySelectorAll("[data-quote]").forEach((b) => b.onclick = () => openQuote(b.dataset.quote));
+    page.querySelectorAll("[data-jview]").forEach((b) => b.onclick = () => { st.jdView = "equip"; const el = page.querySelector(".jd-eqhd"); if (el) el.scrollIntoView({ block: "start", behavior: "smooth" }); });
     page.querySelectorAll("[data-newjob]").forEach((nj) => nj.onclick = () => { st.newJob = { data: null, client: nj.dataset.newjob || "", picks: [] }; render(); });
     // Job card → job detail
     page.querySelectorAll("[data-job]").forEach((b) => b.onclick = () => openJobCard(b));

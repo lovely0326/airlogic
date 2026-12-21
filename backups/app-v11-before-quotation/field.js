@@ -1,0 +1,2133 @@
+// AirLogic Field Entry: works offline. Data is cached on the phone; values entered
+// offline are queued and sent to Supabase when the phone is back online.
+(function () {
+  "use strict";
+  const cfg = window.AIRLOGIC_CONFIG || {};
+  const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+  const page = document.getElementById("page");
+  const nav = document.getElementById("nav");
+  const saveBar = document.getElementById("savebar");
+  const syncEl = document.getElementById("sync");
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  // ---------- local storage (IndexedDB) ----------
+  let dbp = null;
+  function idb() {
+    if (dbp) return dbp;
+    dbp = new Promise((res, rej) => {
+      const r = indexedDB.open("airlogic-field-v11", 2);
+      r.onupgradeneeded = () => {
+        const d = r.result;
+        if (!d.objectStoreNames.contains("kv")) d.createObjectStore("kv");
+        if (!d.objectStoreNames.contains("outbox")) d.createObjectStore("outbox", { keyPath: "id" });   // old versions of the app
+        if (!d.objectStoreNames.contains("ops")) d.createObjectStore("ops", { keyPath: "opId" });       // changes waiting to be sent
+      };
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => { dbp = null; rej(r.error); };
+    });
+    return dbp;
+  }
+  const tx = (name, mode, fn) => idb().then((d) => new Promise((res, rej) => {
+    const t = d.transaction(name, mode); let out;
+    const q = fn(t.objectStore(name));
+    if (q) q.onsuccess = () => { out = q.result; };
+    t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+  }));
+  const kvGet = (k) => tx("kv", "readonly", (s) => s.get(k));
+  const kvSet = (k, v) => tx("kv", "readwrite", (s) => { s.put(v, k); });
+  const outAll = () => tx("outbox", "readonly", (s) => s.getAll()).then((r) => r || []);
+  const outDel = (id) => tx("outbox", "readwrite", (s) => { s.delete(id); });
+  const store = {
+    kvGet, kvSet,
+    opsAll: () => tx("ops", "readonly", (s) => s.getAll()).then((r) => r || []),
+    opPut: (o) => tx("ops", "readwrite", (s) => { s.put(o); }),
+    opDel: (id) => tx("ops", "readwrite", (s) => { s.delete(id); }),
+    clearAll: () => idb().then((d) => new Promise((res, rej) => {
+      const t = d.transaction(["kv", "ops", "outbox"], "readwrite");
+      ["kv", "ops", "outbox"].forEach((n) => t.objectStore(n).clear());
+      t.oncomplete = res; t.onerror = () => rej(t.error);
+    })),
+  };
+
+  // ---------- sync ----------
+  // The engine (sync.js) keeps what the server last said plus every change not yet confirmed, sends and pulls both
+  // ways, and only reports "Synced" after the server has confirmed everything.
+  const air = window.AirSync.create({ sb, store, getUser: () => st.user });
+  const cachedVisits = () => air.view();
+
+  // Phones that still hold unsent values from the old outbox: carry them over so nothing is lost.
+  async function migrateLegacy() {
+    const old = await outAll();
+    for (const it of old) {
+      await store.opPut({ opId: "line:" + it.id, type: "line", visitId: null, lineId: it.id, value: it.value ?? null, base: window.AirSync.UNKNOWN, createdAt: new Date().toISOString(), state: "pending", error: null });
+      await outDel(it.id);
+    }
+    const lv = await kvGet("visits");
+    if (lv && lv.length && !(await kvGet("server"))) await kvSet("server", { userId: null, pulledAt: null, visits: lv });
+    if (lv) await kvSet("visits", []);
+  }
+
+  // Every active unit with its client and room, for the History tab (works offline once downloaded).
+  async function downloadRegistry() {
+    if (!navigator.onLine) return;
+    const lists = [
+      "id,name,model,serial_number,install_year,client_id,refrigerant,compressor_brand,clients(name,address),sublocations(name),equipment_brands(name),equipment_categories(name),equipment_hp(label)",
+      "id,name,model,serial_number,install_year,client_id,clients(name,address),sublocations(name)",
+      "id,name,model,serial_number,install_year,client_id,clients(name),sublocations(name)",
+    ];
+    for (const cols of lists) {
+      const reg = await sb.from("equipment").select(cols).eq("active", true).order("name").limit(3000);
+      if (!reg.error) { await kvSet("registry", reg.data || []); return; }
+    }
+  }
+
+  const SYNC_CLS = { synced: "ok", syncing: "wait", waiting: "wait", failed: "bad" };
+  function paintSync(s) {
+    syncEl.className = "sync " + (SYNC_CLS[s.code] || "wait");
+    syncEl.textContent = s.code === "syncing" ? "Syncing…" : s.code === "waiting" && s.pending ? `Waiting to sync · ${s.pending}` : s.label;
+    syncEl.title = s.detail || "";
+  }
+  const showStatus = () => paintSync(air.status());
+  let lastCode = null;
+  air.onChange((s) => {
+    paintSync(s);
+    const was = lastCode; lastCode = s.code;
+    fdState();
+    if (was === "syncing" && s.code !== "syncing") softRender();   // new data arrived: refresh whatever is open
+  });
+  // Refresh the open screen after a sync, but never while someone is typing or looking at a unit form.
+  function softRender() {
+    if (!st.user) return;
+    if (st.formVisit != null && st.formJob != null) return;
+    if (st.tab === "adddel" || st.addEq) return;   // never wipe a form being filled in
+    if (document.getElementById("hist-sheet")) return;
+    const a = document.activeElement;
+    if (a && page.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) {
+      // Typing in the Jobs search or date boxes: update only the results, so new jobs still appear and the box keeps focus.
+      if (/^job-(q|from|to)$/.test(a.id)) cachedVisits().then((v) => { lastVisits = v; paintJobs(v); });
+      return;
+    }
+    render();
+  }
+  let toastT = null;
+  function toast(msg) {
+    let t = document.getElementById("toast");
+    if (!t) { t = document.createElement("div"); t.id = "toast"; t.className = "toast"; document.body.appendChild(t); }
+    t.textContent = msg; t.classList.add("show");
+    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 3200);
+  }
+
+  // ---------- helpers ----------
+  // A unit is done when the technician taps Mark Done (or, for visits already submitted before that button existed, when every reading was filled in).
+  const jobDone = (j) => Boolean(j.completed_at || j._legacyDone);
+  const doneCount = (x) => x.jobs.filter(jobDone).length;
+
+  let st = {
+    tab: "jobs",
+    ad: null,         // Add/Delete tab data
+    newJob: null,     // "+ New Service Job" screen
+    addEq: null,      // "+ Add Equipment" screen: { visitId, mode: "saved" | "new", data }
+    auto: true,       // automatic sync on/off
+    formVisit: null, formJob: null,   // unit form: visit id + service job id (ids, not list positions, so a background sync cannot shift them)
+    equip: null,
+    histSection: null, site: 0, unitsScrollTop: 0,
+    user: null,       // { id, email, role, name }
+    jobFilter: "today", jobFilterPicked: false, jobQuery: "", jobFrom: "", jobTo: "", jobsScroll: 0, jobScrollReset: false,
+    fdDirty: false, fdSaved: false,   // the open unit's findings: typed but not saved / saved this visit to the screen
+    jobId: null,      // visit id shown in job detail
+    reviewId: null,   // visit id shown in review detail
+  };
+
+  // ---------- auth / profile ----------
+  async function loadProfile() {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) return null;
+    let profile = null;
+    if (navigator.onLine) { try { profile = (await sb.from("profiles").select("*").eq("id", session.user.id).single()).data; } catch (e) { /* use the saved copy */ } }
+    if (profile && profile.active === false) { try { await sb.auth.signOut(); } catch (e) { /* ignore */ } return null; }   // deactivated in Settings → User & Access
+    const saved = await kvGet("profile");
+    const u = profile ? {
+      id: session.user.id, email: session.user.email, role: profile.role || "tech",
+      name: profile.full_name || session.user.email.split("@")[0],
+    } : (saved && saved.id === session.user.id ? saved : { id: session.user.id, email: session.user.email, role: "tech", name: session.user.email.split("@")[0] });
+    if (profile) await kvSet("profile", u);
+    return u;
+  }
+
+  // ---------- date / status helpers ----------
+  const when = (v) => v.scheduled_at || v.visit_date;
+  function isToday(dateStr) {
+    return Boolean(dateStr) && new Date(dateStr).toDateString() === new Date().toDateString();
+  }
+  function isUpcoming(dateStr) {
+    const eod = new Date(); eod.setHours(23, 59, 59, 999);
+    return Boolean(dateStr) && new Date(dateStr) > eod;
+  }
+  function fmtDate(dateStr) {
+    if (!dateStr) return "—";
+    return new Date(dateStr).toLocaleString("en", { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+  const fmtTime = (d) => (d ? new Date(d).toLocaleString("en", { hour: "2-digit", minute: "2-digit" }) : "");
+  const LOCKED = window.AirSync.LOCKED;
+  const isLocked = (v) => LOCKED.includes(v.state) || v.dispatch_status === "cancelled";
+  // One stage per visit, worked out from the same fields the website uses.
+  function stageOf(v) {
+    if (v.state === "approved") return "approved";
+    if (v.state === "invoiced") return "invoiced";
+    if (v.state === "review") return "review";
+    if (v.state === "cancelled" || v.dispatch_status === "cancelled") return "cancelled";
+    if (["draft", "rejected", "open"].includes(v.state) && v.review_notes) return "returned";
+    if (v.dispatch_status === "completed") return "completed";
+    if (v.dispatch_status === "in_progress" || v.state === "in_progress" || v.started_at) return "wip";
+    return "open";
+  }
+  const STAGES = {
+    open: ["s-sched", "Scheduled"], wip: ["s-wip", "In Progress"], review: ["s-review", "For Review"], returned: ["s-ret", "Returned"],
+    approved: ["s-done", "Service Report"], invoiced: ["s-done", "Invoice Sent"], completed: ["s-wip", "In Progress"], cancelled: ["s-off", "Cancelled"],
+  };
+  function statusBadge(v) {
+    const [cls, label] = STAGES[stageOf(v)];
+    return `<span class="job-badge ${cls}">${label}</span>${v._pending || v._pendingStatus ? `<span class="pend-tag" title="Not sent to the website yet">● not sent</span>` : ""}${v._conflict ? `<span class="pend-tag bad">⚠ check</span>` : ""}`;
+  }
+
+  // ---------- unit history ----------
+  async function fetchUnitHistory(equipmentId) {
+    if (!navigator.onLine) return null;
+    const { data, error } = await sb.from("service_jobs")
+      .select("id, service_visits(reference, visit_date, technician_name), reading_lines(value, is_out_of_range, measurement_fields(id, name, unit, standard, section, sequence))")
+      .eq("equipment_id", equipmentId)
+      .order("visit_date", { foreignTable: "service_visits", ascending: false })
+      .limit(6);
+    if (error) return [];
+    return (data || []).filter((j) => (j.reading_lines || []).length > 0);
+  }
+
+  // Every submitted/approved visit that touched this unit (not only ones with readings).
+  async function fetchUnitServiceLog(equipmentId) {
+    if (!navigator.onLine) return null;
+    const ask = (cols) => sb.from("service_jobs").select(cols).eq("equipment_id", equipmentId).order("visit_date", { foreignTable: "service_visits", ascending: false }).limit(100);
+    let { data, error } = await ask("id, tech_notes, work_done, service_visits(id, state, dispatch_status, reference, visit_date, technician_name)");
+    if (error) ({ data, error } = await ask("id, tech_notes, work_done, service_visits(id, state, reference, visit_date, technician_name)"));
+    if (error) throw error;
+    return (data || []).filter((j) => ["review", "approved", "invoiced", "closed"].includes(j.service_visits?.state));
+  }
+
+  function renderServiceLog(logs) {
+    if (logs === null) return `<div class="notice">Service history needs internet connection.</div>`;
+    if (!logs.length) return `<div class="svc-log"><div class="svc-hd">Service history</div><div class="notice">No previous service records yet.</div></div>`;
+    const rows = logs.map((j) => `<div class="svc-row">
+        <div class="svc-date">${esc(fmtDate(j.service_visits?.visit_date))}</div>
+        <div class="svc-what">${esc(j.tech_notes || "Serviced (no notes recorded)")}</div>
+        <div class="svc-tech">${esc(j.service_visits?.technician_name || "")}</div>
+      </div>`).join("");
+    return `<div class="svc-log"><div class="svc-hd">${logs.length} ${logs.length === 1 ? "visit" : "visits"} for this unit</div>${rows}</div>`;
+  }
+
+  function buildSites(visits) {
+    const siteMap = new Map();
+    visits.forEach((x) => {
+      const vi = x.visit.id;
+      const clientName = x.visit.clients?.name || "Unknown";
+      if (!siteMap.has(clientName)) siteMap.set(clientName, { name: clientName, location: x.visit.sublocation || "", equips: new Map() });
+      const site = siteMap.get(clientName);
+      x.jobs.forEach((j) => {
+        const eid = j.equipment?.id;
+        if (!eid || site.equips.has(eid)) return;
+        site.equips.set(eid, { j, vi, ji: j.id });
+      });
+    });
+    return [...siteMap.values()].map(s => {
+      const abbr = s.name.split(/\s+/).filter(w => /^[A-Za-z]/.test(w)).map(w => w[0].toUpperCase()).join("").slice(0, 3);
+      const subMap = new Map();
+      for (const item of s.equips.values()) {
+        const sub = item.j.equipment?.sublocations?.name || "Unassigned";
+        if (!subMap.has(sub)) subMap.set(sub, []);
+        subMap.get(sub).push(item);
+      }
+      return { name: s.name, location: s.location, abbr, subMap, count: s.equips.size };
+    });
+  }
+
+  function renderHistoryTable(histJobs, activeSection) {
+    if (!histJobs) return `<div class="notice">Reading history needs internet connection.</div>`;
+    if (!histJobs.length) return `<div class="notice">No reading history for this unit yet.</div>`;
+    const SECTION_ORDER = ["Outdoor OFF", "Outdoor ON", "Indoor", "Lines", "Air", "Electrical", "Refrigerant"];
+    const rawSections = [...new Set(histJobs.flatMap((j) => (j.reading_lines || []).map((r) => r.measurement_fields?.section)).filter(Boolean))];
+    const allSections = [...rawSections].sort((a, b) => {
+      const ai = SECTION_ORDER.indexOf(a), bi = SECTION_ORDER.indexOf(b);
+      return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+    });
+    const section = activeSection || allSections[0] || "";
+    const cols = histJobs.map((j) => ({
+      date: j.service_visits?.visit_date || "",
+      tech: j.service_visits?.technician_name || "",
+      readings: (j.reading_lines || []).filter((r) => r.measurement_fields?.section === section)
+    })).filter((c) => c.readings.length > 0);
+    const fieldMap = new Map();
+    histJobs.forEach((j) => (j.reading_lines || []).filter((r) => r.measurement_fields?.section === section).forEach((r) => {
+      if (r.measurement_fields?.id && !fieldMap.has(r.measurement_fields.id)) fieldMap.set(r.measurement_fields.id, r.measurement_fields);
+    }));
+    const fields = [...fieldMap.values()].sort((a, b) => (a.sequence || 0) - (b.sequence || 0));
+    const fmtHistDate = (d) => { const dt = new Date(d); return `${dt.toLocaleString("en", { month: "short" })} ${dt.getDate()} '${String(dt.getFullYear()).slice(2)}`; };
+    const fmtDay = (d) => new Date(d).toLocaleString("en", { weekday: "short" });
+    const dateHeaders = cols.map((c) => `<th>${esc(fmtHistDate(c.date))}<br><span class="hist-day">${esc(fmtDay(c.date))}</span><br><span class="hist-tech">${esc(c.tech)}</span></th>`).join("");
+    const isNumericVal = (v) => /^-?\d+(\.\d+)?$/.test((v || "").trim());
+    const isNormalVal = (v, std) => {
+      const lv = (v || "").toLowerCase().trim();
+      return lv === "normal" || lv === "pass" || lv === "ok" || lv === "good" || (std && lv === std.toLowerCase().trim());
+    };
+    const rows = fields.map((f) => {
+      const cells = cols.map((col) => {
+        const r = col.readings.find((x) => x.measurement_fields?.id === f.id);
+        if (!r || r.value == null || r.value === "") return `<td class="hist-val">—</td>`;
+        const v = r.value;
+        if (isNormalVal(v, f.standard) && !r.is_out_of_range) return `<td class="hist-val hist-ok hist-check">✓</td>`;
+        if (r.is_out_of_range) return `<td class="hist-val hist-bad"><span class="hist-warn">⚠</span><br><small class="hist-finding">${esc(v)}</small></td>`;
+        if (isNumericVal(v)) return `<td class="hist-val hist-ok">${esc(v)}</td>`;
+        return `<td class="hist-val hist-ok"><small>${esc(v)}</small></td>`;
+      }).join("");
+      return `<tr><td class="hist-field"><b>${esc(f.name)}</b>${f.unit ? `<br><small>${esc(f.unit)}</small>` : ""}<br><small class="hist-std">${esc(f.standard) || "—"}</small></td>${cells}</tr>`;
+    });
+    const tabs = allSections.map((s) => `<button class="sec-tab ${s === section ? "on" : ""}" data-hist-sec="${esc(s)}">${esc(rdSectionName(s))}</button>`).join("");
+    return `<div class="sec-tabs">${tabs}</div>
+      <div class="hist-wrap"><table class="hist-tbl">
+        <thead><tr><th class="hist-field-col">Field &amp; Standard</th>${dateHeaders}</tr></thead>
+        <tbody>${rows.join("")}</tbody>
+      </table></div>`;
+  }
+
+  // ---------- Units area: All Locations → client equipment → unit readings (read-only) ----------
+  const normTxt = (t) => String(t || "").toLowerCase();
+  // What was entered in Jobs on this phone (including changes not yet synced), so Units shows it straight away.
+  let localJobs = [];
+  const filledN = (j) => (j.checklist_lines || []).filter((c) => c.value != null && c.value !== "").length + (j.reading_lines || []).filter((r) => r.value != null && r.value !== "").length;
+  function setLocalJobs(visits) {
+    localJobs = [];
+    (visits || []).forEach((x) => (x.jobs || []).forEach((j) => { const eid = j.equipment?.id; if (eid && filledN(j)) localJobs.push({ id: j.id, equipment_id: eid, visit_date: x.visit.visit_date, service_visits: { visit_date: x.visit.visit_date, technician_name: x.visit.technician_name, reference: x.visit.reference, state: x.visit.state }, checklist_lines: j.checklist_lines || [], reading_lines: j.reading_lines || [] }); }));
+  }
+  const withLocalCounts = (c) => { const out = { ...(c || {}) }; localJobs.forEach((j) => { out[j.equipment_id] = Math.max(out[j.equipment_id] || 0, filledN(j)); }); return out; };
+  async function fetchUnitReadCounts(ids) {
+    if (!ids.length) return {};
+    const key = "readCounts", cache = (await kvGet(key)) || {};
+    if (!navigator.onLine) return withLocalCounts(cache);
+    const { data, error } = await sb.from("service_jobs").select("equipment_id, visit_date, checklist_lines(value), reading_lines(value)").in("equipment_id", ids).limit(5000);
+    if (error) return withLocalCounts(cache);
+    const best = {};
+    (data || []).forEach((j) => {
+      const n = (j.checklist_lines || []).filter((c) => c.value != null && c.value !== "").length + (j.reading_lines || []).filter((r) => r.value != null && r.value !== "").length;
+      if (!n) return;
+      const cur = best[j.equipment_id];
+      if (!cur || String(j.visit_date || "") > cur.d) best[j.equipment_id] = { n, d: String(j.visit_date || "") };
+    });
+    const out = { ...cache }; ids.forEach((id) => { out[id] = best[id] ? best[id].n : 0; });
+    await kvSet(key, out); return withLocalCounts(out);
+  }
+  // Server jobs for a unit plus this phone's own (newer) copies of the same jobs.
+  const mergeLocal = (equipmentId, jobs) => {
+    const mine = localJobs.filter((j) => j.equipment_id === equipmentId), ids = new Set(mine.map((j) => j.id));
+    return [...(jobs || []).filter((j) => !ids.has(j.id)), ...mine]
+      .sort((a, b) => String(b.service_visits?.visit_date || "").localeCompare(String(a.service_visits?.visit_date || ""))).slice(0, 10);
+  };
+  // Every saved reading for one unit, newest visit first. Cached so it still opens offline.
+  async function fetchUnitReadings(equipmentId) {
+    const ck = "ur:" + equipmentId;
+    if (!navigator.onLine) { const c = (await kvGet(ck)) || null, m = mergeLocal(equipmentId, c); return { rows: m.length ? m : await blankReadingJob([]), offline: true }; }
+    const { data, error } = await sb.from("service_jobs")
+      .select("id, service_visits(visit_date, technician_name, reference, state), checklist_lines(key,label,value,standard,phase,section), reading_lines(value,is_out_of_range,measurement_fields(name,unit,standard,section,sequence))")
+      .eq("equipment_id", equipmentId).order("visit_date", { foreignTable: "service_visits", ascending: false }).limit(40);
+    if (error) { const c = (await kvGet(ck)) || null, m = mergeLocal(equipmentId, c); return { rows: m.length ? m : await blankReadingJob([]), error: true }; }
+    const jobs = (data || []).filter((j) => (j.checklist_lines || []).some((c) => c.value != null && c.value !== "") || (j.reading_lines || []).some((r) => r.value != null && r.value !== ""))
+      .sort((a, b) => String(b.service_visits?.visit_date || "").localeCompare(String(a.service_visits?.visit_date || ""))).slice(0, 10);
+    await kvSet(ck, jobs);
+    const merged = mergeLocal(equipmentId, jobs);
+    if (merged.length) return { rows: merged };
+    return { rows: await blankReadingJob(data) };
+  }
+  // A unit with nothing recorded yet still shows the same table, with every inspection item and empty cells.
+  async function blankReadingJob(serverJobs) {
+    let lines = null;
+    const own = (serverJobs || []).find((j) => (j.checklist_lines || []).length);
+    if (own) lines = own.checklist_lines;
+    if (!lines) lines = (await kvGet("rdTemplate")) || null;
+    if (!lines && navigator.onLine) {
+      const { data } = await sb.from("service_jobs").select("checklist_lines(key,label,standard,phase,section)").limit(1).order("created_at", { ascending: false });
+      const l = data && data[0] && data[0].checklist_lines; if (l && l.length) lines = l;
+    }
+    if (lines && lines.length) await kvSet("rdTemplate", lines.map((c) => ({ key: c.key, label: c.label, standard: c.standard, phase: c.phase, section: c.section })));
+    if (!lines || !lines.length) return null;
+    return [{ id: "blank", _blank: true, service_visits: null, checklist_lines: lines.map((c) => ({ ...c, value: null })), reading_lines: [] }];
+  }
+  // Rows for the table: one per inspection item, grouped by section, with a value per visit. Only items someone actually recorded.
+  function buildReadingTable(jobs) {
+    const secs = new Map();
+    const put = (sec, id, label, unit, std, order, ji, val, bad) => {
+      if ((val == null || val === "") && !blank) return;
+      if (!secs.has(sec)) secs.set(sec, new Map());
+      const m = secs.get(sec); if (!m.has(id)) m.set(id, { label, unit, std, order, vals: {} });
+      const r = m.get(id); r.vals[ji] = { v: val == null ? "" : String(val), bad }; if (!r.std && std) r.std = std;
+    };
+    const blank = Boolean(jobs[0] && jobs[0]._blank);
+    jobs.forEach((j, ji) => {
+      (j.checklist_lines || []).forEach((c) => { const sec = rdSection(c), n = keyNo(c); put(sec, "c:" + c.key, c.label || c.key, UNITS[c.key] || "", c.standard, (c.phase ?? 0) * 1000 + n, ji, c.value, false); });
+      (j.reading_lines || []).forEach((r) => { const f = r.measurement_fields; if (f) put(rdSectionName(f.section), "r:" + f.name, f.name, f.unit || "", f.standard, 100000 + (f.sequence || 0), ji, r.value, r.is_out_of_range); });
+    });
+    const order = [...secs.keys()].sort((a, b) => { const ia = RD_SECTIONS.indexOf(a), ib = RD_SECTIONS.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); });
+    return order.map((name) => ({ name, rows: [...secs.get(name).values()].sort((a, b) => a.order - b.order) }));
+  }
+  const stdTxt = (t) => { const x = String(t || "").trim(); return !x || x === "—" ? "—" : /^per btu rating$/i.test(x) ? "Per rating" : x; };
+  function readingsTableHtml(jobs, secName) {
+    const tables = buildReadingTable(jobs);
+    if (!tables.length) return `<div class="notice">No readings have been saved for this unit yet.</div>`;
+    const sec = tables.find((t) => t.name === secName) || tables[0];
+    const chips = tables.map((t) => `<button type="button" class="ur-chip ${t.name === sec.name ? "on" : ""}" data-ursec="${esc(t.name)}">${esc(t.name)}</button>`).join("");
+    const head = jobs.map((j) => { if (j._blank) return `<th>No data yet<small>Blank until a visit is filled</small></th>`; const d = j.service_visits?.visit_date ? new Date(j.service_visits.visit_date) : null;
+      return `<th>${d ? esc(d.toLocaleString("en", { month: "short", day: "numeric" }) + " '" + String(d.getFullYear()).slice(2)) : "—"}<small>${d ? esc(d.toLocaleString("en", { weekday: "short" }) + " " + d.toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hour12: false })) : ""}</small><small>${esc(j.service_visits?.technician_name || "")}</small></th>`; }).join("");
+    const body = sec.rows.map((r) => `<tr><th scope="row" class="ur-item"><b>${esc(r.label)}</b>${r.unit ? ` <span>(${esc(r.unit)})</span>` : ""}</th>${jobs.map((_, i) => {
+      const x = r.vals[i]; if (!x) return `<td class="ur-v none">—</td>`; if (x.v === "") return `<td class="ur-v none"></td>`;
+      const good = /^(normal|no leak|clean)$/i.test(x.v.split(" — ")[0]);
+      return `<td class="ur-v ${x.bad ? "bad" : good ? "ok" : /^(needs|leak)/i.test(x.v) ? "warn" : ""}">${good && x.v.indexOf(" — ") < 0 ? "✓" : esc(x.v)}</td>`; }).join("")}</tr>`).join("");
+    return `<div class="ur-chips" role="tablist" aria-label="Reading categories">${chips}</div>
+      <div class="ur-wrap"><table class="ur-tbl"><thead><tr><th class="ur-item">Inspection Item (Unit)</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+  }
+
+  async function unitsRegistry(visits) {
+    let reg = (await kvGet("registry")) || [];
+    if (!reg.length && navigator.onLine) { try { await downloadRegistry(); reg = (await kvGet("registry")) || []; } catch (e) { /* use what is on the phone */ } }
+    return historyUnits(visits, reg).map((u) => ({ ...u.eq, _sub: u.sub, _client: u.client, _cid: u.eq.client_id || u.client, _addr: u.eq.clients?.address || "" }));
+  }
+  function clientList(units) {
+    const m = new Map();
+    units.forEach((u) => { if (!m.has(u._cid)) m.set(u._cid, { id: u._cid, name: u._client, addr: u._addr, units: [] }); const c = m.get(u._cid); if (!c.addr && u._addr) c.addr = u._addr; c.units.push(u); });
+    return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }
+  const unitMatches = (u, q) => !q || normTxt([u.name, u.model, u.serial_number, u._sub].join(" ")).includes(q);
+  function locationsHtml(clients, q) {
+    const words = normTxt(q).split(/\s+/).filter(Boolean);
+    const hit = (c) => !words.length || words.every((w) => normTxt(c.name + " " + c.addr).includes(w) || c.units.some((u) => unitMatches(u, w)));
+    const list = clients.filter(hit);
+    if (!list.length) return `<div class="notice">Nothing matches "${esc(q)}".</div>`;
+    return list.map((c) => {
+      const um = words.length ? c.units.filter((u) => words.every((w) => unitMatches(u, w)) && !words.every((w) => normTxt(c.name + " " + c.addr).includes(w))) : [];
+      return `<button class="loc-card" data-uc="${esc(c.id)}"><span class="loc-ic" aria-hidden="true">🏢</span><span class="loc-tx"><b>${esc(c.name)}</b>
+        ${c.addr ? `<small>📍 ${esc(c.addr)}</small>` : ""}<small>❄ ${c.units.length} equipment unit${c.units.length === 1 ? "" : "s"}</small>
+        ${um.length ? `<small class="loc-hit">Matches: ${esc(um.slice(0, 3).map((u) => u.name).join(", "))}${um.length > 3 ? "…" : ""}</small>` : ""}</span><span class="unit-chev">›</span></button>`; }).join("");
+  }
+  function clientUnitsHtml(c, q, subSel, counts) {
+    const words = normTxt(q).split(/\s+/).filter(Boolean);
+    const units = c.units.filter((u) => words.every((w) => unitMatches(u, w)));
+    const subs = [...new Set(c.units.map((u) => u._sub))].sort((a, b) => a.localeCompare(b));
+    const shown = units.filter((u) => !subSel || u._sub === subSel);
+    const chips = subs.length > 1 ? `<div class="ur-chips"><button type="button" class="ur-chip ${!subSel ? "on" : ""}" data-usub="">All</button>${subs.map((x) => `<button type="button" class="ur-chip ${subSel === x ? "on" : ""}" data-usub="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : "";
+    const by = new Map(); shown.forEach((u) => { if (!by.has(u._sub)) by.set(u._sub, []); by.get(u._sub).push(u); });
+    const rows = [...by].sort((a, b) => a[0].localeCompare(b[0])).map(([sub, list]) => `<div class="unit-sub-hd">${esc(sub.toUpperCase())} (${list.length})</div>` + list.sort((a, b) => String(a.name).localeCompare(String(b.name))).map((u) => {
+      const n = counts ? counts[u.id] : undefined;
+      return `<button class="unit-row" data-ueq="${esc(u.id)}"><div><div class="unit-row-name">${esc(u.name)}</div><div class="unit-row-meta">${esc([u.model, u.serial_number ? "SN " + u.serial_number : ""].filter(Boolean).join(" • ") || "—")}</div><div class="unit-row-meta">${esc(u._sub)}</div></div>
+        <span class="ur-badge ${n > 0 ? "has" : ""}">${n == null ? "…" : n > 0 ? n + (n === 1 ? " reading" : " readings") : "No readings yet"}</span><span class="unit-chev">›</span></button>`; }).join("")).join("");
+    return { chips, rows: rows || `<div class="notice">No units match.</div>` };
+  }
+  function unitDetailsHtml(u) {
+    const f = (k, v) => v ? `<div class="ud-row"><span>${esc(k)}</span><b>${esc(v)}</b></div>` : "";
+    return `<div class="card ud-card">${f("Client", u._client)}${f("Address", u._addr)}${f("Location", u._sub)}${f("Brand", u.equipment_brands?.name)}${f("Type", u.equipment_categories?.name)}${f("Model", u.model)}${f("Serial number", u.serial_number)}${f("Capacity", u.equipment_hp?.label)}${f("Refrigerant", u.refrigerant)}${f("Compressor", u.compressor_brand)}${f("Installed", u.install_year)}</div><div id="svc-log"><div class="notice">Loading service history…</div></div>`;
+  }
+
+  async function renderUnitsArea(visits) {
+    setLocalJobs(visits);
+    const units = await unitsRegistry(visits);
+    if (!units.length) { page.innerHTML = pageHd("Units") + `<div class="notice">No units on this phone yet. Connect to the internet and tap <b>Download</b> under More.</div>`; return; }
+    const clients = clientList(units);
+    const client = st.uc != null ? clients.find((c) => String(c.id) === String(st.uc)) : null;
+    const unit = client && st.ueq ? client.units.find((u) => u.id === st.ueq) : null;
+    page.scrollTop = 0;
+
+    if (unit) {                                                   // screen 3: one unit, view-only
+      const sum = [unit.equipment_brands?.name, unit.model, unit.serial_number ? "SN " + unit.serial_number : "", unit._sub].filter(Boolean).join(" • ");
+      page.innerHTML = `<button class="back" data-uback>← ${esc(client.name)}</button>
+        <div class="jd-hd ur-hd"><div class="jd-client">${esc(unit.name)}</div><div class="jd-ref">${esc(sum)}</div></div>
+        <div class="ur-tabs" role="tablist"><button class="ur-tab ${st.etab !== "details" ? "on" : ""}" data-etab="readings">Readings</button><button class="ur-tab ${st.etab === "details" ? "on" : ""}" data-etab="details">Unit Details</button></div>
+        <div id="ur-body"><div class="notice">Loading readings…</div></div>`;
+      page.querySelector("[data-uback]").onclick = () => { st.ueq = null; st.etab = null; st.rsec = null; render(); };
+      page.querySelectorAll("[data-etab]").forEach((b) => b.onclick = () => { st.etab = b.dataset.etab; renderUnitsArea(visits); });
+      const body = document.getElementById("ur-body");
+      if (st.etab === "details") {
+        body.innerHTML = unitDetailsHtml(unit);
+        fetchUnitServiceLog(unit.id).then((logs) => { const el = document.getElementById("svc-log"); if (el) el.innerHTML = renderServiceLog(logs); }).catch(() => { const el = document.getElementById("svc-log"); if (el) el.innerHTML = `<div class="notice">Could not load service history.</div>`; });
+        return;
+      }
+      const draw = (res) => {
+        const el = document.getElementById("ur-body"); if (!el || st.etab === "details") return;
+        if (!res.rows) { el.innerHTML = `<div class="notice">${res.offline ? "Readings need an internet connection the first time you open a unit." : "Could not load readings."}</div>`; return; }
+        el.innerHTML = (res.offline ? `<div class="notice">Offline — showing the last readings saved on this phone.</div>` : "") + readingsTableHtml(res.rows, st.rsec);
+        el.querySelectorAll("[data-ursec]").forEach((b) => b.onclick = (ev) => { st.rsec = b.dataset.ursec; draw(res); const on = document.querySelector(".ur-chip.on"); if (on) on.scrollIntoView({ inline: "center", block: "nearest" }); });
+        const on = el.querySelector(".ur-chip.on"); if (on) on.scrollIntoView({ inline: "center", block: "nearest" });
+      };
+      fetchUnitReadings(unit.id).then(draw).catch(() => draw({ rows: null, error: true }));
+      return;
+    }
+
+    if (client) {                                                  // screen 2: the client's equipment
+      page.innerHTML = `<button class="back" data-ubackl>← All Locations</button>
+        <div class="jd-hd"><div class="jd-client">${esc(client.name)}</div><div class="jd-ref">${client.addr ? "📍 " + esc(client.addr) + " · " : ""}${client.units.length} unit${client.units.length === 1 ? "" : "s"}</div></div>
+        <input class="u-search" id="u-search" type="search" placeholder="Search units (name, model, serial)…" value="${esc(st.usearch2 || "")}" aria-label="Search units">
+        <div id="u-chips"></div><div id="u-rows" class="unit-list"></div>`;
+      page.querySelector("[data-ubackl]").onclick = () => { st.uc = null; st.usub = null; st.usearch2 = ""; render(); };
+      const counts = withLocalCounts(await kvGet("readCounts"));
+      const paint = (cn) => {
+        const r = clientUnitsHtml(client, st.usearch2, st.usub, cn);
+        document.getElementById("u-chips").innerHTML = r.chips; document.getElementById("u-rows").innerHTML = r.rows;
+        page.querySelectorAll("[data-usub]").forEach((b) => b.onclick = () => { st.usub = b.dataset.usub || null; paint(cn); });
+        page.querySelectorAll("[data-ueq]").forEach((b) => b.onclick = () => { st.ueq = b.dataset.ueq; st.etab = null; st.rsec = null; render(); });
+      };
+      let cur = counts; paint(cur);
+      document.getElementById("u-search").oninput = (e) => { st.usearch2 = e.target.value; paint(cur); };
+      fetchUnitReadCounts(client.units.map((u) => u.id)).then((c) => { if (st.uc == null || st.ueq) return; cur = c; paint(cur); });
+      return;
+    }
+
+    page.innerHTML = pageHd("Units", "Clients, locations, and their equipment units") + `
+      <input class="u-search" id="u-search" type="search" placeholder="Search client, location, or unit…" value="${esc(st.usearch || "")}" aria-label="Search locations">
+      <div id="u-list"></div>`;
+    const paint = () => { document.getElementById("u-list").innerHTML = locationsHtml(clients, st.usearch); page.querySelectorAll("[data-uc]").forEach((b) => b.onclick = () => { st.uc = b.dataset.uc; st.usub = null; st.usearch2 = ""; render(); }); };
+    paint(); document.getElementById("u-search").oninput = (e) => { st.usearch = e.target.value; paint(); };
+  }
+
+  // ---------- screens ----------
+  // Jobs = visits assigned to me. Reports waiting for review that belong to other technicians live in the Review tab.
+  const isMine = (v) => st.user?.role === "manager" || [v.technician_id, v.senior_technician_id, v.assigned_to].includes(st.user?.id);
+  const JI = (p) => `<svg class="ji" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+  const JIC = {
+    search: JI('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
+    cal: JI('<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/>'),
+    pin: JI('<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>'),
+    x: JI('<path d="M6 6l12 12M18 6 6 18"/>'),
+    check: JI('<path d="m5 12 5 5 9-10"/>'),
+    person: JI('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'),
+    ret: JI('<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'),
+  };
+  const ymd = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+  const fromYmd = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+  const shortDay = (d) => d.toLocaleDateString("en", { weekday: "short", month: "short", day: "numeric", ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) });
+  function dayLabel(w) {
+    const d = new Date(w), t = new Date(), tm = new Date(); tm.setDate(t.getDate() + 1);
+    return ymd(d) === ymd(t) ? "Today" : ymd(d) === ymd(tm) ? "Tomorrow" : shortDay(d);
+  }
+  const timeLabel = (v) => (v.scheduled_at ? new Date(v.scheduled_at).toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" }) : "");
+  // Everything a technician might type: client, job number, location, address, the customer's issue, the units.
+  function jobText(x) {
+    const v = x.visit, bits = [v.clients?.name, v.reference, v.sublocation, v.clients?.address, v.customer_concern, v.request_details, v.service_details, v.diagnosis];
+    x.jobs.forEach((j) => bits.push(j.equipment?.name, j.equipment?.model, j.equipment?.sublocations?.name));
+    return bits.filter((b) => typeof b === "string").join(" ").toLowerCase();
+  }
+  const matchesQuery = (x, q) => { const t = q.toLowerCase().split(/\s+/).filter(Boolean); if (!t.length) return true; const hay = jobText(x); return t.every((w) => hay.includes(w)); };
+  function matchesDate(x, mode) {
+    const w = when(x.visit);
+    if (mode === "all") return true;
+    if (!w) return false;
+    if (mode === "today") return isToday(w);
+    if (mode === "upcoming") return isUpcoming(w);
+    const k = ymd(w);
+    return (!st.jobFrom || k >= st.jobFrom) && (!st.jobTo || k <= st.jobTo);
+  }
+  // Every tab starts with the same page header: big title, small grey line under it.
+  const pageHd = (title, sub) => `<div class="pg-hd"><div class="title">${esc(title)}</div>${sub ? `<div class="pg-sub">${esc(sub)}</div>` : ""}</div>`;
+  // One job card for the Jobs list and the Review list, so they always look the same.
+  const jobCard = (x) => jobCardHtml(x, false);
+  function jobCardHtml(x, review) {
+    const v = x.visit, done = doneCount(x), total = x.jobs.length, pct = total ? Math.round(done / total * 100) : 0;
+    const stage = stageOf(v), w = when(v), tm = timeLabel(v), isDay = w && dayLabel(w) === "Today";
+    const notes = v.review_notes || "";
+    return `<button class="job-card" data-st="${stage}" ${review ? "data-review" : "data-job"}="${esc(v.id)}">
+      <div class="jc-top"><div class="jc-client">${esc(v.clients?.name || "—")}</div><span class="jc-badge">${statusBadge(v)}</span></div>
+      <div class="jc-ref">${esc(v.reference)}</div>
+      <div class="jc-row">${JIC.pin}<span>${esc(v.sublocation || v.clients?.address || "—")}</span></div>
+      ${review ? `<div class="jc-row">${JIC.person}<span>${esc(v.technician_name || "—")}</span></div>` : ""}
+      <div class="jc-meta">
+        <span class="jc-when${isDay ? " today" : ""}">${JIC.cal}<span>${w ? `<b>${esc(dayLabel(w))}</b>${tm ? ` · ${esc(tm)}` : ""}` : "Not scheduled"}</span></span>
+        <span class="jc-units${total && done === total ? " all" : ""}">${total && done === total ? JIC.check : ""}${done} of ${total} units</span>
+      </div>
+      <div class="jc-bar${total && done === total ? " all" : ""}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
+      ${stage === "returned" ? `<div class="job-card-returned">${JIC.ret}<span>Returned: ${esc(notes.slice(0, 70))}${notes.length > 70 ? "…" : ""}</span></div>` : ""}
+    </button>`;
+  }
+  // The results area (count line + cards). Redrawn on its own while typing so the search box keeps focus.
+  function jobResults(visits) {
+    const mine = visits.filter((x) => isMine(x.visit));
+    const base = mine.filter((x) => matchesQuery(x, st.jobQuery));
+    const list = base.filter((x) => matchesDate(x, st.jobFilter)).sort((a, b) => new Date(when(a.visit) || 0) - new Date(when(b.visit) || 0));
+    const label = st.jobFilter === "today" ? "today" : st.jobFilter === "upcoming" ? "upcoming" : st.jobFilter === "custom"
+      ? (st.jobFrom || st.jobTo ? `${st.jobFrom ? shortDay(fromYmd(st.jobFrom)) : "…"} – ${st.jobTo ? shortDay(fromYmd(st.jobTo)) : "…"}` : "any date") : "all dates";
+    const head = `<div class="jobs-count"><b>${list.length}</b> ${list.length === 1 ? "job" : "jobs"} · ${esc(label)}${st.jobQuery.trim() ? ` · “${esc(st.jobQuery.trim())}”` : ""}</div>`;
+    if (!list.length) {
+      const why = st.jobQuery.trim() ? `Nothing matches “${esc(st.jobQuery.trim())}” for this date filter.` : st.jobFilter === "today" ? "No jobs are scheduled for today." : st.jobFilter === "upcoming" ? "You have no upcoming jobs." : st.jobFilter === "custom" ? "No jobs fall inside this date range." : "No jobs to show.";
+      return head + `<div class="jempty">${JIC.cal}<b>No jobs found</b><p>${why}</p>${st.jobQuery.trim() || st.jobFilter !== "all" ? `<button type="button" class="jempty-btn" data-jclear>Show all jobs</button>` : ""}</div>`;
+    }
+    return head + `<div class="job-list">${list.map(jobCard).join("")}</div>`;
+  }
+  function jobChipCounts(visits) {
+    const base = visits.filter((x) => isMine(x.visit) && matchesQuery(x, st.jobQuery));
+    const c = {};
+    ["today", "upcoming", "all", "custom"].forEach((m) => { c[m] = base.filter((x) => matchesDate(x, m)).length; });
+    return c;
+  }
+  function jobsView(all) {
+    const visits = all.filter((x) => isMine(x.visit));
+    if (!visits.length) {
+      const s = air.status();
+      return pageHd("Jobs", "Visits assigned to you") + `<div class="notice">${s.code === "syncing" ? "Loading your visits…" : "No visits assigned to you yet. Open <b>More</b> and tap <b>Sync now</b> to check for new ones."}</div>`;
+    }
+    // Until the technician picks a filter themselves, open on the first one that has jobs, so a newly assigned
+    // job for another day is not hidden behind an empty "Today".
+    if (!st.jobFilterPicked) {
+      const t = visits.some((x) => isToday(when(x.visit))), u = visits.some((x) => isUpcoming(when(x.visit)));
+      st.jobFilter = t ? "today" : u ? "upcoming" : "all";
+    }
+    const c = jobChipCounts(all);
+    const chip = (m, label, icon) => `<button type="button" class="jf-btn${st.jobFilter === m ? " on" : ""}" data-filter="${m}" aria-pressed="${st.jobFilter === m}">${icon || ""}${label}${m !== "custom" ? `<span class="jf-n">${c[m]}</span>` : ""}</button>`;
+    const range = st.jobFilter === "custom" ? `<div class="jrange">
+        <label>From<input type="date" id="job-from" value="${esc(st.jobFrom)}" max="${esc(st.jobTo)}"></label>
+        <label>To<input type="date" id="job-to" value="${esc(st.jobTo)}" min="${esc(st.jobFrom)}"></label>
+      </div>` : "";
+    const tdy = visits.filter((x) => isToday(when(x.visit)));
+    const wipN = visits.filter((x) => stageOf(x.visit) === "wip").length;
+    const pendU = tdy.reduce((n, x) => n + Math.max(0, x.jobs.length - doneCount(x)), 0);
+    const hr = new Date().getHours(), greet = hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
+    const first = String(st.user?.name || "").split(" ")[0];
+    const hero = `<div class="c-hero"><div class="c-hero-date">${esc(new Date().toLocaleDateString("en", { weekday: "long", day: "numeric", month: "long" }))}</div>
+      <div class="c-hero-hi">${greet}${first ? ", " + esc(first) : ""}</div>
+      <div class="c-stats"><div><b>${tdy.length}</b><span>Jobs today</span></div><div><b>${wipN}</b><span>In progress</span></div><div><b>${pendU}</b><span>To do</span></div></div></div>`;
+    return hero + `<div class="jobs-top${st.jobFilter === "custom" ? " tall" : ""}">
+      <div class="jsearch">${JIC.search}<input id="job-q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Client, job no., location, issue" aria-label="Search jobs by client, job number, location or issue" value="${esc(st.jobQuery)}"><button type="button" class="jclear" id="job-qx" aria-label="Clear search"${st.jobQuery ? "" : " hidden"}>${JIC.x}</button></div>
+      <div class="job-filters" role="group" aria-label="Date filter">${chip("today", "Today")}${chip("upcoming", "Upcoming")}${chip("all", "All")}${chip("custom", "Custom", JIC.cal)}</div>
+      ${range}
+    </div><div id="job-results">${jobResults(all)}</div>`;
+  }
+
+  const lines = (v) => (Array.isArray(v) ? v : v ? [String(v)] : []).filter(Boolean);
+  const unitPhotos = (x, j) => (x.photos || []).filter((p) => p.job_id === j.id);
+  const hasFindings = (x, j) => Boolean(j.diagnosis || lines(j.work_performed).length || lines(j.recommendations).length || unitPhotos(x, j).length);
+const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
+  function photoGrid(x, j) {
+    const locked = isLocked(x.visit), photos = unitPhotos(x, j);
+    const thumbs = photos.map((p) => `<div class="ph">${isPdfData(p.image) ? `<a class="ph-pdf" href="${esc(p.image)}" download="report.pdf" target="_blank" rel="noopener">📄<span>PDF report</span></a>` : `<img src="${esc(p.image)}" alt="Photo of ${esc(j.equipment?.name || "this unit")}">`}${p._pending ? `<span class="ph-tag">not sent</span>` : ""}</div>`).join("");
+    const add = !locked && photos.length < 12 ? `<button type="button" class="ph-add" data-add-photo="cam">📷<span>Take photo</span></button><button type="button" class="ph-add" data-add-photo="lib">🖼<span>Photo library</span></button><button type="button" class="ph-add" data-add-photo="pdf">📄<span>Attach PDF</span></button><input type="file" id="ph-cam" accept="image/*" capture="environment" hidden><input type="file" id="ph-lib" accept="image/*" hidden><input type="file" id="ph-pdf" accept="application/pdf" hidden>` : "";
+    return thumbs + add;
+  }
+  // Findings & work for ONE AC unit. Everything here is saved under that unit, never under the whole visit.
+  function unitFindingsCard(x, j) {
+    const locked = isLocked(x.visit), photos = unitPhotos(x, j);
+    const work = lines(j.work_performed), recs = lines(j.recommendations), ro = locked ? "readonly" : "";
+    const body = locked && !j.diagnosis && !work.length && !recs.length ? `<div class="sub" style="padding:0 16px 14px;color:#6b7587">No findings were recorded for this unit.</div>` : `
+      <div class="fd-f"><label for="fd-diag">Diagnosis / findings</label><textarea id="fd-diag" data-fd="diagnosis" rows="3" ${ro} placeholder="What did you find on this unit?">${esc(j.diagnosis || "")}</textarea></div>
+      <div class="fd-f"><label for="fd-work">Work performed <small>one item per line</small></label><textarea id="fd-work" data-fd="work_performed" rows="4" ${ro} placeholder="e.g. Cleaned indoor filter">${esc(work.join("\n"))}</textarea></div>
+      <div class="fd-f"><label for="fd-recs">Recommendations <small>one item per line</small></label><textarea id="fd-recs" data-fd="recommendations" rows="3" ${ro} placeholder="e.g. Replace capacitor at next visit">${esc(recs.join("\n"))}</textarea></div>`;
+    return `<div class="fd-panel" id="fd-panel" role="dialog" aria-modal="true" aria-label="Findings and work" hidden>
+      <div class="fd-sheet"><div class="fd-sheet-hd"><b>Findings &amp; work · ${esc(j.equipment?.name || "this unit")}</b><button type="button" class="fd-close" id="fd-close" aria-label="Close">✕</button></div>
+      <div class="card fd-card" id="fd-card">${body}
+      <div class="fd-f"><label>Photos <small>${photos.length} of 12 · saved as soon as you add them</small></label><div class="ph-grid" id="ph-grid">${photoGrid(x, j)}</div></div>
+      ${locked ? "" : `<div class="fd-save"><button type="button" class="btn teal" id="fd-save">Save findings &amp; work</button><div class="fd-state" id="fd-state" role="status" aria-live="polite"></div></div>`}</div></div></div>`;
+  }
+  // Read-only version, used when a reviewer looks at a submitted report.
+  function unitFindingsReadonly(x, j) {
+    const work = lines(j.work_performed), recs = lines(j.recommendations), photos = unitPhotos(x, j);
+    if (!j.diagnosis && !work.length && !recs.length && !photos.length) return `<div class="rv-unit-find muted">No findings recorded for this unit.</div>`;
+    return `<div class="rv-unit-find">
+      ${j.diagnosis ? `<b>Findings</b><br>${esc(j.diagnosis)}<br>` : ""}
+      ${work.length ? `<b>Work performed</b><br>${work.map((t) => "• " + esc(t)).join("<br>")}<br>` : ""}
+      ${recs.length ? `<b>Recommendations</b><br>${recs.map((t) => "• " + esc(t)).join("<br>")}` : ""}
+      ${photos.length ? `<div class="ph-grid">${photos.map((p) => `<div class="ph"><img src="${esc(p.image)}" alt="Unit photo"></div>`).join("")}</div>` : ""}</div>`;
+  }
+  // Notes written before findings were kept per unit (whole-visit). Shown read-only so nothing is lost.
+  function visitNotesLegacy(x) {
+    const v = x.visit, work = lines(v.work_performed), recs = lines(v.recommendations), legacyPhotos = (x.photos || []).filter((p) => !p.job_id);
+    if (!(v.diagnosis || work.length || recs.length || legacyPhotos.length) || x.jobs.length < 2) return "";
+    return `<div class="jd-concern"><b>Earlier notes for the whole visit</b><br>${v.diagnosis ? esc(v.diagnosis) + "<br>" : ""}${work.map((t) => "• " + esc(t)).join("<br>")}${work.length && recs.length ? "<br>" : ""}${recs.map((t) => "• " + esc(t)).join("<br>")}${legacyPhotos.length ? `<br><small>${legacyPhotos.length} photo${legacyPhotos.length > 1 ? "s" : ""} saved on the website</small>` : ""}</div>`;
+  }
+
+  function jobDetailView(x) {
+    const v = x.visit, vid = v.id;
+    const done = doneCount(x), total = x.jobs.length, pct = total ? Math.round(done / total * 100) : 0;
+    const stage = stageOf(v), locked = isLocked(v);
+    // Group units by exact location (sublocation) so the tech sees Lobby, Gym, etc. separately.
+    const locGroups = new Map();
+    x.jobs.forEach((j) => {
+      const loc = j.equipment?.sublocations?.name || "Unassigned";
+      if (!locGroups.has(loc)) locGroups.set(loc, []);
+      locGroups.get(loc).push(j);
+    });
+    const flt = st.eqFilter === "pending" || st.eqFilter === "done" ? st.eqFilter : "all";
+    const keep = (j) => flt === "all" || (flt === "done") === jobDone(j);
+    const equipRows = [...locGroups].map(([loc, all]) => {
+      const locDone = all.filter((j) => jobDone(j)).length, items = all.filter(keep);
+      if (!items.length) return "";
+      const rows = items.map((j) => {
+        const eq = j.equipment;
+        const isDone = jobDone(j), pend = (j.checklist_lines || []).some((c) => c._pending);
+        const doneAt = j.completed_at ? new Date(j.completed_at).toLocaleString("en", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+        // Done: a thin line with who and when (and Reopen). Pending: the compact Mark Done pill sits under the status label instead.
+        const foot = isDone
+          ? `<div class="jd-ufoot is-done"><div class="jd-done-info"><b>Done</b> · ${esc(j.completed_by_name || "Technician")}${doneAt ? " · " + esc(doneAt) : ""}${j._donePending ? ` <span class="pend-tag">● not sent</span>` : ""}${j._doneConflict ? ` <span class="pend-tag bad">⚠ check</span>` : ""}</div>${locked ? "" : `<button type="button" class="jd-reopen" data-reopen="${esc(vid)}:${esc(j.id)}">Reopen</button>`}</div>`
+          : "";
+        // A submitted visit can still have units marked done by a reviewer (manager / senior technician).
+        const mark = !isDone && (!locked || (stage === "review" && canManageEquip())) ? `<button type="button" class="jd-markdone" data-markdone="${esc(vid)}:${esc(j.id)}" aria-label="Mark ${esc(eq?.name || "unit")} done">✓ Mark Done</button>` : "";
+        return `<div class="jd-ucard ${isDone ? "jd-unit-done" : ""}"><div class="jd-urow"><button class="jd-unit-row" data-vunit="${esc(vid)}:${esc(j.id)}"
+          data-equip-id="${esc(eq?.id || "")}"
+          data-equip-name="${esc(eq?.name || "")}"
+          data-equip-serial="${esc(eq?.serial_number || "")}"
+          data-equip-sub="${esc(eq?.sublocations?.name || "")}">
+          <div>
+            <div class="jd-unit-name">${esc(eq?.name)}</div>
+            <div class="jd-unit-sub">${esc(eq?.model || "")} · ···${esc(String(eq?.serial_number || "").slice(-4))}${pend || j._pending ? ` · <span class="pend-tag">● not sent</span>` : ""}</div>
+          </div>
+        </button><div class="jd-uside"><span class="jd-state ${isDone ? "is-done" : "is-pending"}">${isDone ? "✅ Done" : "○ Pending"}</span>${mark}</div></div>${foot}</div>`;
+      }).join("");
+      return `<div class="unit-sub-hd">${esc(loc.toUpperCase())} · ${locDone}/${all.length} done</div>${rows}`;
+    }).join("");
+    const canSubmit = !locked && done === total && total > 0;
+    const filterBar = total > 0 ? `<div class="jd-filters" role="tablist" aria-label="Show equipment">${[["all", "All", total], ["pending", "Pending", total - done], ["done", "Completed", done]].map(([k, l, n]) => `<button type="button" role="tab" aria-selected="${flt === k}" class="jd-filter ${flt === k ? "on" : ""}" data-jfilter="${k}">${l} <span>${n}</span></button>`).join("")}</div>` : "";
+    const emptyMsg = flt === "pending" ? "All equipment on this visit is done. ✅" : flt === "done" ? "No equipment marked done yet." : "";
+    const c = v.clients || {};
+    const concern = v.customer_concern || v.request_details || v.service_details || "";
+    const end = v.scheduled_end_at ? ` – ${esc(fmtTime(v.scheduled_end_at))}` : "";
+    const info = [
+      c.address ? `<div>📍 ${esc(c.address)}</div>` : "",
+      c.contact_person ? `<div>👤 ${esc(c.contact_person)}</div>` : "",
+      c.phone ? `<div>📞 <a href="tel:${esc(String(c.phone).replace(/[^+\d]/g, ""))}">${esc(c.phone)}</a></div>` : "",
+    ].join("");
+    return `<button class="back" data-back-job>← Jobs</button>
+      <div class="jd-hd">
+        <div class="jd-client">${esc(c.name)}</div>
+        <div class="jd-ref">${esc(v.reference)} · ${esc(v.sublocation || "—")}</div>
+        <div class="jd-time">📅 ${esc(fmtDate(when(v)))}${end}${v.priority && v.priority !== "normal" ? ` <span class="prio">${esc(v.priority)}</span>` : ""}</div>
+        ${info ? `<div class="jd-info">${info}</div>` : ""}
+        <div class="jd-status-row">${statusBadge(v)} <span class="jd-progress">${done} of ${total} units done · ${pct}%</span></div>
+        <div class="jd-quick">${c.phone ? `<a class="jd-q" href="tel:${esc(String(c.phone).replace(/[^+\d]/g, ""))}">Call</a>` : `<span class="jd-q off">Call</span>`}${c.address ? `<a class="jd-q" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(c.address)}">Directions</a>` : `<span class="jd-q off">Directions</span>`}<button type="button" class="jd-q" data-jhist="${esc(c.name || "")}">History</button></div>
+      </div>
+      ${stage === "returned" ? `<div class="jd-review-notes">↩ <b>Reviewer notes:</b><br>${esc(v.review_notes)}</div>` : ""}
+      ${total > 0 ? `<div class="jd-units-hd jd-eqhd"><span>Equipment (${total})</span>${st.user ? `<button type="button" class="jd-addsm" data-goadd="${esc(v.id)}">+ Add</button>` : ""}</div>${filterBar}<div class="jd-units">${equipRows || `<div class="notice">${emptyMsg}</div>`}</div>` : `<div class="notice">No equipment is linked to this visit yet.<br><button class="btn teal" style="margin-top:10px" data-addunits="${esc(v.id)}">Load this client's equipment</button><div class="sub" id="addunits-msg" style="margin-top:8px"></div></div>`}
+      ${!canSubmit && !locked && total > 0 ? `<div class="sub" style="color:#6b7587;margin:8px 2px">Tap Mark Done on each unit to submit this visit (${done} of ${total} done).</div>` : ""}
+      ${st.user || canSubmit ? `<div class="jd-bar">${st.user ? `<button type="button" class="btn jd-bar-2 nj-open" data-newjob="${esc(v.client_id || "")}">+ New Job</button>` : ""}${locked ? "" : canSubmit ? `<button class="btn teal jd-bar-main" data-submitjob="${esc(vid)}">Close out</button>` : `<button type="button" class="btn jd-bar-main jd-co-off" data-closeout-left="${total - done}">Close out</button>`}</div>` : ""}`;
+  }
+
+  function reviewView(visits) {
+    const inReview = visits.filter(x => x.visit.state === "review");
+    if (!inReview.length) return pageHd("Review", "Reports waiting for approval") + `<div class="notice">No reports waiting for review. ✅</div>`;
+    return pageHd("Review", "Reports waiting for approval") + `<div class="job-list">${inReview.map((x) => jobCardHtml(x, true)).join("")}</div>`;
+  }
+
+  function reviewDetailView(x) {
+    const done = doneCount(x), total = x.jobs.length, v = x.visit;
+    const unitRows = x.jobs.map(j => `<div class="rv-unit">
+      <div class="rv-unit-name">${esc(j.equipment?.name)} <span>${jobDone(j) ? "✅" : "⏳"}</span></div>
+      <div class="rv-unit-sub">···${esc(String(j.equipment?.serial_number || "").slice(-4))} · ${esc(j.equipment?.sublocations?.name || "—")}</div>
+      ${unitFindingsReadonly(x, j)}
+    </div>`).join("");
+    const finds = visitNotesLegacy(x);
+    return `<button class="back" data-back-review>← Review Queue</button>
+      <div class="jd-hd">
+        <div class="jd-client">${esc(v.clients?.name)}</div>
+        <div class="jd-ref">${esc(v.reference)} · ${esc(v.sublocation || "—")}</div>
+        <div class="jd-time">🧑‍🔧 ${esc(v.technician_name || "—")}</div>
+        <div class="jd-status-row">${statusBadge(v)} <span class="jd-progress">${done}/${total} units completed</span></div>
+      </div>
+      ${histCompareHtml(d, prev, unitId)}
+      ${st.user ? `<button type="button" class="btn teal jd-addeq" data-goadd="${esc(v.id)}">+ Add Equipment</button>` : ""}
+      <div class="rv-units">${unitRows}</div>
+      ${finds}
+      ${v.state === "review" ? `<div class="rv-notes-wrap">
+        <label class="rv-notes-label">Notes for technician (optional — leave blank to approve)</label>
+        <textarea id="rv-notes" class="rv-notes-input" placeholder="e.g. Missing Outdoor OFF readings…"></textarea>
+      </div>
+      <div class="rv-actions">
+        <button class="btn" data-return-job="${esc(v.id)}">↩ Return</button>
+        <button class="btn teal" data-approve-job="${esc(v.id)}">✅ Approve</button>
+      </div>` : ""}`;
+  }
+
+  // Sync panel: the honest state of the phone, plus any change that needs the technician's decision.
+  function lineInfo(visits, lineId) {
+    for (const x of visits) for (const j of x.jobs) for (const c of j.checklist_lines || []) if (c.id === lineId) return `${j.equipment?.name || "Unit"} · ${c.label}`;
+    return "Inspection reading";
+  }
+  const shown = (v) => (v == null || v === "" || (Array.isArray(v) && !v.length) ? "empty" : Array.isArray(v) ? v.join("; ") : typeof v === "object" ? Object.entries(v).map(([k, t]) => `${k.replace(/_/g, " ")}: ${shown(t)}`).join(" · ") : String(v));
+  function syncPanel(visits) {
+    const s = air.status(), cs = air.conflicts();
+    const last = s.lastSyncedAt ? new Date(s.lastSyncedAt).toLocaleString("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Not yet";
+    const confl = cs.map((c) => {
+      const what = c.type === "line" ? lineInfo(visits, c.lineId) : c.type === "visit" ? "Visit findings" : c.type === "photo" ? "Photo" : c.type === "job" ? "Unit findings" + (c.name ? " — " + c.name : "") : c.type === "jobdone" ? "Unit marked done" : "Visit status";
+      const both = c.kind === "changed";
+      return `<div class="cf"><div class="cf-t">${esc(what)}</div><div class="cf-m">${esc(c.message || "")}</div>
+        ${both ? `<div class="cf-v"><span>Mine</span> ${esc(shown(c.mine))}</div><div class="cf-v"><span>Website</span> ${esc(shown(c.theirs))}</div>` : ""}
+        <div class="cf-b">${both ? `<button class="btn" data-resolve="${esc(c.opId)}" data-choice="mine">Keep mine</button><button class="btn" data-resolve="${esc(c.opId)}" data-choice="theirs">Use website's</button>`
+          : `<button class="btn" data-resolve="${esc(c.opId)}" data-choice="theirs">Discard my change</button>`}</div></div>`;
+    }).join("");
+    return `<div class="card sync-card"><div class="more-item">
+        <div class="more-name">Sync <span class="sync ${SYNC_CLS[s.code] || "wait"}" style="margin-left:6px">${esc(s.label)}</span></div>
+        <div class="more-email">${esc(s.detail || (s.code === "synced" ? "Everything on this phone matches the website." : ""))}</div>
+        <div class="more-email">Last confirmed by the server: ${esc(last)}${s.pending ? ` · ${s.pending} waiting` : ""}</div>
+      </div>
+      <div class="pg-sub" style="margin:0 16px 10px">AirLogic v1.1</div>
+      <button class="btn teal" id="sync-now" style="margin:0 16px 16px;width:calc(100% - 32px)">Sync now</button>
+      ${confl ? `<div class="cf-list"><div class="cf-hd">Needs your decision</div>${confl}</div>` : ""}</div>`;
+  }
+  function settingsCard() {
+    const on = st.auto !== false;
+    return `<div class="card more-card"><div class="more-item"><div class="more-name">Settings</div></div>
+      <label class="set-row"><span><b>Automatic sync</b><small>${on ? "Changes are sent and new visits arrive by themselves." : "Off — nothing is sent or received until you tap Sync."}</small></span><input type="checkbox" id="set-auto" ${on ? "checked" : ""}></label>
+      <div class="set-pw"><b>Change password</b><input type="password" id="set-pw" autocomplete="new-password" placeholder="New password (8+ characters)"><button class="btn" id="set-pw-go">Update password</button><div class="msg" id="set-msg"></div></div></div>`;
+  }
+  function moreView(visits) {
+    const roleLabel = { tech: "Technician", senior_tech: "Senior Technician", manager: "Manager" }[st.user?.role] || "Technician";
+    return pageHd("More", "Sync, settings and your account") + syncPanel(visits) + settingsCard() + `<div class="card more-card">
+      <div class="more-item">
+        <div class="more-name">${esc(st.user?.name || "—")}</div>
+        <div class="more-role">${esc(roleLabel)}</div>
+        <div class="more-email">${esc(st.user?.email || "")}</div>
+      </div>
+      <button class="btn" id="logout-btn" style="margin:0 16px 16px;width:calc(100% - 32px)">Sign out</button>
+    </div>`;
+  }
+
+  function unitsView(visits) {
+    if (!visits.length) return `<div class="notice">No visits downloaded yet.</div>`;
+    const sites = buildSites(visits);
+    if (!sites.length) return `<div class="notice">No units found.</div>`;
+    const si = Math.min(st.site || 0, sites.length - 1);
+    const site = sites[si];
+    const switchers = sites.length > 1 ? sites.map((s, i) =>
+      `<button class="site-btn${i === si ? " on" : ""}" data-site="${i}">${esc(s.abbr)}</button>`
+    ).join("") : "";
+    let subRows = "";
+    for (const [subName, items] of site.subMap) {
+      subRows += `<div class="unit-sub-hd">${esc(subName.toUpperCase())}</div>`;
+      subRows += items.map(({ j, vi, ji }) => {
+        const eq = j.equipment;
+        const serial = String(eq?.serial_number || "").slice(-4);
+        const year = eq?.install_year ? ` · ${eq.install_year}` : "";
+        return `<button class="unit-row"
+          data-equip-id="${esc(eq?.id || "")}"
+          data-equip-name="${esc(eq?.name || "")}"
+          data-equip-serial="${esc(eq?.serial_number || "")}"
+          data-equip-sub="${esc(eq?.sublocations?.name || "")}"
+          data-vunit="${esc(vi)}:${esc(ji)}">
+          <div>
+            <div class="unit-row-name">${esc(eq?.name)}</div>
+            <div class="unit-row-meta">···${esc(serial)} · ${esc(eq?.sublocations?.name || "—")}${esc(year)}</div>
+          </div>
+          <span class="unit-chev">›</span>
+        </button>`;
+      }).join("");
+    }
+    return `<div class="site-hd">
+      <div class="site-hd-left">
+        <div class="site-hd-name">${esc(site.name)}</div>
+        <div class="site-hd-loc">${esc(site.location)} · ${site.count} devices</div>
+      </div>
+      ${switchers ? `<div class="site-switcher">${switchers}</div>` : ""}
+    </div>
+    <div class="unit-list">${subRows}</div>`;
+  }
+
+  // History tab: pick a client, search, filter by room, tap a unit to see its past visits, tap a visit to open its report.
+  const PAST = ["review", "approved", "invoiced", "closed"];
+  // How many finished visits each unit has had and when the latest was. Only real saved visits are counted.
+  async function fetchUnitVisitCounts(ids) {
+    if (!navigator.onLine || !ids.length) return null;
+    const counts = {}, last = {};
+    for (let i = 0; i < ids.length; i += 40) {
+      const { data, error } = await sb.from("service_jobs").select("equipment_id, service_visits(state, visit_date)").in("equipment_id", ids.slice(i, i + 40)).limit(5000);
+      if (error) return null;
+      (data || []).forEach((j) => {
+        const v = j.service_visits;
+        if (!v || !PAST.includes(v.state)) return;
+        counts[j.equipment_id] = (counts[j.equipment_id] || 0) + 1;
+        if (v.visit_date && (!last[j.equipment_id] || new Date(v.visit_date) > new Date(last[j.equipment_id]))) last[j.equipment_id] = v.visit_date;
+      });
+    }
+    ids.forEach((id) => { counts[id] = counts[id] || 0; if (!(id in last)) last[id] = null; });
+    await kvSet("unitCounts", { ...((await kvGet("unitCounts")) || {}), ...counts });
+    await kvSet("unitLast", { ...((await kvGet("unitLast")) || {}), ...last });
+    return { counts, last };
+  }
+  const visitsLabel = (n) => (n == null ? "…" : n === 0 ? "No visits yet" : `${n} ${n === 1 ? "visit" : "visits"}`);
+  const fmtDay = (s) => { const d = s ? new Date(s) : null; return d && !isNaN(d) ? d.toLocaleDateString("en", { month: "short", day: "numeric", year: "numeric" }) : ""; };
+  const HI = {
+    ac: JI('<rect x="3" y="5" width="18" height="9" rx="2.5"/><path d="M7 17.5h10M9 20.5h6"/>'),
+    chev: JI('<path d="m9 6 6 6-6 6"/>'),
+    person: JI('<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.8 3-6 7-6s7 2.2 7 6"/>'),
+  };
+  // A visit's status as the technician sees it. "closed" visits are finished and paid, so they read as Completed.
+  const histStatus = (v) => (v.state === "closed" ? ["s-done", "Completed"] : STAGES[stageOf(v)]);
+
+  // Units for the History tab: the downloaded registry, or the units on the phone's visits if it has not downloaded yet.
+  function historyUnits(visits, registry) {
+    if (registry && registry.length) return registry.map((e) => ({ eq: e, client: e.clients?.name || "Unknown client", sub: e.sublocations?.name || "Unassigned" }));
+    const seen = new Map();
+    visits.forEach((x) => x.jobs.forEach((j) => { const e = j.equipment; if (e?.id && !seen.has(e.id)) seen.set(e.id, { eq: e, client: x.visit.clients?.name || "Unknown client", sub: e.sublocations?.name || "Unassigned" }); }));
+    return [...seen.values()];
+  }
+  const histHit = (u, q) => [u.eq.name, u.eq.model, u.eq.serial_number, u.eq.equipment_brands?.name].some((s) => String(s || "").toLowerCase().includes(q));
+  const histServe = (eq) => (eq.serial_number ? "···" + String(eq.serial_number).slice(-4) : eq.model || "No serial number");
+
+  // Which client is showing, plus the pieces of the screen that depend on search and room filters.
+  function histState(d) {
+    const clients = [...new Set(d.units.map((u) => u.client))].sort((a, b) => a.localeCompare(b));
+    // Clients that have service history come first, so the picker opens on a site that has something to show.
+    const withHistory = (c) => d.units.filter((u) => u.client === c && (d.info.counts?.[u.eq.id] || 0) > 0).length;
+    clients.sort((a, b) => withHistory(b) - withHistory(a) || a.localeCompare(b));
+    const cur = clients.includes(st.histClient) ? st.histClient : clients[0];
+    const mineAll = d.units.filter((u) => u.client === cur);
+    const subs = [...new Set(mineAll.map((u) => u.sub))].sort((a, b) => a.localeCompare(b));
+    const sub = subs.includes(st.histSub) ? st.histSub : null;
+    return { clients, cur, mineAll, subs, sub, q: String(st.histQ || "").trim().toLowerCase() };
+  }
+  function histChipsHtml(s) {
+    if (s.subs.length < 2) return "";
+    return [`<button class="ur-chip h-chip ${s.sub ? "" : "on"}" data-hist-sub="">All Locations</button>`, ...s.subs.map((x) => `<button class="ur-chip h-chip ${s.sub === x ? "on" : ""}" data-hist-sub="${esc(x)}">${esc(x)}</button>`)].join("");
+  }
+  function histListHtml(d, s) {
+    let mine = s.mineAll;
+    if (s.sub) mine = mine.filter((u) => u.sub === s.sub);
+    if (s.q) mine = mine.filter((u) => histHit(u, s.q));
+    // Same search in the other clients, so a unit that lives somewhere else is easy to find.
+    let other = "";
+    if (s.q) {
+      const by = new Map();
+      d.units.filter((u) => u.client !== s.cur && histHit(u, s.q)).forEach((u) => by.set(u.client, (by.get(u.client) || 0) + 1));
+      if (by.size) other = `<div class="h-other">Also found in: ${[...by].map(([c, n]) => `<button class="h-goto" data-hist-goto="${esc(c)}">${esc(c)} (${n})</button>`).join("")}</div>`;
+    }
+    if (!mine.length) return `<div class="notice">${s.q ? `No equipment matches “${esc(st.histQ.trim())}” here.` : "No equipment in this location."}</div>${other}`;
+    const bySub = new Map();
+    mine.forEach((u) => { if (!bySub.has(u.sub)) bySub.set(u.sub, []); bySub.get(u.sub).push(u); });
+    const groups = [...bySub].sort((a, b) => a[0].localeCompare(b[0])).map(([sub, list]) =>
+      `<section class="h-grp"><div class="h-grp-hd"><span>${esc(sub.toUpperCase())}</span><span>${list.length} ${list.length === 1 ? "device" : "devices"}</span></div>` +
+      list.sort((a, b) => String(a.eq.name).localeCompare(String(b.eq.name), undefined, { numeric: true })).map(({ eq }) => {
+        const n = d.info.counts?.[eq.id], last = d.info.last?.[eq.id];
+        return `<button class="h-row" data-hist-unit="${esc(eq.id)}"><span class="h-ic">${HI.ac}</span>
+          <span class="h-main"><b>${esc(eq.name)}</b><small>${esc(histServe(eq))}</small></span>
+          <span class="h-meta"><b>${esc(visitsLabel(n))}</b>${n ? `<small>${esc(fmtDay(last))}</small>` : ""}</span><span class="h-chev">${HI.chev}</span></button>`;
+      }).join("") + `</section>`).join("");
+    return groups + other;
+  }
+  function historyView(visits, info, registry) {
+    const d = (st.histData = { units: historyUnits(visits, registry), info: info || {} });
+    if (!d.units.length) return `<div class="notice">No units on this phone yet. Connect to the internet and tap <b>Download</b>.</div>`;
+    const s = histState(d);
+    return pageHd("History", "Past service visits for each unit") + `<div class="h-hd"><div class="h-hd-l"><div class="h-name">${esc(s.cur)}</div><div class="h-count" id="h-count">${s.mineAll.length} ${s.mineAll.length === 1 ? "device" : "devices"}</div></div>
+      ${s.clients.length > 1 ? `<div class="hc"><input type="text" class="hc-in" id="hc-in" role="combobox" aria-expanded="false" aria-controls="hc-list" autocomplete="off" placeholder="Search client or company" value="${esc(s.cur)}" aria-label="Client or company"><div class="hc-list" id="hc-list" role="listbox" hidden></div></div>` : ""}</div>
+      <input id="h-search" class="u-search" type="search" placeholder="Search equipment or serial number" aria-label="Search equipment, model or serial number" autocomplete="off" enterkeyhint="search" value="${esc(st.histQ || "")}">
+      <div class="ur-chips h-chips" id="h-chips">${histChipsHtml(s)}</div>
+      <div id="h-list">${histListHtml(d, s)}</div>`;
+  }
+  // Redraw the rooms and the list when search or filters change, without touching the search box (so the keyboard stays up).
+  function histRepaint() {
+    const d = st.histData; if (!d || !document.getElementById("h-list")) return;
+    const s = histState(d);
+    document.getElementById("h-chips").innerHTML = histChipsHtml(s);
+    document.getElementById("h-list").innerHTML = histListHtml(d, s);
+    wireHistList();
+    const on = document.querySelector("#h-chips .h-chip.on"); if (on) on.scrollIntoView({ inline: "center", block: "nearest" });
+  }
+  function wireHistList() {
+    page.querySelectorAll("[data-hist-unit]").forEach((b) => b.onclick = () => openUnitSheet(lastVisits, b.dataset.histUnit));
+    page.querySelectorAll("[data-hist-sub]").forEach((b) => b.onclick = () => { st.histSub = b.dataset.histSub || null; histRepaint(); });
+    page.querySelectorAll("[data-hist-goto]").forEach((b) => b.onclick = () => { st.histClient = b.dataset.histGoto; st.histSub = null; render(); });
+  }
+  function wireHistory() {
+    wireHistList();
+    const hin = document.getElementById("hc-in"), hl = document.getElementById("hc-list");
+    if (hin && hl) {
+      const all = histState(st.histData).clients, cur = hin.value;
+      const show = (q) => {
+        const t = q.trim().toLowerCase(), list = t ? all.filter((c) => c.toLowerCase().includes(t)) : all;
+        hl.innerHTML = list.length ? list.map((c) => `<button type="button" role="option" class="hc-opt${c === cur ? " on" : ""}" data-hc="${esc(c)}">${esc(c)}</button>`).join("") : `<div class="hc-none">No client matches “${esc(q.trim())}”</div>`;
+        hl.hidden = false; hin.setAttribute("aria-expanded", "true");
+      };
+      const hide = () => { hl.hidden = true; hin.setAttribute("aria-expanded", "false"); };
+      hin.onfocus = () => { hin.select(); show(""); };
+      hin.oninput = () => show(hin.value);
+      hl.onpointerdown = (e) => e.preventDefault();   // keep the keyboard up while picking
+      hl.onclick = (e) => { const b = e.target.closest("[data-hc]"); if (!b) return; hide(); hin.blur(); st.histClient = b.dataset.hc; st.histSub = null; st.histQ = ""; render(); };
+      hin.onblur = () => { hide(); hin.value = cur; };
+      hin.onkeydown = (e) => { if (e.key === "Enter") { const f = hl.querySelector("[data-hc]"); if (f) f.click(); } else if (e.key === "Escape") hin.blur(); };
+    }
+    const q = document.getElementById("h-search");
+    if (q) q.oninput = () => { st.histQ = q.value; histRepaint(); };
+  }
+
+  // ---- Bottom sheet: one unit's past service visits ----
+  function closeSheet(animate) {
+    const w = document.getElementById("hist-sheet"); if (!w) return;
+    if (!animate) { w.remove(); return; }
+    w.id = "";   // a new sheet may open while this one slides away
+    const s = w.querySelector(".sheet"), b = w.querySelector(".sheet-back");
+    if (s) { s.style.transition = "transform .18s ease"; s.style.transform = "translateY(100%)"; }
+    if (b) { b.style.transition = "opacity .18s"; b.style.opacity = "0"; }
+    setTimeout(() => w.remove(), 200);
+  }
+  // Drag the sheet down to close it. Only starts when the list inside is scrolled to the top, so scrolling visits still works.
+  function wireSheetSwipe(wrap) {
+    const sheet = wrap.querySelector(".sheet"), body = wrap.querySelector(".sheet-body");
+    let y0 = null, dy = 0;
+    sheet.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1) { y0 = null; return; }
+      if (body.contains(e.target) && body.scrollTop > 0) { y0 = null; return; }
+      y0 = e.touches[0].clientY; dy = 0;
+    }, { passive: true });
+    sheet.addEventListener("touchmove", (e) => {
+      if (y0 == null) return;
+      dy = Math.max(0, e.touches[0].clientY - y0);
+      if (dy > 0) { sheet.style.transition = "none"; sheet.style.transform = `translateY(${dy}px)`; if (e.cancelable) e.preventDefault(); }
+    }, { passive: false });
+    const end = () => {
+      if (y0 == null) return; y0 = null;
+      if (dy > 90 || dy > sheet.offsetHeight * 0.3) closeSheet(true);
+      else { sheet.style.transition = "transform .18s ease"; sheet.style.transform = ""; }
+    };
+    sheet.addEventListener("touchend", end); sheet.addEventListener("touchcancel", end);
+  }
+  async function openUnitSheet(visits, equipId) {
+    closeSheet();
+    let eq = null, sub = "";
+    const reg = (await kvGet("registry")) || [];
+    const hit = reg.find((e) => e.id === equipId);
+    if (hit) { eq = hit; sub = hit.sublocations?.name || ""; }
+    else for (const x of visits) for (const j of x.jobs) if (j.equipment?.id === equipId) { eq = j.equipment; sub = j.equipment?.sublocations?.name || ""; break; }
+    if (!eq) return;
+    const wrap = document.createElement("div");
+    wrap.id = "hist-sheet"; wrap.className = "sheet-wrap";
+    const nh = nav.hidden ? 0 : nav.offsetHeight;
+    wrap.style.bottom = nh + "px";
+    const meta = [sub, eq.model].filter(Boolean).join(" · ");
+    wrap.innerHTML = `<div class="sheet-back" data-close-sheet></div><div class="sheet" role="dialog" aria-label="Service visits for ${esc(eq.name)}"><div class="sheet-grip"></div>
+      <div class="sheet-hd"><b>${esc(eq.name)} ${esc(histServe(eq))}</b><button class="sheet-x" data-close-sheet aria-label="Close">✕</button></div>
+      <div class="sheet-meta">${esc(meta)}</div><div class="sheet-title">Service visits</div>
+      <div class="sheet-body" id="sheet-body"><div class="notice">Loading visits…</div></div></div>`;
+    document.querySelector(".app").appendChild(wrap);
+    wrap.querySelectorAll("[data-close-sheet]").forEach((b) => b.onclick = () => closeSheet(true));
+    wireSheetSwipe(wrap);
+    const body = document.getElementById("sheet-body");
+    try {
+      const logs = await fetchUnitServiceLog(equipId);
+      if (!document.getElementById("hist-sheet")) return;
+      if (logs === null) { body.innerHTML = `<div class="notice">Service history needs an internet connection.</div>`; return; }
+      const list = logs.filter((j) => j.service_visits).sort((a, b) => new Date(b.service_visits.visit_date || 0) - new Date(a.service_visits.visit_date || 0));
+      if (!list.length) { body.innerHTML = `<div class="notice">No service visits recorded for this unit yet.</div>`; return; }
+      body.innerHTML = list.map((j) => {
+        const v = j.service_visits, [cls, label] = histStatus(v);
+        return `<button class="h-visit" data-hist-visit="${esc(v.id || "")}"><span class="h-vic">${JIC.cal}</span>
+          <span class="h-vmain"><b>${esc(fmtDay(v.visit_date) || "Date not recorded")}</b><small>Job ${esc(v.reference || "—")}</small><small class="h-tech">${HI.person} ${esc(v.technician_name || "Technician not recorded")}</small></span>
+          <span class="job-badge ${cls}">${esc(label)}</span><span class="h-chev">${HI.chev}</span></button>`;
+      }).join("");
+      body.querySelectorAll("[data-hist-visit]").forEach((b) => b.onclick = () => {
+        if (!b.dataset.histVisit) return;
+        st.histReport = { visit: b.dataset.histVisit, unit: equipId };
+        closeSheet(); render();
+      });
+    } catch (e) { if (document.getElementById("sheet-body")) document.getElementById("sheet-body").innerHTML = `<div class="notice">Could not load visits.</div>`; }
+  }
+
+  // ---- A past service report, read-only, loaded from the saved visit ----
+  async function fetchReport(id) {
+    if (!navigator.onLine) return { offline: true };
+    let r = await sb.from("service_visits").select("id,reference,visit_date,state,dispatch_status,sublocation,technician_name,customer_concern,clients(name,address)").eq("id", id).maybeSingle();
+    if (r.error) r = await sb.from("service_visits").select("id,reference,visit_date,state,sublocation,technician_name,clients(name,address)").eq("id", id).maybeSingle();
+    if (r.error) throw r.error;
+    if (!r.data) return { visit: null };
+    const JB = "id,visit_id,equipment(id,name,model,serial_number,sublocations(name)),checklist_lines(id,key,label,value,section)";
+    let jr = null;
+    for (const cols of [JB + ",tech_notes,work_done,diagnosis,work_performed,recommendations", JB + ",tech_notes,work_done", JB]) {
+      jr = await sb.from("service_jobs").select(cols).eq("visit_id", id);
+      if (!jr.error) break;
+    }
+    if (jr.error) throw jr.error;
+    let pr = await sb.from("service_report_photos").select("id,job_id,image").eq("visit_id", id).order("created_at").limit(24);
+    if (pr.error) pr = await sb.from("service_report_photos").select("id,image").eq("visit_id", id).order("created_at").limit(24);
+    return { visit: r.data, jobs: jr.data || [], photos: pr.error ? [] : pr.data || [] };
+  }
+  function histReadings(j) {
+    const got = (j.checklist_lines || []).filter((c) => c.value != null && String(c.value).trim() !== "");
+    if (!got.length) return `<div class="rv-unit-find muted">No readings recorded for this unit.</div>`;
+    const by = new Map();
+    got.forEach((c) => { const s = rdSection(c); if (!by.has(s)) by.set(s, []); by.get(s).push(c); });
+    const order = [...RD_SECTIONS.filter((s) => by.has(s)), ...[...by.keys()].filter((s) => !RD_SECTIONS.includes(s))];
+    return `<details class="rv-rd"><summary>Readings recorded (${got.length})</summary>${order.map((s) => `<div class="rv-rd-sec">${esc(s)}</div>` +
+      by.get(s).sort((a, b) => keyNo(a) - keyNo(b)).map((c) => `<div class="rv-rd-row"><span>${esc(c.label)}</span><b>${esc(c.value)}</b></div>`).join("")).join("")}</details>`;
+  }
+  async function fetchPrevReport(unit, curId) {
+    try {
+      const logs = await fetchUnitServiceLog(unit); if (!logs) return null;
+      const list = logs.filter((j) => j.service_visits).sort((a, b) => new Date(b.service_visits.visit_date || 0) - new Date(a.service_visits.visit_date || 0));
+      const i = list.findIndex((j) => j.service_visits.id === curId); if (i < 0 || !list[i + 1]) return null;
+      return await fetchReport(list[i + 1].service_visits.id);
+    } catch (e) { return null; }
+  }
+  // WhatsApp-style comparison: each reading as  name   previous → this visit.
+  function histCompareHtml(d, p, unitId) {
+    if (!d.visit || !p || !p.visit) return "";
+    const cj = (d.jobs || []).find((j) => j.equipment?.id === unitId), pj = (p.jobs || []).find((j) => j.equipment?.id === unitId);
+    if (!cj || !pj) return "";
+    const has = (c) => c.value != null && String(c.value).trim() !== "";
+    const pmap = new Map((pj.checklist_lines || []).filter(has).map((c) => [c.key || c.label, c]));
+    const num = (v) => { const m = /^(-?\d+(?:\.\d+)?)\s*[^\d\s.]{0,6}$/.exec(String(v).trim()); return m ? Number(m[1]) : null; };
+    const rows = (cj.checklist_lines || []).filter(has).sort((a, b) => keyNo(a) - keyNo(b)).map((c) => {
+      const o = pmap.get(c.key || c.label); if (!o) return "";
+      const a = num(o.value), b = num(c.value);
+      const bad = a != null && b != null ? (a === 0 ? b !== 0 : Math.abs(b - a) / Math.abs(a) > 0.15) : String(o.value).trim().toLowerCase() !== String(c.value).trim().toLowerCase();
+      return `<div class="wa-cmp-row"><div class="wa-cmp-n">${esc(c.label)}</div><div class="wa-cmp-o">${esc(o.value)}</div><div class="wa-cmp-ar">→</div><div class="wa-cmp-v ${bad ? "chg" : "same"}">${esc(c.value)}</div></div>`;
+    }).filter(Boolean).join("");
+    if (!rows) return "";
+    return `<div class="wa-cmp"><div class="wa-cmp-hd">${esc(cj.equipment?.name || "Unit")} · ${esc(fmtDay(p.visit.visit_date))} against ${esc(fmtDay(d.visit.visit_date))}</div>${rows}<div class="wa-cmp-note">Orange means the reading or answer changed (numbers: more than 15%).</div></div>`;
+  }
+  function histReportHtml(d, unitId, prev) {
+    const back = `<button class="back" data-hist-back>← Back to unit history</button>`;
+    if (d.offline) return back + `<div class="notice">Opening a past service report needs an internet connection.</div>`;
+    if (d.error) return back + `<div class="notice">Could not load this report. ${esc(d.error.message || "")}</div>`;
+    const v = d.visit;
+    if (!v) return back + `<div class="notice">This report could not be found. It may have been removed.</div>`;
+    const x = { photos: d.photos }, [cls, label] = histStatus(v);
+    const jobs = [...d.jobs].sort((a, b) => (b.equipment?.id === unitId) - (a.equipment?.id === unitId));
+    const blocks = jobs.map((j) => {
+      const legacy = [j.work_done, j.tech_notes].filter(Boolean);
+      const find = hasFindings(x, j) ? unitFindingsReadonly(x, j) : legacy.length ? `<div class="rv-unit-find">${legacy.map((t) => esc(t)).join("<br>")}</div>` : `<div class="rv-unit-find muted">No findings recorded for this unit.</div>`;
+      return `<div class="rv-unit ${j.equipment?.id === unitId ? "rv-this" : ""}">
+        <div class="rv-unit-name">${esc(j.equipment?.name || "Unit")}${j.equipment?.id === unitId ? ` <span class="rv-tag">This unit</span>` : ""}</div>
+        <div class="rv-unit-sub">${esc(histServe(j.equipment || {}))} · ${esc(j.equipment?.sublocations?.name || "—")}</div>
+        ${find}${histReadings(j)}</div>`;
+    }).join("");
+    const loose = (d.photos || []).filter((p) => !p.job_id);
+    return `${back}<div class="jd-hd"><div class="jd-client">${esc(v.clients?.name || "Client")}</div>
+      <div class="jd-ref">${esc(v.reference || "")}${v.sublocation ? " · " + esc(v.sublocation) : ""}</div>
+      <div class="jd-time">${esc(fmtDay(v.visit_date))} · 🧑‍🔧 ${esc(v.technician_name || "Technician not recorded")}</div>
+      <div class="jd-status-row"><span class="job-badge ${cls}">${esc(label)}</span><span class="jd-progress">${jobs.length} ${jobs.length === 1 ? "unit" : "units"} serviced</span></div>
+      ${v.customer_concern ? `<div class="jd-concern"><b>Reported concern</b><br>${esc(v.customer_concern)}</div>` : ""}</div>
+      ${histCompareHtml(d, prev, unitId)}
+      ${st.user ? `<button type="button" class="btn teal jd-addeq" data-goadd="${esc(v.id)}">+ Add Equipment</button>` : ""}
+      <div class="rv-units">${blocks || `<div class="notice">No units were recorded on this visit.</div>`}</div>
+      ${loose.length ? `<div class="jd-concern"><b>Other photos from this visit</b><div class="ph-grid">${loose.map((p) => `<div class="ph"><img src="${esc(p.image)}" alt="Visit photo"></div>`).join("")}</div></div>` : ""}`;
+  }
+  async function renderHistReport() {
+    const id = st.histReport.visit, unit = st.histReport.unit;
+    const leave = async () => { st.histReport = null; await render(); openUnitSheet(lastVisits, unit); };
+    page.innerHTML = `<button class="back" data-hist-back>← Back to unit history</button><div class="notice">Loading service report…</div>`;
+    page.querySelector("[data-hist-back]").onclick = leave;
+    page.scrollTop = 0;
+    let d; try { d = await fetchReport(id); } catch (e) { d = { error: e }; }
+    if (!st.histReport || st.histReport.visit !== id || st.tab !== "history") return;
+    page.innerHTML = histReportHtml(d, unit);
+    wireGoAdd();
+    page.querySelector("[data-hist-back]").onclick = leave;
+    if (d && d.visit) {
+      const prev = await fetchPrevReport(unit, id);
+      if (prev && st.histReport && st.histReport.visit === id && st.tab === "history") { const top = page.scrollTop; page.innerHTML = histReportHtml(d, unit, prev); wireGoAdd(); page.scrollTop = top; }
+    }
+    page.querySelector("[data-hist-back]").onclick = leave;
+    page.scrollTop = 0;
+  }
+
+  // ---- Inspection form: what each reading is, how it is entered, and which part of the AC it belongs to ----
+  const COND_OPTS = ["Normal", "Needs Cleaning", "Needs Repair", "Not Checked"];
+  const LEAK_OPTS = ["No Leak", "Leak Found", "Not Checked"];
+  const UNITS = { k09: "V", k10: "A", k11: "A", k12: "A", k13: "CFM", k22: "°C", k23: "°C", k24: "°C", k25: "°C", k26: "°C", k27: "%", k28: "%", k29: "°C", k30: "°C", k31: "BTU/lb", k32: "BTU/lb",
+    k33: "CFM", k34: "BTU/h", k35: "CFM", k36: "BTU/h", k37: "°C", k39: "°C", k40: "psi", k41: "psi", k42: "°C", k43: "°C", k44: "°C", k45: "°C", k46: "K", k47: "K", k48: "K", k49: "K", k50: "psi", k51: "psi", k52: "psi", k56: "MΩ", k57: "MΩ", k58: "MΩ", k59: "CFM" };
+  const keyNo = (c) => Number(String(c.key || "").replace(/\D/g, "")) || 0;
+  // Screen order: Drain Line / Blower Fan / Fan Motor sit before Wires, as on the mockup.
+  const ordNo = (c) => { const n = keyNo(c); return n === 53 ? 15.1 : n === 54 ? 15.2 : n === 55 ? 15.3 : n; };
+  function lineKind(c) {
+    const n = keyNo(c), std = String(c.standard || "").trim();
+    if (n === 21) return { kind: "notes" };
+    if (n === 20) return { kind: "cond", opts: LEAK_OPTS };
+    if (n === 38) return { kind: "text" };
+    if (UNITS[c.key]) return { kind: "measure", unit: UNITS[c.key] };
+    if (/^(normal|clean)$/i.test(std)) return { kind: "cond", opts: COND_OPTS };
+    return { kind: "text" };
+  }
+  // ---- Reading sections: every reading belongs to one of these, whatever older names the data still carries ----
+  const RD_STEPS = [
+    { t: "Outdoor — Power ON", secs: ["Outdoor Unit — Operating"] },
+    { t: "Outdoor — Power OFF", secs: ["Outdoor Unit — Power Off"] },
+    { t: "Indoor Unit", secs: ["Indoor Unit", "Air Side"] },
+    { t: "Line Set + Submit", secs: ["Line Set & Submit", "Refrigerant Side", "Manometer Pressure"] },
+  ];
+  const RD_SECTIONS = ["Outdoor Unit — Power Off", "Outdoor Unit — Operating", "Indoor Unit", "Line Set & Submit", "Air Side", "Refrigerant Side", "Manometer Pressure"];
+  const RD_OUTDOOR = new Set(["Outdoor Unit — Power Off", "Outdoor Unit — Operating", "Refrigerant Side", "Manometer Pressure"]);
+  const RD_OLD = { "outdoor off": 0, "outdoor on": 1, "indoor": 2, "lines": 3, "electrical": 1, "air": 4, "refrigerant": 5 };
+  function rdSection(c) {
+    const n = Number(String(c.key || "").replace(/\D/g, "")) || 0;
+    if (/^k\d+$/.test(String(c.key || ""))) {
+      if ((n >= 1 && n <= 8) || (n >= 56 && n <= 58)) return RD_SECTIONS[0];
+      if ((n >= 9 && n <= 12) || n === 59) return RD_SECTIONS[1];
+      if ((n >= 13 && n <= 16) || (n >= 53 && n <= 55)) return RD_SECTIONS[2];
+      if (n >= 17 && n <= 21) return RD_SECTIONS[3];
+      if (n >= 22 && n <= 37) return RD_SECTIONS[4];
+      if (n >= 38 && n <= 49) return RD_SECTIONS[5];
+      if (n >= 50 && n <= 52) return RD_SECTIONS[6];
+    }
+    return rdSectionName(c.section);
+  }
+  function rdSectionName(raw) {
+    const t = String(raw || "").replace(/^ph\s*\d+\s*[—-]\s*/i, "").replace(/^fieldpiece\s*[—-]\s*/i, "").trim().toLowerCase();
+    if (RD_OLD[t] != null) return RD_SECTIONS[RD_OLD[t]];
+    if (/outdoor.*off/.test(t)) return RD_SECTIONS[0]; if (/outdoor.*(on|operat)/.test(t)) return RD_SECTIONS[1];
+    if (/indoor/.test(t)) return RD_SECTIONS[2]; if (/line/.test(t)) return RD_SECTIONS[3];
+    if (/air/.test(t)) return RD_SECTIONS[4]; if (/refrig/.test(t)) return RD_SECTIONS[5]; if (/manometer|pressure/.test(t)) return RD_SECTIONS[6];
+    return raw || "Other";
+  }
+  // Does this reading make sense for this unit? Indoor-only units have no outdoor or refrigerant checks; heating readings are for heat pumps.
+  function rdApplies(c, unit, section) {
+    if (c.value != null && c.value !== "") return true;   // never hide something that was recorded
+    if (unit.indoorOnly && RD_OUTDOOR.has(section)) return false;
+    const n = Number(String(c.key || "").replace(/\D/g, "")) || 0;
+    if ((n === 35 || n === 36) && !unit.heats) return false;
+    return true;
+  }
+  const rdUnitInfo = (eq, lines) => {
+    const name = String(eq?.name || "") + " " + String(eq?.equipment_categories?.name || eq?.category || "");
+    const ls = lines || [];
+    return { indoorOnly: /indoor only|fan ?coil|\bahu\b|air handl/i.test(name) || (ls.length > 0 && !ls.some((c) => c.phase === 1 || c.phase === 2)), heats: /heat ?pump|reverse|heating/i.test(name) };
+  };
+  const parseCond = (v, opts) => {
+    if (v == null || v === "") return { opt: null, note: "" };
+    const [h, ...r] = String(v).split(" — "), hit = opts.find((o) => o.toLowerCase() === h.trim().toLowerCase() || (o === "Normal" && /^clean$/i.test(h.trim())));
+    return hit ? { opt: hit, note: r.join(" — ") } : { opt: null, note: String(v), legacy: true };
+  };
+  const numPart = (v, unit) => { const t = String(v ?? "").trim(); return unit && t.toLowerCase().endsWith(unit.toLowerCase()) ? t.slice(0, t.length - unit.length).trim() : t; };
+  const isSample = (x) => Boolean(x.visit.is_demo) || /^(DSP-DEMO|CP-)/.test(String(x.visit.reference || ""));
+  const isIndoorOnly = (j) => rdUnitInfo(j.equipment, j.checklist_lines).indoorOnly;
+
+  function lineHtml(c, locked) {
+    const k = lineKind(c), id = esc(c.id), flag = c._conflict ? `<small class="pend-tag bad">⚠ The website has a different value — open More › Sync to choose</small>` : c._pending ? `<small class="pend-tag">● not sent yet</small>` : "";
+    const std = c.standard && c.standard !== "—" && k.kind !== "cond" ? `<small>Standard: ${esc(c.standard)}</small>` : "";
+    const dis = locked ? " disabled" : "";
+    if (k.kind === "cond") {
+      const v0 = parseCond(c.value, k.opts), v = (!locked && !v0.opt && !v0.note && !c.value) ? { ...v0, opt: k.opts[0] } : v0, vc = VC[v.opt] || ["Select", "none"];
+      return `<div class="rd" data-line="${id}" data-kind="cond"><div class="vc-row"><div class="vc-label">${esc(c.label)}</div><button type="button" class="vc-btn ${vc[1]}" data-vc${locked ? " disabled" : ""}>${vc[0]}</button></div>${flag}
+        <div class="chips" role="radiogroup" aria-label="${esc(c.label)}" hidden>${k.opts.map((o) => `<button type="button" class="chip-o ${v.opt === o ? "on " + (o === "Normal" || o === "No Leak" ? "ok" : o === "Not Checked" ? "nc" : "bad") : ""}" role="radio" aria-checked="${v.opt === o}" data-opt="${esc(o)}"${dis}>${esc(o)}</button>`).join("")}</div>
+        <input class="rd-note" data-note placeholder="${v.legacy ? "Earlier entry — choose a result" : "Describe issue…"}" value="${esc(v.note)}"${locked ? " readonly" : ""}${v.note || (v.opt && !["Normal", "No Leak", "Not Checked"].includes(v.opt)) ? "" : " hidden"}></div>`;
+    }
+    if (k.kind === "measure") {
+      const stdT = c.standard && c.standard !== "—" ? esc(c.standard) : "";
+      return `<div class="rd" data-line="${id}" data-kind="measure" data-unit="${esc(k.unit)}"><div class="rd-hd"><label for="m-${id}">${esc(keyNo(c) === 10 ? "Amp Draw" : c.label)}</label>${flag}</div>
+        <div class="rd-num"><input id="m-${id}" data-num inputmode="decimal" autocomplete="off" value="${esc(numPart(c.value, k.unit))}" ${locked ? "readonly" : ""} placeholder="0.0"><span class="rd-unit">${esc(k.unit)}</span></div></div>`;
+    }
+    if (k.kind === "notes") {
+      return `<div class="rd" data-line="${id}" data-kind="text">${flag}<textarea id="m-${id}" data-text rows="3" aria-label="${esc(c.label)}" ${locked ? "readonly" : ""} placeholder="Additional observations, findings, recommendations…">${esc(c.value ?? "")}</textarea></div>`;
+    }
+    return `<div class="rd" data-line="${id}" data-kind="text"><div class="rd-hd"><label for="m-${id}">${esc(c.label)}</label>${flag}</div>${std}<input id="m-${id}" data-text value="${esc(c.value ?? "")}" ${locked ? "readonly" : ""} placeholder="Enter value"></div>`;
+  }
+  // The value that goes on the line, from what is on screen. Empty means "not recorded yet".
+  function lineValue(el) {
+    const kind = el.dataset.kind;
+    if (kind === "cond") {
+      const on = el.querySelector(".chip-o.on"), note = el.querySelector("[data-note]").value.trim();
+      return on ? (note ? on.dataset.opt + " — " + note : on.dataset.opt) : (note || null);
+    }
+    if (kind === "measure") { const t = el.querySelector("[data-num]").value.trim(); return t ? (Number.isFinite(Number(t.replace(",", "."))) ? t.replace(",", ".") + " " + el.dataset.unit : t) : null; }
+    return el.querySelector("[data-text]").value.trim() || null;
+  }
+  // One Amp Draw per unit (like the mockup): the L2 / L3 lines are not shown on the reading screen (saved values stay in the database).
+  const shownLines = (j) => { const u = rdUnitInfo(j.equipment, j.checklist_lines); return (j.checklist_lines || []).filter((c) => rdApplies(c, u, rdSection(c)) && keyNo(c) !== 11 && keyNo(c) !== 12); };
+  function checkedCount(j) {
+    const need = shownLines(j).filter((c) => lineKind(c).kind !== "notes");
+    return { done: need.filter((c) => { const k = lineKind(c), v = k.kind === "cond" ? parseCond(c.value, k.opts).opt : c.value; return v != null && v !== "" && !/^not checked/i.test(v); }).length, total: need.length };
+  }
+
+  // MeasureQuick report PDF, right in the Line Set & Submit tab (it is stored with the unit's photos, same as before).
+  function mqBlock(x, j, locked) {
+    const pdfs = unitPhotos(x, j).filter((p) => isPdfData(p.image)).length;
+    return `<div class="mq-box"><div class="mq-t">MeasureQuick report</div>${locked ? "" : `<button type="button" class="mq-attach" data-add-photo="pdf"><span>📎</span><b>Attach MeasureQuick report PDF</b><small>Pressures, temps, superheat / subcool from the PDF — do not re-enter manually</small></button>`}<div class="mq-n" id="mq-n">${pdfs ? `${pdfs} report${pdfs === 1 ? "" : "s"} attached` : "No report attached yet"}</div></div>`;
+  }
+  // Mockup zones: which heading each reading sits under on its step.
+  function rdZone(c, gname) {
+    const n = keyNo(c);
+    if (n >= 1 && n <= 8) return "Visual / Tactile"; if (n >= 56 && n <= 58) return "Megger Test — Insulation Resistance (pass ≥ 1.0 MΩ)";
+    if (n === 9) return "Line Voltage"; if (n >= 10 && n <= 12) return "Amp Draw"; if (n === 59) return "Outdoor Airflow";
+    if (n === 13) return "Indoor — Power ON"; if ((n >= 14 && n <= 16) || (n >= 53 && n <= 55)) return "Indoor — Power OFF";
+    if (n >= 17 && n <= 19) return "Visual"; if (n === 20) return "Leak Check"; if (n === 21) return "Technician Notes";
+    return gname;
+  }
+  const VC = { "Normal": ["✓ Normal", ""], "Needs Cleaning": ["⚡ Alert", "alert"], "Needs Repair": ["⚠ Flagged", "flagged"], "Not Checked": ["– Not Checked", "nc"], "No Leak": ["✓ No Leak", ""], "Leak Found": ["⚠ Flagged", "flagged"] };
+  function unitForm(x, j) {
+    const locked = isLocked(x.visit), eq = j.equipment || {}, indoorOnly = isIndoorOnly(j);
+    const groups = [];
+    shownLines(j).slice().sort((a, b) => (a.phase ?? 0) - (b.phase ?? 0) || ordNo(a) - ordNo(b)).forEach((c) => {
+      const name = rdSection(c); let g = groups.find((y) => y.name === name); if (!g) { g = { name, rows: [] }; groups.push(g); } g.rows.push(c);
+    });
+    groups.sort((a, b) => { const ia = RD_SECTIONS.indexOf(a.name), ib = RD_SECTIONS.indexOf(b.name); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); });
+    const prog = checkedCount(j), model = eq.model ? esc(eq.model) : "—", serial = String(eq.serial_number || "").replace(/^…/, "");
+    const body = (g) => g.rows.map((c) => lineHtml(c, locked)).join("");
+    // Numbered steps (1-4), like the old Field Entry mockup: each step shows its own section(s) only.
+    const steps = RD_STEPS.map((d) => ({ t: d.t, gs: groups.filter((g) => d.secs.includes(g.name)) }));
+    groups.filter((g) => !RD_STEPS.some((d) => d.secs.includes(g.name))).forEach((g) => steps[steps.length - 1].gs.push(g));
+    const live = steps.filter((p) => p.gs.length);
+    const cur = Math.min(Math.max(st.rdStep || 0, 0), Math.max(live.length - 1, 0));
+    const CIRC = ["①", "②", "③", "④", "⑤", "⑥", "⑦"];
+    const gHtml = (g) => {
+      const chunks = []; g.rows.forEach((c) => { const z = rdZone(c, g.name), l = chunks[chunks.length - 1]; if (l && l.z === z) l.rows.push(c); else chunks.push({ z, rows: [c] }); });
+      const isLine = g.name === "Line Set & Submit", mq = () => `<div class="ph-zone">MeasureQuick Report</div><div class="rd-card">${mqBlock(x, j, locked)}</div>`;
+      let did = false;
+      const out = chunks.map((ch) => { let pre = ""; if (isLine && ch.z === "Technician Notes") { pre = mq(); did = true; } return pre + `<div class="ph-zone">${esc(ch.z)}</div><div class="rd-card">${ch.rows.map((c) => lineHtml(c, locked)).join("")}</div>`; });
+      if (isLine && !did) out.push(mq());
+      return out.join("");
+    };
+    const SV = (d) => `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+    const OUT = SV('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="12" cy="12" r="4"/><path d="M12 8v8M8 12h8"/>'), INN = SV('<rect x="3" y="5" width="18" height="8" rx="2"/><path d="M6 17l1 3M12 17v3M18 17l-1 3"/>'), LIN = SV('<path d="M4 8h10a4 4 0 010 8H8a3 3 0 000 6"/>');
+    const ICONS = [OUT, OUT, INN, LIN, OUT, OUT, OUT];
+    const main = live.map((p, i) => `<div class="rd-pane" role="group" data-step="${i}" ${i === cur ? "" : "hidden"}><div class="ph-title"><span class="ph-ic">${ICONS[i] || "•"}</span>${esc(p.t)}</div>${p.gs.map((g) => gHtml(g)).join("")}</div>`).join("");
+    const nm = [eq.name, serial ? "···" + serial : ""].filter(Boolean).join(" ");
+    return `<div class="mk"><div class="mk-clock" id="mk-clock">—</div>
+      <div class="mk-hd"><div class="mk-row"><button class="mk-back" data-back-unit>‹ Back to Visit Summary</button><span class="msg mk-st" id="msg" role="status" aria-live="polite"></span></div>
+        <button type="button" class="mk-dev" data-unit-hist="${esc(eq.id || j.equipment_id || "")}">${esc(nm)} <span class="mk-hint">↗ History</span></button>
+        <div class="mk-sub">${esc(eq.sublocations?.name || "")}</div></div>
+      ${locked ? `<div class="notice" style="margin:8px 12px">This visit is ${esc(STAGES[stageOf(x.visit)][1].toLowerCase())}, so it can't be edited.</div>` : ""}
+      ${(j.checklist_lines || []).length ? "" : `<div class="notice" style="margin:8px 12px">This unit has no inspection form yet. Tap <b>Sync</b> while online.</div>`}
+      ${main}</div>` + unitFindingsCard(x, j);
+  }
+
+  // ---------- loading feedback ----------
+  const skeletonHTML = `<div class="skeleton"><div class="skel w40"></div><div class="skel h48"></div><div class="skel"></div><div class="skel w60"></div></div>`;
+  function hideSplash() {
+    const s = document.getElementById("boot-splash");
+    if (!s || s.classList.contains("gone")) return;
+    s.classList.add("gone");
+    setTimeout(() => s.remove(), 300);
+  }
+  function busy(el, label = "Working…") {
+    if (!el || el.dataset.busy) return () => {};
+    const html = el.innerHTML;
+    el.dataset.busy = "1"; el.disabled = true; el.classList.add("is-busy");
+    el.innerHTML = `<span class="spin"></span>${esc(label)}`;
+    return () => {
+      delete el.dataset.busy;
+      if (!el.isConnected) return;
+      el.disabled = false; el.classList.remove("is-busy"); el.innerHTML = html;
+    };
+  }
+  async function withBusy(el, label, fn) {
+    const done = busy(el, label);
+    try { return await fn(); } finally { done(); }
+  }
+
+  // ---------- actions ----------
+  const norm = (v) => (v === undefined || v === "" ? null : v);
+  const splitLines = (t) => String(t || "").split("\n").map((l) => l.trim()).filter(Boolean);
+
+  // ---- Findings & work for one AC unit: its own Save button, saved under that unit ----
+  function readFindings() {
+    const f = {};
+    document.querySelectorAll("[data-fd]").forEach((el) => { f[el.dataset.fd] = el.dataset.fd === "diagnosis" ? el.value : splitLines(el.value); });
+    return f;
+  }
+  // Saved -> Syncing -> Synced. "Synced" only once the server has confirmed it and nothing is left waiting.
+  function fdState() {
+    const el = document.getElementById("fd-state"); if (!el || st.formJob == null) return;
+    let cls = "", text = "";
+    const s = air.jobSaveState(st.formJob);
+    if (st.fdDirty) { cls = "dirty"; text = "Not saved yet"; }
+    else if (s === "held") { cls = "bad"; text = "⚠ Needs your decision — open More › Sync"; }
+    else if (s === "syncing") { cls = "wait"; text = "Syncing…"; }
+    else if (s === "saved") { cls = "wait"; text = navigator.onLine ? "Saved on this phone · sending soon" : "Saved on this phone · will sync when you're online"; }
+    else if (st.fdSaved) { cls = "ok"; text = "✓ Synced with the website"; }
+    el.className = "fd-state " + cls; el.textContent = text;
+  }
+  async function saveUnitFindings() {
+    const x = (await air.view()).find((v) => v.visit.id === st.formVisit), j = x && x.jobs.find((q) => q.id === st.formJob);
+    if (!j) { toast("This unit is no longer on this phone. Go back and sync."); return false; }
+    if (isLocked(x.visit)) { toast("This visit is locked, so it can't be edited."); return false; }
+    try { await air.saveJobFindings(x.visit.id, j.id, readFindings()); await air.startVisit(x.visit.id); }
+    catch (e) { toast(e.message || "Could not save."); return false; }
+    st.fdDirty = false; st.fdSaved = true; fdState();
+    if (navigator.onLine) {
+      let s = await air.sync("save");
+      if (s.pending && s.code !== "failed") s = await air.sync("save");   // an edit made while a sync was running
+    }
+    fdState();
+    return true;
+  }
+  // Leaving a unit with typed-but-unsaved findings: offer to save so nothing is lost.
+  async function leaveUnit() {
+    if (st.fdDirty && confirm("You have findings for this unit that are not saved yet.\n\nOK = save them and leave.\nCancel = stay and keep editing.")) { if (!(await saveUnitFindings())) return; }
+    else if (st.fdDirty) return;
+    st.formJob = null; st.formVisit = null; st.fdDirty = false; st.fdSaved = false;
+    render();
+  }
+  // Tapping a result selects it; tapping it again clears it. Nothing is chosen for the technician.
+  // Numbered steps: ← Prev, dots 1..n, Save & Next → (the last step says Submit Checklist).
+  function wireSteps(locked) {
+    const panes = [...page.querySelectorAll(".rd-pane")]; if (!panes.length) return;
+    const n = panes.length, mainEl = () => document.querySelector("main");
+    const label = () => { const nx = saveBar.querySelector("#save"), c = st.rdStep || 0; if (nx && !nx.dataset.busy) nx.textContent = c === n - 1 ? (locked ? "Close" : "✔ Submit Checklist") : (locked ? "Next →" : "Save & Next →"); };
+    const paint = () => {
+      const c = Math.min(Math.max(st.rdStep || 0, 0), n - 1); st.rdStep = c;
+      panes.forEach((p, i) => { p.hidden = i !== c; });
+      saveBar.querySelectorAll(".ph-dot").forEach((d, i) => d.classList.toggle("on", i === c));
+      const pv = saveBar.querySelector("[data-prev]"); if (pv) pv.disabled = c === 0;
+      label();
+      const m = mainEl(); if (m) m.scrollTo({ top: 0, behavior: "auto" });
+    };
+    const dots = Array.from({ length: n }, (_, i) => `<button type="button" class="ph-dot" data-ph="${i}" aria-label="Step ${i + 1}">${i + 1}</button>`).join("");
+    saveBar.innerHTML = `<button class="btn" data-prev>← Prev</button><div class="ph-dots">${dots}</div><button class="btn teal" id="save"></button>`;
+    saveBar.classList.add("steps"); saveBar.style.bottom = (nav.hidden ? 0 : nav.offsetHeight) + "px";
+    const goto = async (i) => { if (!locked) await saveUnit(); st.rdStep = i; };
+    saveBar.querySelector("[data-prev]").onclick = () => { st.rdStep = Math.max(0, (st.rdStep || 0) - 1); paint(); };
+    saveBar.querySelectorAll(".ph-dot").forEach((d) => d.onclick = async () => { await withBusy(d, "…", () => goto(Number(d.dataset.ph))); paint(); });
+    const nx = saveBar.querySelector("#save");
+    nx.onclick = async () => {
+      const c = st.rdStep || 0;
+      await withBusy(nx, locked ? "…" : "Saving…", async () => { if (!locked) await saveUnit(); });
+      if (c >= n - 1) { await leaveUnit(); return; }
+      st.rdStep = c + 1; paint();
+    };
+    paint();
+  }
+  // Tap a check's pill: Mark Issue pop-up (Alert / Flagged + optional note), like the mockup.
+  function markIssue(el) {
+    const chips = [...el.querySelectorAll(".chip-o")], opts = chips.map((b) => b.dataset.opt), cur = (chips.find((b) => b.classList.contains("on")) || {}).dataset?.opt;
+    const alertO = opts.includes("Needs Cleaning") ? "Needs Cleaning" : null, flagO = opts.includes("Needs Repair") ? "Needs Repair" : opts.includes("Leak Found") ? "Leak Found" : null, okO = opts[0];
+    const note = el.querySelector("[data-note]"), label = el.querySelector(".vc-label").textContent;
+    const back = document.createElement("div"); back.className = "mi-back";
+    back.innerHTML = `<div class="mi-sheet" role="dialog" aria-modal="true"><div class="mi-k">Mark issue</div><div class="mi-t">${esc(label)}</div><textarea class="mi-note" rows="3" placeholder="Add note (optional)…">${esc(note ? note.value : "")}</textarea>
+      <div class="mi-btns">${alertO ? `<button type="button" class="mi-alert" data-mi="${esc(alertO)}">⚡ Alert</button>` : ""}${flagO ? `<button type="button" class="mi-flag" data-mi="${esc(flagO)}">⚠ Flagged</button>` : ""}</div>
+      ${cur && cur !== okO ? `<button type="button" class="mi-ok" data-mi="${esc(okO)}">✓ Back to ${esc(okO)}</button>` : ""}<button type="button" class="mi-cancel">Cancel</button></div>`;
+    document.body.appendChild(back);
+    const close = () => back.remove(), ta = back.querySelector(".mi-note");
+    back.onclick = (e) => { if (e.target === back) close(); };
+    back.querySelector(".mi-cancel").onclick = close;
+    back.querySelectorAll("[data-mi]").forEach((b) => b.onclick = () => {
+      const opt = b.dataset.mi, chip = chips.find((c) => c.dataset.opt === opt), txt = opt === okO ? "" : ta.value.trim();
+      if (chip && !chip.classList.contains("on")) chip.click();
+      if (note) { note.value = txt; note.hidden = !txt; note.dispatchEvent(new Event("input", { bubbles: true })); if (document.activeElement === note) note.blur(); }
+      close();
+    });
+    ta.focus();
+  }
+  function wireReadings(locked) {
+    wireSteps(locked);
+    const clk = document.getElementById("mk-clock");
+    if (clk) {
+      const tick = () => { const el = document.getElementById("mk-clock"); if (!el) { clearInterval(st.clockT); return; } const d = new Date(); el.textContent = d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) + " · " + d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" }); };
+      clearInterval(st.clockT); tick(); st.clockT = setInterval(tick, 1000);
+    }
+    const hb = page.querySelector("[data-unit-hist]"); if (hb) hb.onclick = () => { if (hb.dataset.unitHist) openUnitSheet(lastVisits, hb.dataset.unitHist); };
+    if (locked) return;
+    const upd = () => {
+      let done = 0, total = 0;
+      page.querySelectorAll(".rd-card .rd").forEach((el) => { if (el.closest(".rd-adv")) return; if (el.dataset.kind === "text" && el.querySelector("textarea")) return; total++; const on = el.dataset.kind === "cond" ? el.querySelector(".chip-o.on") : null, v = el.dataset.kind === "cond" ? (on ? on.dataset.opt : null) : lineValue(el); if (v && !/^not checked/i.test(v)) done++; });
+      const p = document.getElementById("rd-prog"); if (p) p.firstChild.nodeValue = done + " of " + total + " readings complete"; const bar = document.getElementById("rd-bar"); if (bar) bar.style.width = (total ? Math.round(100 * done / total) : 0) + "%";
+      page.querySelectorAll(".rd-pane").forEach((pn) => { let d = 0, t = 0; pn.querySelectorAll(".rd").forEach((el) => { if (el.querySelector("textarea")) return; t++; const on = el.dataset.kind === "cond" ? el.querySelector(".chip-o.on") : null, v = el.dataset.kind === "cond" ? (on ? on.dataset.opt : null) : lineValue(el); if (v && !/^not checked/i.test(v)) d++; }); const dot = saveBar.querySelector('.ph-dot[data-ph="' + pn.dataset.step + '"]'); if (dot) dot.classList.toggle("done", t > 0 && d === t); });
+    };
+    page.querySelectorAll(".rd").forEach((el) => {
+      el.querySelectorAll(".chip-o").forEach((b) => b.onclick = () => {
+        const was = b.classList.contains("on");
+        el.querySelectorAll(".chip-o").forEach((o) => { o.classList.remove("on", "ok", "bad", "nc"); o.setAttribute("aria-checked", "false"); });
+        if (!was) { b.classList.add("on", b.dataset.opt === "Normal" || b.dataset.opt === "No Leak" ? "ok" : b.dataset.opt === "Not Checked" ? "nc" : "bad"); b.setAttribute("aria-checked", "true"); }
+        const pill = el.querySelector("[data-vc]"); if (pill) { const o = el.querySelector(".chip-o.on"), vc = o ? VC[o.dataset.opt] || [o.dataset.opt, "flagged"] : ["Select", "none"]; pill.className = "vc-btn " + vc[1]; pill.textContent = vc[0]; }
+        const note = el.querySelector("[data-note]"); if (note) { note.hidden = (was || ["Normal", "No Leak", "Not Checked"].includes(b.dataset.opt)) && !note.value; if (!was && !["Normal", "No Leak", "Not Checked"].includes(b.dataset.opt)) note.focus(); }
+        upd();
+      });
+      const vb = el.querySelector("[data-vc]");
+      if (vb) vb.onclick = () => markIssue(el);
+      el.querySelectorAll("input,textarea").forEach((i) => i.addEventListener("input", upd));
+    });
+  }
+  function wireUnitFindings() {
+    const panel = document.getElementById("fd-panel"), openBtn = document.getElementById("fd-open");
+    if (panel && openBtn) {
+      // The page sits in a scroll container that would trap a full-screen layer, so the panel is moved to the app frame while open.
+      document.querySelectorAll(".app > .fd-panel").forEach((o) => { if (o !== panel) o.remove(); });
+      const close = () => { panel.hidden = true; page.appendChild(panel); openBtn.focus(); };
+      openBtn.onclick = () => { const app = document.querySelector(".app"); app.appendChild(panel); app.scrollTop = 0; panel.hidden = false; panel.querySelector("textarea")?.focus({ preventScroll: true }); app.scrollTop = 0; };
+      document.getElementById("fd-close").onclick = close;
+      panel.onclick = (e) => { if (e.target === panel) close(); };
+    }
+    document.querySelectorAll("[data-fd]:not([readonly])").forEach((el) => el.oninput = () => { st.fdDirty = true; fdState(); });
+    const save = document.getElementById("fd-save");
+    if (save) save.onclick = () => withBusy(save, "Saving…", saveUnitFindings);
+    const grid = () => document.getElementById("ph-grid");
+    const bindAdd = () => {
+      const MAX_PDF = 3 * 1024 * 1024;   // saved as text on the phone and on the server, so keep PDFs small
+      const readPdf = (f) => new Promise((res, rej) => { if (f.size > MAX_PDF) return rej(new Error("That PDF is over 3 MB. Attach a smaller one.")); const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error("Could not read that file.")); r.readAsDataURL(f); });
+      document.querySelectorAll("[data-add-photo]").forEach((btn) => {
+        const input = document.getElementById("ph-" + btn.dataset.addPhoto); if (!input) return;
+        btn.onclick = () => input.click();
+        input.onchange = async () => {
+          const f = input.files && input.files[0]; input.value = ""; if (!f) return;
+          try {
+            const isPdf = btn.dataset.addPhoto === "pdf" || f.type === "application/pdf";
+            await air.addPhoto(st.formVisit, isPdf ? await readPdf(f) : await shrinkPhoto(f), st.formJob);
+            await air.startVisit(st.formVisit);
+            st.fdSaved = true; toast(isPdf ? "PDF saved for this unit." : "Photo saved for this unit.");
+          } catch (e) { toast(e.message || "Could not add the file."); }
+          const x = (await air.view()).find((v) => v.visit.id === st.formVisit), j = x && x.jobs.find((q) => q.id === st.formJob);
+          if (j && grid()) { grid().innerHTML = photoGrid(x, j); bindAdd(); const mq = document.getElementById("mq-n"), n = unitPhotos(x, j).filter((p) => isPdfData(p.image)).length; if (mq) mq.textContent = n ? `${n} report${n === 1 ? "" : "s"} attached` : "No report attached yet"; }   // only the files redraw, typed text stays
+          fdState();
+        };
+      });
+    };
+    bindAdd(); fdState();
+  }
+
+  function shrinkPhoto(file) {
+    return new Promise((res, rej) => {
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        res(c.toDataURL("image/jpeg", 0.8));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("Could not read that photo.")); };
+      img.src = url;
+    });
+  }
+
+
+  async function markUnitDone(ref, isDone) {
+    const [vid, jid] = ref.split(":"), top = page.scrollTop;
+    try {
+      const x = (await air.view()).find((v) => v.visit.id === vid), j = x?.jobs.find((q) => q.id === jid);
+      if (await air.setJobDone(vid, jid, isDone)) toast(isDone ? `${j?.equipment?.name || "Unit"} marked done.` : `${j?.equipment?.name || "Unit"} reopened.`);
+    } catch (e) { alert(e.message); }
+    await render(); page.scrollTop = top;
+  }
+
+  async function submitForReview(visitId) {
+    const x = (await air.view()).find((v) => v.visit.id === visitId);
+    if (!x || isLocked(x.visit)) { toast("This visit can't be submitted."); render(); return; }
+    if (!x.jobs.length || !x.jobs.every(jobDone)) { alert("Finish every unit before submitting."); return; }
+    await air.submitVisit(visitId);
+    st.jobId = null;
+    toast(navigator.onLine ? "Submitted. Sending to the website…" : "Submitted on this phone. It will reach the website when you're online.");
+    render();
+  }
+
+  // Review actions change the shared status directly, so they need the server (and fail clearly if the report moved on).
+  async function reviewAction(visitId, patch, doneMsg) {
+    if (!navigator.onLine) { alert("Connect to the internet to do this."); return; }
+    const { data, error } = await sb.from("service_visits").update(patch).eq("id", visitId).eq("state", "review").select("id");
+    if (error) { alert(error.message); return; }
+    if (!data || !data.length) { alert("This report is no longer waiting for review (it was changed on the website). Refreshing."); }
+    else toast(doneMsg);
+    st.reviewId = null;
+    await air.sync("review");
+    render();
+  }
+  const approveJob = (visitId) => reviewAction(visitId, { state: "approved", reviewed_by: st.user?.id, reviewed_at: new Date().toISOString() }, "Approved.");
+  const returnJob = (visitId, notes) => reviewAction(visitId, { state: "draft", review_notes: notes || null, reviewed_by: st.user?.id, reviewed_at: new Date().toISOString() }, "Returned to the technician.");
+
+  async function saveUnit() {
+    const msg = document.getElementById("msg");
+    const x = (await air.view()).find((v) => v.visit.id === st.formVisit);
+    const j = x?.jobs.find((q) => q.id === st.formJob);
+    if (!j) { msg.style.color = "#b42318"; msg.textContent = "This unit is no longer on this phone. Go back and sync."; return; }
+    if (isLocked(x.visit)) { msg.style.color = "#b42318"; msg.textContent = "This visit is locked, so it can't be edited."; return; }
+    let changed = 0;
+    for (const el of document.querySelectorAll("[data-line]")) {
+      const id = el.dataset.line, val = lineValue(el);
+      const row = (j.checklist_lines || []).find((c) => String(c.id) === id);
+      if (!row || norm(row.value) === val) continue;
+      if (await air.setLine(x.visit.id, id, val)) changed++;
+    }
+    if (!changed) { msg.style.color = "#6b7587"; msg.textContent = "✓ Up to date"; return; }
+    await air.startVisit(x.visit.id);
+    msg.style.color = "#6b7587";
+    msg.textContent = navigator.onLine ? "● Saved · sending…" : "● Saved on phone · will sync";
+    if (!navigator.onLine) return;
+    let s = await air.sync("save");
+    if (s.pending && s.code !== "failed") s = await air.sync("save");   // an edit made while a sync was running
+    if (!document.getElementById("msg")) return;
+    if (s.code === "synced") { msg.style.color = "#1a7f4b"; msg.textContent = "✓ Saved & synced"; }
+    else if (s.conflicts) { msg.style.color = "#b42318"; msg.textContent = "Saved · check More › Sync"; }
+    else { msg.style.color = "#6b7587"; msg.textContent = "● Saved on phone" }
+  }
+
+  // ---------- nav ----------
+  function setNav() {
+    nav.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.tab === st.tab));
+  }
+
+  // ---------- Add / Delete equipment (managers and senior technicians) ----------
+  // Adding saves a new unit straight away. "Delete" follows the website's rule: the unit is decommissioned only after a
+  // senior technician approves it (a manager requests it, a senior technician reviews the requests assigned to them).
+  const canManageEquip = () => st.user && ["manager", "senior_tech"].includes(st.user.role);
+  async function loadAdddel() {
+    const [cl, ct, br, sn, pd] = await Promise.all([
+      sb.from("clients").select("id,name").order("name").limit(1000),
+      sb.from("equipment_categories").select("id,name").order("name"),
+      sb.from("equipment_brands").select("id,name").order("name"),
+      sb.from("profiles").select("id,full_name").eq("role", "senior_tech").order("full_name"),
+      sb.from("equipment").select("id,name,model,serial_number,decommission_reason,clients(name),sublocations(name)").eq("status", "pending_decommission").eq("decommission_reviewer_id", st.user.id),
+    ]);
+    const bad = [cl, ct, br, sn, pd].find((r) => r.error);
+    if (bad) throw new Error(bad.error.message);
+    return { clients: cl.data || [], cats: ct.data || [], brands: br.data || [], seniors: sn.data || [], pending: pd.data || [] };
+  }
+  const opts = (rows, label, ph) => `<option value="">${esc(ph)}</option>` + rows.map((r) => `<option value="${esc(r.id)}">${esc(r[label])}</option>`).join("");
+  function adddelView(d) {
+    const isManager = st.user.role === "manager";
+    const pending = st.user.role === "senior_tech" && d.pending.length ? `<div class="sec">Waiting for your approval</div>` + d.pending.map((e) => `<div class="item">
+        <label>${esc(e.name)} · ${esc(e.clients?.name || "")}</label>
+        <small>${esc(e.sublocations?.name || "")} ${e.serial_number ? "· ···" + esc(String(e.serial_number).slice(-4)) : ""}<br>Reason: ${esc(e.decommission_reason || "—")}</small>
+        <div class="cf-b"><button class="btn" data-decide="${esc(e.id)}" data-to="active">Reject</button><button class="btn teal" data-decide="${esc(e.id)}" data-to="decommissioned">Approve</button></div></div>`).join("") : "";
+    const del = isManager ? `<div class="sec">Delete a unit</div>
+      <div class="item"><small>A senior technician must approve before the unit is removed.</small>
+        <label for="dl-client">Location</label><select id="dl-client">${opts(d.clients, "name", "Select location…")}</select></div>
+      <div class="item"><label for="dl-unit">Unit</label><select id="dl-unit"><option value="">Select a location first</option></select></div>
+      <div class="item"><label for="dl-reason">Reason</label><input id="dl-reason" placeholder="e.g. Replaced / beyond repair"></div>
+      <div class="item"><label for="dl-rev">Senior technician who will approve</label><select id="dl-rev">${opts(d.seniors, "full_name", "Select…")}</select></div>
+      <div class="item"><button class="btn teal" id="dl-go" style="width:100%">Request delete</button></div>`
+      : (st.user && st.user.role === "senior_tech" ? `<div class="sec">Delete a unit</div><div class="item"><small>As a senior technician you approve delete requests (listed above when there are any). Managers request them.</small></div>` : "");
+    return `${pageHd("Add / Delete")}<div class="msg" id="ad-msg"></div>${pending ? `<div class="card">${pending}</div>` : ""}
+      <div class="card"><div class="sec">Equipment info</div>
+        <div class="item"><label for="ad-brand">Brand</label><input id="ad-brand" list="ad-brands" placeholder="e.g. Daikin, LG, Carrier"><datalist id="ad-brands">${d.brands.map((b) => `<option value="${esc(b.name)}">`).join("")}</datalist></div>
+        <div class="item"><label for="ad-model">Model No.</label><input id="ad-model" placeholder="e.g. FTKF50TV"></div>
+        <div class="item"><label for="ad-serial">Last 4 digits — Serial No.</label><input id="ad-serial" inputmode="numeric" maxlength="4" placeholder="e.g. 5678"></div>
+        <div class="item"><label for="ad-date">Date purchased</label><input id="ad-date" type="date"></div>
+        <div class="item"><label for="ad-type">Unit type</label><select id="ad-type">${opts(d.cats, "name", "Select type…")}</select><small>Selection list managed in the Equipment page</small></div>
+        <div class="item"><label for="ad-client">Location</label><select id="ad-client">${opts(d.clients, "name", "Select location…")}</select></div>
+        <div class="item"><label for="ad-sub">Sublocation</label><input id="ad-sub" placeholder="e.g. Conference Room A — 3rd Floor"></div>
+        <div class="item"><button class="btn teal" id="ad-save" style="width:100%">Save Equipment Info</button></div></div>
+      <div class="card">${del}</div>`;
+  }
+  function adMsg(t, ok) { const m = document.getElementById("ad-msg"); if (m) { m.style.color = ok ? "#1a7f4b" : "#b42318"; m.textContent = t; } toast(t); }
+  async function saveEquipment() {
+    const v = (id) => document.getElementById(id).value.trim(), d = st.ad;
+    const brand = v("ad-brand"), model = v("ad-model"), last4 = v("ad-serial"), date = v("ad-date"), client = v("ad-client"), sub = v("ad-sub");
+    if (!client) return adMsg("Choose the location.");
+    if (!brand || !model) return adMsg("Enter the brand and model.");
+    if (last4 && !/^\d{1,4}$/.test(last4)) return adMsg("The serial number is the last 4 digits only.");
+    if (!navigator.onLine) return adMsg("Connect to the internet to save equipment.");
+    let brandId = d.brands.find((b) => b.name.toLowerCase() === brand.toLowerCase())?.id;
+    if (!brandId) {
+      const r = await sb.from("equipment_brands").insert({ name: brand }).select("id").single();
+      if (r.error) return adMsg(r.error.message);
+      brandId = r.data.id;
+    }
+    let subId = null;
+    if (sub) {
+      const f = await sb.from("sublocations").select("id").eq("client_id", client).ilike("name", sub).limit(1);
+      if (f.error) return adMsg(f.error.message);
+      subId = f.data?.[0]?.id;
+      if (!subId) { const r = await sb.from("sublocations").insert({ client_id: client, name: sub }).select("id").single(); if (r.error) return adMsg(r.error.message); subId = r.data.id; }
+    }
+    const row = { name: `${brand} ${model}`, client_id: client, brand_id: brandId, category_id: v("ad-type") || null, model, serial_number: last4 || null, install_year: date ? Number(date.slice(0, 4)) : null, sublocation_id: subId };
+    const r = await sb.from("equipment").insert(row).select("id").single();
+    if (r.error) return adMsg(r.error.code === "23505" ? "That sublocation already has a unit registered. Use a different sublocation." : r.error.message);
+    st.ad = null; adMsg("Equipment saved.", true);
+    refreshAdddel();
+  }
+  async function requestDelete() {
+    const v = (id) => document.getElementById(id).value.trim();
+    if (!v("dl-unit")) return adMsg("Choose the unit to delete.");
+    if (!v("dl-reason")) return adMsg("Enter a reason.");
+    if (!v("dl-rev")) return adMsg("Choose the senior technician who will approve.");
+    const r = await sb.from("equipment").update({ status: "pending_decommission", decommission_reason: v("dl-reason"), decommission_reviewer_id: v("dl-rev"), decommission_requested_by: st.user.id }).eq("id", v("dl-unit")).eq("status", "active").select("id");
+    if (r.error) return adMsg(r.error.message);
+    if (!r.data?.length) return adMsg("That unit is no longer active (someone already changed it).");
+    adMsg("Request sent. It will be deleted once the senior technician approves.", true);
+    refreshAdddel();
+  }
+  async function decideDelete(id, to) {
+    const r = await sb.from("equipment").update({ status: to }).eq("id", id).eq("status", "pending_decommission").eq("decommission_reviewer_id", st.user.id).select("id");
+    if (r.error) return adMsg(r.error.message);
+    if (!r.data?.length) return adMsg("This request was already decided or is not assigned to you.");
+    adMsg(to === "decommissioned" ? "Approved. The unit is deleted." : "Rejected. The unit stays active.", true);
+    refreshAdddel();
+  }
+  function wireAdddel() {
+    const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = () => withBusy(el, "Working…", fn); };
+    on("ad-save", saveEquipment); on("dl-go", requestDelete);
+    page.querySelectorAll("[data-decide]").forEach((b) => b.onclick = () => withBusy(b, "…", () => decideDelete(b.dataset.decide, b.dataset.to)));
+    const dc = document.getElementById("dl-client");
+    if (dc) dc.onchange = async () => {
+      const u = document.getElementById("dl-unit"); u.innerHTML = `<option value="">Loading…</option>`;
+      const r = dc.value ? await sb.from("equipment").select("id,name,serial_number,sublocations(name)").eq("client_id", dc.value).eq("status", "active").order("name").limit(500) : { data: [] };
+      u.innerHTML = `<option value="">${(r.data || []).length ? "Select unit…" : "No active units here"}</option>` + (r.data || []).map((e) => `<option value="${esc(e.id)}">${esc(e.name)}${e.sublocations?.name ? " · " + esc(e.sublocations.name) : ""}${e.serial_number ? " · ···" + esc(String(e.serial_number).slice(-4)) : ""}</option>`).join("");
+    };
+  }
+
+  // ---------- + Add Equipment (opens from a job) ----------
+  // Saved unit: one Brand + Model list for this client; picking one fills the rest. The small + opens the manual form for a brand-new unit.
+  const eqBrand = (e) => (e.equipment_brands && e.equipment_brands.name) || "";
+  const eqLast4 = (e) => (e.serial_number ? String(e.serial_number).slice(-4) : "");
+  const eqLabel = (e) => `${[eqBrand(e), e.model].filter(Boolean).join(" ") || e.name}${eqLast4(e) ? " · SN ending " + eqLast4(e) : ""}`;
+  async function loadAddEq(x) {
+    const cid = x.visit.client_id;
+    const [eq, have, cats, brands] = await Promise.all([
+      sb.from("equipment").select("id,name,model,serial_number,install_year,equipment_brands(name),equipment_categories(name),sublocations(name)").eq("client_id", cid).eq("status", "active").order("name").limit(500),
+      sb.from("service_jobs").select("equipment_id").eq("visit_id", x.visit.id),
+      sb.from("equipment_categories").select("id,name").order("name"),
+      sb.from("equipment_brands").select("id,name").order("name"),
+    ]);
+    const bad = [eq, have, cats, brands].find((r) => r.error);
+    if (bad) throw new Error(bad.error.message);
+    const onJob = new Set((have.data || []).map((j) => j.equipment_id));
+    return { units: (eq.data || []).filter((e) => !onJob.has(e.id)), all: eq.data || [], cats: cats.data || [], brands: brands.data || [] };
+  }
+  function addEqView(x, d) {
+    const c = x.visit.client_name || x.client?.name || x.visit.clients?.name || "";
+    const head = `<button class="back" data-ae-back>← Back</button>`;
+    const title = st.addEq.mode === "new" ? "Create new equipment" : "Add saved equipment";
+    if (st.addEq.mode === "new") {
+      return `${head}<div class="title">${title}</div><div class="msg" id="ae-msg"></div>
+        <div class="card"><div class="sec">Equipment info</div>
+          <div class="item"><label for="ae-brand">Brand</label><input id="ae-brand" list="ae-brands" placeholder="e.g. Daikin, LG, Carrier"><datalist id="ae-brands">${d.brands.map((b) => `<option value="${esc(b.name)}">`).join("")}</datalist></div>
+          <div class="item"><label for="ae-model">Model No.</label><input id="ae-model" placeholder="e.g. FTKF50TV"></div>
+          <div class="item"><label for="ae-serial">Last 4 digits — Serial No.</label><input id="ae-serial" inputmode="numeric" maxlength="4" placeholder="e.g. 5678"></div>
+          <div class="item"><label for="ae-date">Date purchased</label><input id="ae-date" type="date"></div>
+          <div class="item"><label for="ae-type">Unit type</label><select id="ae-type">${opts(d.cats, "name", "Select type…")}</select></div>
+          <div class="item"><label>Location</label><input value="${esc(c)}" disabled></div>
+          <div class="item"><label for="ae-sub">Sublocation</label><input id="ae-sub" placeholder="e.g. Conference Room A — 3rd Floor"></div>
+          <small class="ae-note">A new unit is saved to this client's equipment list, so it can be picked on future jobs.</small>
+          <div class="item"><button class="btn teal" id="ae-save" style="width:100%">Save &amp; Add to Job</button></div></div>`;
+    }
+    const sel = d.units.find((e) => e.id === st.addEq.pick);
+    const ro = (label, val) => `<div class="item"><label>${label}</label><input value="${esc(val || "")}" disabled></div>`;
+    return `${head}<div class="title">${title}</div><div class="msg" id="ae-msg"></div>
+      <div class="card"><div class="sec">Brand + Model</div>
+        <div class="item ae-pick"><select id="ae-pick"><option value="">${d.units.length ? "Select saved equipment…" : "No saved equipment left for this client"}</option>${d.units.map((e) => `<option value="${esc(e.id)}"${sel && sel.id === e.id ? " selected" : ""}>${esc(eqLabel(e))}${e.sublocations?.name ? " · " + esc(e.sublocations.name) : ""}</option>`).join("")}</select>
+          <button type="button" class="ae-plus" id="ae-plus" aria-label="Create new equipment" title="Create new equipment">+</button></div>
+        ${ro("Serial No.", sel ? (eqLast4(sel) ? "···" + eqLast4(sel) : "") : "")}
+        ${ro("Purchase Date", sel ? (sel.install_year || "") : "")}
+        ${ro("Unit Type", sel ? sel.equipment_categories?.name : "")}
+        ${ro("Location", sel ? c : "")}
+        ${ro("Sublocation", sel ? sel.sublocations?.name : "")}
+        ${sel ? `<small class="ae-note">Saved details filled automatically.</small>` : ""}
+        <div class="item"><button class="btn teal" id="ae-add" style="width:100%"${sel ? "" : " disabled"}>Add to Job</button></div></div>`;
+  }
+  async function renderAddEquipment(x) {
+    if (!x) { st.addEq = null; return render(); }
+    saveBar.hidden = true;
+    const stale = () => !st.addEq;
+    if (!st.addEq.data) {
+      page.innerHTML = `<button class="back" data-ae-back>← Back</button><div class="title">Add Equipment</div><div class="notice">${navigator.onLine ? "Loading…" : "Connect to the internet to add equipment."}</div>`;
+      page.querySelector("[data-ae-back]").onclick = closeAddEq;
+      if (!navigator.onLine) return;
+      try { const d = await loadAddEq(x); if (stale()) return; st.addEq.data = d; }
+      catch (e) { if (!stale()) page.innerHTML = `<button class="back" data-ae-back>← Back</button><div class="notice">Could not load equipment. ${esc(e.message || "")}</div>`, page.querySelector("[data-ae-back]").onclick = closeAddEq; return; }
+    }
+    page.innerHTML = addEqView(x, st.addEq.data);
+    wireAddEq(x);
+  }
+  function closeAddEq() { st.addEq = null; st.jobId = st.jobId || null; render(); }
+  function aeMsg(t, ok) { const m = document.getElementById("ae-msg"); if (m) { m.style.color = ok ? "#1a7f4b" : "#b42318"; m.textContent = t; } toast(t); }
+  function wireAddEq(x) {
+    const d = st.addEq.data, vid = x.visit.id;
+    page.querySelector("[data-ae-back]").onclick = closeAddEq;
+    const pick = document.getElementById("ae-pick");
+    if (pick) pick.onchange = () => { st.addEq.pick = pick.value; page.innerHTML = addEqView(x, d); wireAddEq(x); };
+    const plus = document.getElementById("ae-plus");
+    if (plus) plus.onclick = () => { st.addEq.mode = "new"; page.innerHTML = addEqView(x, d); wireAddEq(x); };
+    const done = (r, msg) => { if (!r.ok) return aeMsg(r.message); toast(msg); st.addEq = null; st.jobId = vid; render(); };
+    const add = document.getElementById("ae-add");
+    if (add) add.onclick = () => withBusy(add, "Adding…", async () => {
+      if (!st.addEq.pick) return aeMsg("Choose the equipment.");
+      done(await air.addEquipmentToVisit(vid, st.addEq.pick), "Equipment added to the job.");
+    });
+    const save = document.getElementById("ae-save");
+    if (save) save.onclick = () => withBusy(save, "Saving…", async () => {
+      const v = (id) => document.getElementById(id).value.trim();
+      const brand = v("ae-brand"), model = v("ae-model"), last4 = v("ae-serial"), date = v("ae-date"), sub = v("ae-sub"), cid = x.visit.client_id;
+      if (!brand || !model) return aeMsg("Enter the brand and model.");
+      if (last4 && !/^\d{1,4}$/.test(last4)) return aeMsg("The serial number is the last 4 digits only.");
+      if (!navigator.onLine) return aeMsg("Connect to the internet to save equipment.");
+      const same = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+      // No duplicates: the same brand + model (+ serial ending) already saved for this client is reused, not created again.
+      const dup = d.all.find((e) => same(eqBrand(e), brand) && same(e.model, model) && (last4 ? eqLast4(e) === last4 : (!eqLast4(e) && same(e.sublocations?.name, sub))));
+      if (dup) {
+        const r = await air.addEquipmentToVisit(vid, dup.id);
+        if (!r.ok) return aeMsg(r.message);
+        toast(r.already ? "That unit is already on this job." : "That unit was already saved, so it was added to the job."); st.addEq = null; st.jobId = vid; return render();
+      }
+      let brandId = d.brands.find((b) => same(b.name, brand))?.id;
+      if (!brandId) { const r = await sb.from("equipment_brands").insert({ name: brand }).select("id").single(); if (r.error) return aeMsg(r.error.message); brandId = r.data.id; }
+      let subId = null;
+      if (sub) {
+        const f = await sb.from("sublocations").select("id").eq("client_id", cid).ilike("name", sub).limit(1);
+        if (f.error) return aeMsg(f.error.message);
+        subId = f.data?.[0]?.id;
+        if (!subId) { const r = await sb.from("sublocations").insert({ client_id: cid, name: sub }).select("id").single(); if (r.error) return aeMsg(r.error.message); subId = r.data.id; }
+      }
+      const row = { name: `${brand} ${model}`, client_id: cid, brand_id: brandId, category_id: v("ae-type") || null, model, serial_number: last4 || null, install_year: date ? Number(date.slice(0, 4)) : null, sublocation_id: subId };
+      const r = await sb.from("equipment").insert(row).select("id").single();
+      if (r.error) return aeMsg(r.error.code === "23505" ? "That sublocation already has a unit registered. Pick the unit from the saved list, or use a different sublocation." : r.error.message);
+      done(await air.addEquipmentToVisit(vid, r.data.id), "New equipment saved and added to the job.");
+    });
+  }
+  async function refreshAdddel() {
+    try { st.ad = await loadAdddel(); } catch (e) { return; }
+    if (st.tab === "adddel") { page.innerHTML = adddelView(st.ad); wireAdddel(); }
+  }
+
+  // ---------- + New Service Job (create a visit for a client from the phone) ----------
+  const pad2 = (n) => String(n).padStart(2, "0");
+  function closeNewJob() { st.newJob = null; render(); }
+  function njMsg(t, ok) { const m = document.getElementById("nj-msg"); if (m) { m.style.color = ok ? "#1a7f4b" : "#b42318"; m.textContent = t; } toast(t); }
+  async function loadNewJob() {
+    const r = await sb.from("clients").select("id,name,address").order("name").limit(2000);
+    if (r.error) throw new Error(r.error.message);
+    return { clients: r.data || [] };
+  }
+  async function renderNewJob() {
+    saveBar.hidden = true;
+    const stale = () => !st.newJob;
+    if (!st.newJob.data) {
+      page.innerHTML = `<button class="back" data-nj-back>← Back</button><div class="title">New Service Job</div><div class="notice">${navigator.onLine ? "Loading clients…" : "Connect to the internet to create a service job."}</div>`;
+      page.querySelector("[data-nj-back]").onclick = closeNewJob;
+      if (!navigator.onLine) return;
+      try { const d = await loadNewJob(); if (stale()) return; st.newJob.data = d; }
+      catch (e) { if (!stale()) { page.innerHTML = `<button class="back" data-nj-back>← Back</button><div class="notice">Could not load clients. ${esc(e.message || "")}</div>`; page.querySelector("[data-nj-back]").onclick = closeNewJob; } return; }
+    }
+    if (st.newJob.client && !st.newJob.units) {
+      const r = await sb.from("equipment").select("id,name,model,serial_number,equipment_brands(name),sublocations(name)").eq("client_id", st.newJob.client).eq("status", "active").order("name").limit(500);
+      if (stale()) return; st.newJob.units = r.error ? [] : (r.data || []);
+    }
+    const j = st.newJob, d = j.data, now = new Date(Date.now() + 8 * 3600e3), iso = now.toISOString();
+    const defDate = j.date || iso.slice(0, 10), defTime = j.time || `${pad2(now.getUTCHours())}:00`;
+    page.innerHTML = `<button class="back" data-nj-back>← Back</button><div class="title">New Service Job</div><div class="msg" id="nj-msg"></div>
+      <div class="card"><div class="sec">Job info</div>
+        <div class="item"><label for="nj-client">Client</label><select id="nj-client"><option value="">Select client…</option>${d.clients.map((c) => `<option value="${esc(c.id)}" ${j.client === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>
+        <div class="item"><label for="nj-date">Date</label><input id="nj-date" type="date" value="${esc(defDate)}"></div>
+        <div class="item"><label for="nj-time">Time</label><input id="nj-time" type="time" value="${esc(defTime)}"></div>
+        <div class="item"><label for="nj-concern">Concern / work to do</label><input id="nj-concern" value="${esc(j.concern || "")}" placeholder="e.g. Routine maintenance, AC not cooling"></div></div>
+      <div class="card"><div class="sec">Units to service</div>
+        ${!j.client ? `<div class="notice">Choose a client to see their units.</div>` : !(j.units || []).length ? `<div class="notice">This client has no saved units yet.</div>`
+          : (j.units || []).map((u) => `<label class="item nj-unit"><input type="checkbox" data-nj-unit="${esc(u.id)}" ${j.picks.includes(u.id) ? "checked" : ""}> <span><b>${esc([u.equipment_brands?.name, u.model].filter(Boolean).join(" ") || u.name)}</b><br><small>${esc([u.sublocations?.name, u.serial_number ? "SN ···" + String(u.serial_number).slice(-4) : ""].filter(Boolean).join(" · "))}</small></span></label>`).join("")}
+        <div class="item"><button class="btn teal" id="nj-save" style="width:100%">Create Service Job</button></div>
+        <small class="ae-note">The job is assigned to you and appears in your Jobs list. Past readings of each unit stay available under History.</small></div>`;
+    wireNewJob();
+  }
+  function wireNewJob() {
+    const j = st.newJob;
+    page.querySelector("[data-nj-back]").onclick = closeNewJob;
+    const keep = () => { j.date = document.getElementById("nj-date").value; j.time = document.getElementById("nj-time").value; j.concern = document.getElementById("nj-concern").value; };
+    document.getElementById("nj-client").onchange = (e) => { keep(); j.client = e.target.value; j.units = null; j.picks = []; renderNewJob(); };
+    page.querySelectorAll("[data-nj-unit]").forEach((c) => c.onchange = () => { j.picks = [...page.querySelectorAll("[data-nj-unit]:checked")].map((x) => x.dataset.njUnit); });
+    const save = document.getElementById("nj-save");
+    save.onclick = () => withBusy(save, "Creating…", async () => {
+      keep();
+      if (!j.client) return njMsg("Choose the client.");
+      if (!j.date || !j.time) return njMsg("Set the date and time.");
+      if (!j.picks.length) return njMsg("Pick at least one unit.");
+      if (!navigator.onLine) return njMsg("Connect to the internet to create a service job.");
+      const at = `${j.date}T${j.time}:00+08:00`, end = new Date(new Date(at).getTime() + 2 * 3600e3).toISOString();
+      const ref = "SJ-" + new Date().toISOString().slice(2, 10).replace(/-/g, "") + "-" + Math.random().toString(36).slice(2, 6).toUpperCase();
+      const base = { reference: ref, client_id: j.client, technician_id: st.user.id, technician_name: st.user.name || null, visit_date: at, scheduled_at: at, scheduled_end_at: end,
+        service_details: (j.concern || "").trim() || "Service visit", dispatch_status: "scheduled", state: "draft", assigned_at: new Date().toISOString() };
+      let r = await sb.from("service_visits").insert(base).select("id").single();
+      if (r.error && /assigned_at|scheduled_end_at|column/i.test(r.error.message || "")) { const { assigned_at, scheduled_end_at, ...older } = base; r = await sb.from("service_visits").insert(older).select("id").single(); }
+      if (r.error) return njMsg(r.error.message);
+      const vid = r.data.id;
+      const rows = j.picks.map((id) => ({ visit_id: vid, equipment_id: id, client_id: j.client, technician_id: st.user.id, visit_date: at }));
+      const ins = await sb.from("service_jobs").insert(rows);
+      if (ins.error) return njMsg("The job was created but its units could not be added: " + ins.error.message);
+      try { await air.sync("newjob"); } catch (e) { /* the next sync brings it in */ }
+      toast("Service job created."); st.newJob = null; st.tab = "jobs"; st.jobFilter = "all"; st.jobFilterPicked = true; st.jobId = vid; render();
+    });
+  }
+
+  function buildNav() {
+    const role = st.user?.role || "tech";
+    const svgJobs = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 11h6M9 15h6"/></svg>`;
+    const svgUnits = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`;
+    const svgHistory = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`;
+    const svgReview = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>`;
+    const svgMore = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>`;
+    const svgAdd = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg>`;
+    const all = [
+      { id: "jobs", svg: svgJobs, label: "Jobs" },
+      { id: "review", svg: svgReview, label: "Review" },
+      { id: "units", svg: svgUnits, label: "Units" },
+      { id: "history", svg: svgHistory, label: "History" },
+      { id: "adddel", svg: svgAdd, label: "Add/Delete" },
+      { id: "more", svg: svgMore, label: "More" },
+    ];
+    // Senior tech: Jobs | Review | Units | History | More
+    // Others:      Jobs | Units | History | More
+    // Add/Delete (equipment) has no tab: managers and senior techs reach it from the "+ Add Equipment" button on a job.
+    const tabs = role === "senior_tech"
+      ? [all[0], all[1], all[2], all[3], all[5]]
+      : role === "manager" ? [all[0], all[2], all[3], all[5]]
+      : [all[0], all[2], all[3], all[5]];
+    nav.innerHTML = tabs.map(t => `<button data-tab="${t.id}">${t.svg}${esc(t.label)}</button>`).join("");
+    nav.querySelectorAll("button").forEach((b) => b.onclick = async () => {
+      if (st.formJob != null) { if (st.fdDirty && !confirm("Findings for this unit are not saved yet. Leave anyway?")) return; if (page.querySelector("[data-line]")) { try { await saveUnit(); } catch (e) {} } }
+      if (b.dataset.tab === "units" && st.tab === "units") { st.uc = null; st.ueq = null; st.etab = null; st.rsec = null; st.usub = null; st.usearch2 = ""; }
+      st.tab = b.dataset.tab;
+      st.formJob = null; st.jobId = null; st.reviewId = null; st.formVisit = null; st.equip = null; st.histReport = null;
+      closeSheet(); render();
+    });
+  }
+
+  // ---------- render ----------
+  async function render() {
+    const visits = await cachedVisits();
+    lastVisits = visits;
+    const byId = (id) => visits.find((v) => v.visit.id === id);
+    hideSplash();
+    setNav();
+    saveBar.hidden = true; saveBar.classList.remove("steps"); saveBar.style.bottom = "";
+    nav.hidden = false;
+
+    if (st.newJob) { nav.hidden = true; renderNewJob(); return; }
+    // "+ Add Equipment" screen (opens straight from a job)
+    if (st.addEq) { nav.hidden = true; renderAddEquipment(byId(st.addEq.visitId)); return; }
+
+    // Unit form (highest priority — hides nav)
+    const fx = st.formVisit != null ? byId(st.formVisit) : null, fj = fx && fx.jobs.find((q) => q.id === st.formJob);
+    if (fj) {
+      nav.hidden = false; saveBar.hidden = false;
+      page.innerHTML = unitForm(fx, fj);
+      const locked = isLocked(fx.visit);
+      page.querySelector("[data-back-unit]").onclick = () => leaveUnit();
+      wireUnitFindings(); wireReadings(locked);
+      return;
+    }
+    if (st.formVisit != null) { st.formJob = null; st.formVisit = null; }   // that unit is gone from this phone
+
+    // Review detail (senior tech)
+    if (st.reviewId != null && byId(st.reviewId)) {
+      page.innerHTML = reviewDetailView(byId(st.reviewId));
+      bindPage(visits);
+      return;
+    }
+
+    // Job detail
+    if (st.jobId != null && byId(st.jobId)) {
+      page.innerHTML = jobDetailView(byId(st.jobId));
+      bindPage(visits);
+      return;
+    }
+
+    // Tab routing
+    if (st.tab === "review") page.innerHTML = reviewView(visits);
+    else if (st.tab === "units") { await renderUnitsArea(visits); return; }
+    else if (st.tab === "history") {
+      if (st.histReport) { await renderHistReport(); return; }
+      const cached = { counts: (await kvGet("unitCounts")) || {}, last: (await kvGet("unitLast")) || {} }, registry = (await kvGet("registry")) || [];
+      page.innerHTML = historyView(visits, cached, registry);
+      wireHistory();
+      const ids = [...new Set(historyUnits(visits, registry).map((u) => u.eq.id))];
+      fetchUnitVisitCounts(ids).then((c) => {
+        if (!c || st.tab !== "history" || st.formJob != null || st.histReport || !st.histData) return;
+        st.histData.info = c;
+        if (st.histClient == null && !st.histQ) { page.innerHTML = historyView(visits, c, registry); wireHistory(); return; }   // first time: open on a client that has history
+        histRepaint();
+      });
+    }
+    else if (st.tab === "adddel" && st.user) {
+      page.innerHTML = st.ad ? adddelView(st.ad) : `${pageHd("Add / Delete")}<div class="notice">${navigator.onLine ? "Loading…" : "Connect to the internet to add or delete equipment."}</div>`;
+      if (st.ad) wireAdddel();
+      else if (navigator.onLine) loadAdddel().then((d) => { st.ad = d; if (st.tab === "adddel") { page.innerHTML = adddelView(d); wireAdddel(); } }).catch((e) => { if (st.tab === "adddel") page.innerHTML = `${pageHd("Add / Delete")}<div class="notice">${esc(e.message)}</div>`; });
+      return;
+    }
+    else if (st.tab === "more") page.innerHTML = moreView(visits);
+    else {
+      const top = st.jobScrollReset ? 0 : page.querySelector(".jobs-top") ? page.scrollTop : (st.jobsScroll || 0);
+      st.jobScrollReset = false; st.jobsScroll = 0;
+      page.innerHTML = jobsView(visits);
+      page.scrollTop = top;
+    }
+
+    bindPage(visits);
+  }
+
+  // ---------- Jobs list: search, date filter, results ----------
+  let lastVisits = [];
+  function openJobCard(b) { if (page.querySelector(".jobs-top")) st.jobsScroll = page.scrollTop; st.jobId = b.dataset.job; st.eqFilter = "all"; st.jdInfo = false; render(); }
+  function showAllJobs() { st.jobQuery = ""; st.jobFilter = "all"; st.jobFilterPicked = true; st.jobScrollReset = true; render(); }
+  function paintJobs(visits) {
+    const box = document.getElementById("job-results"); if (!box) return;
+    box.innerHTML = jobResults(visits);
+    const c = jobChipCounts(visits);
+    page.querySelectorAll(".jf-btn").forEach((b) => { const n = b.querySelector(".jf-n"); if (n && c[b.dataset.filter] != null) n.textContent = c[b.dataset.filter]; });
+    box.querySelectorAll("[data-job]").forEach((b) => b.onclick = () => openJobCard(b));
+    const cl = box.querySelector("[data-jclear]"); if (cl) cl.onclick = showAllJobs;
+  }
+  function bindJobs() {
+    page.querySelectorAll("[data-filter]").forEach((b) => b.onclick = () => {
+      const m = b.dataset.filter;
+      st.jobFilter = m; st.jobFilterPicked = true; st.jobScrollReset = true;
+      if (m === "custom" && !st.jobFrom && !st.jobTo) { const e = new Date(); e.setDate(e.getDate() + 7); st.jobFrom = ymd(new Date()); st.jobTo = ymd(e); }   // a week from today to start with
+      render();
+    });
+    const q = document.getElementById("job-q"), qx = document.getElementById("job-qx");
+    if (q) {
+      q.oninput = () => { st.jobQuery = q.value; qx.hidden = !q.value; paintJobs(lastVisits); };
+      q.onkeydown = (e) => { if (e.key === "Enter") q.blur(); };   // closes the keyboard so the results are fully visible
+      qx.onclick = () => { st.jobQuery = ""; q.value = ""; qx.hidden = true; paintJobs(lastVisits); q.focus(); };
+    }
+    const from = document.getElementById("job-from"), to = document.getElementById("job-to");
+    if (from && to) {
+      const changed = (fromChanged) => {
+        st.jobFrom = from.value; st.jobTo = to.value;
+        if (st.jobFrom && st.jobTo && st.jobFrom > st.jobTo) { if (fromChanged) st.jobTo = st.jobFrom; else st.jobFrom = st.jobTo; from.value = st.jobFrom; to.value = st.jobTo; }
+        to.min = st.jobFrom; from.max = st.jobTo;
+        paintJobs(lastVisits);
+      };
+      from.onchange = () => changed(true); to.onchange = () => changed(false);
+    }
+    const cl = page.querySelector("[data-jclear]"); if (cl) cl.onclick = showAllJobs;
+  }
+
+  // "+ Add Equipment" on a job, review or history screen opens the Add / Delete page.
+  function wireGoAdd() {
+    page.querySelectorAll("[data-goadd]").forEach((b) => b.onclick = () => {
+      st.addEq = { visitId: b.dataset.goadd, mode: "saved", data: null };
+      st.formJob = null; st.formVisit = null; st.equip = null; st.histReport = null;
+      closeSheet(); render();
+    });
+  }
+
+  function bindPage(visits) {
+    page.querySelectorAll("[data-newjob]").forEach((nj) => nj.onclick = () => { st.newJob = { data: null, client: nj.dataset.newjob || "", picks: [] }; render(); });
+    // Job card → job detail
+    page.querySelectorAll("[data-job]").forEach((b) => b.onclick = () => openJobCard(b));
+    // Back from job detail → always return to jobs list
+    const backJob = page.querySelector("[data-back-job]");
+    if (backJob) backJob.onclick = async () => { st.jobId = null; st.formVisit = null; st.tab = "jobs"; render(); };
+    // Start job: records the start time (sent to the website when online)
+    page.querySelectorAll("[data-markdone]").forEach((b) => b.onclick = () => withBusy(b, "Saving…", () => markUnitDone(b.dataset.markdone, true)));
+    page.querySelectorAll("[data-reopen]").forEach((b) => b.onclick = () => markUnitDone(b.dataset.reopen, false));
+    page.querySelectorAll("[data-jtab]").forEach((b) => b.onclick = () => { const top = page.scrollTop; const k = b.dataset.jtab; st.jdInfo = k === "info"; st.eqFilter = k === "pending" ? "pending" : "all"; render().then(() => { page.scrollTop = top; }); });
+    page.querySelectorAll("[data-jhist]").forEach((b) => b.onclick = () => { st.histClient = b.dataset.jhist; st.histSub = null; st.histQ = ""; st.tab = "history"; st.jobId = null; render(); });
+    page.querySelectorAll("[data-closeout-left]").forEach((b) => b.onclick = () => toast(`Mark the ${b.dataset.closeoutLeft} remaining unit${b.dataset.closeoutLeft === "1" ? "" : "s"} done first.`));
+    page.querySelectorAll("[data-jfilter]").forEach((b) => b.onclick = () => { const top = page.scrollTop; st.eqFilter = b.dataset.jfilter; render().then(() => { page.scrollTop = top; }); });
+    wireGoAdd();
+    page.querySelectorAll("[data-addunits]").forEach((b) => b.onclick = async () => {
+      const msg = document.getElementById("addunits-msg"); b.disabled = true; if (msg) msg.textContent = "Loading equipment…";
+      let r; try { r = await air.addClientUnits(b.dataset.addunits); } catch (e) { r = { ok: false, message: e.message || "Could not load the equipment." }; }
+      if (r.ok) { toast(r.added ? `${r.added} unit${r.added === 1 ? "" : "s"} added` : "Equipment is already linked"); render(); }
+      else { b.disabled = false; if (msg) msg.textContent = r.message; }
+    });
+    // Submit for review
+    page.querySelectorAll("[data-submitjob]").forEach((b) => b.onclick = () => withBusy(b, "Submitting…", () => submitForReview(b.dataset.submitjob)));
+    // Equipment row in job detail / history → checklist entry or unit history
+    page.querySelectorAll("[data-vunit]").forEach((b) => b.onclick = () => {
+      const [vi, ji] = b.dataset.vunit.split(":");
+      if (st.tab === "units" && b.dataset.equipId) {
+        st.unitsScrollTop = page.scrollTop;
+        st.equip = { id: b.dataset.equipId, name: b.dataset.equipName, serial: b.dataset.equipSerial, sub: b.dataset.equipSub };
+        st.histSection = null;
+      } else {
+        st.formVisit = vi; st.formJob = ji; st.rdStep = 0; st.fdDirty = false; st.fdSaved = false;
+        st.jobId = vi;
+      }
+      render();
+    });
+    // Site switcher (units tab)
+    page.querySelectorAll("[data-site]").forEach((b) => b.onclick = () => {
+      st.site = Number(b.dataset.site);
+      st.unitsScrollTop = 0;
+      render();
+    });
+    // History tab: unit row -> bottom sheet with its visits
+    // Job filter buttons
+    bindJobs();
+    // Review queue card → review detail
+    page.querySelectorAll("[data-review]").forEach((b) => b.onclick = () => { st.reviewId = b.dataset.review; render(); });
+    // Back from review detail → always return to review queue
+    const backReview = page.querySelector("[data-back-review]");
+    if (backReview) backReview.onclick = () => { st.reviewId = null; st.tab = "review"; render(); };
+    // Approve / return
+    page.querySelectorAll("[data-approve-job]").forEach((b) => b.onclick = () => withBusy(b, "Approving…", () => approveJob(b.dataset.approveJob)));
+    page.querySelectorAll("[data-return-job]").forEach((b) => b.onclick = () => {
+      const notes = document.getElementById("rv-notes")?.value?.trim() || "";
+      return withBusy(b, "Returning…", () => returnJob(b.dataset.returnJob, notes));
+    });
+    const auto = document.getElementById("set-auto");
+    if (auto) auto.onchange = async () => { st.auto = auto.checked; await kvSet("autoSync", st.auto); air.setAuto(st.auto); toast(st.auto ? "Automatic sync is on." : "Automatic sync is off. Tap Sync to send changes."); render(); };
+    const pwGo = document.getElementById("set-pw-go");
+    if (pwGo) pwGo.onclick = () => withBusy(pwGo, "Updating…", async () => {
+      const pw = document.getElementById("set-pw").value, m = document.getElementById("set-msg");
+      if (!navigator.onLine) { m.style.color = "#b42318"; m.textContent = "Connect to the internet to change your password."; return; }
+      if (pw.length < 8) { m.style.color = "#b42318"; m.textContent = "Use at least 8 characters."; return; }
+      const r = await sb.auth.updateUser({ password: pw });
+      m.style.color = r.error ? "#b42318" : "#1a7f4b"; m.textContent = r.error ? r.error.message : "Password updated."; if (!r.error) document.getElementById("set-pw").value = "";
+    });
+    // Sync panel: sync now, and decide on changes that clashed with the website
+    const syncBtn = document.getElementById("sync-now");
+    if (syncBtn) syncBtn.onclick = () => syncNow();
+    page.querySelectorAll("[data-resolve]").forEach((b) => b.onclick = async () => { await air.resolve(b.dataset.resolve, b.dataset.choice); await air.sync("resolve"); render(); });
+    // Logout
+    const logoutBtn = document.getElementById("logout-btn");
+    if (logoutBtn) logoutBtn.onclick = async () => {
+      if (!confirm("Sign out?")) return;
+      if (navigator.onLine) await air.sync("signout");
+      const s = air.status();
+      if ((s.pending || s.conflicts) && !confirm(`${s.pending + s.conflicts} change${s.pending + s.conflicts > 1 ? "s have" : " has"} not reached the website. Signing out will delete ${s.pending + s.conflicts > 1 ? "them" : "it"} from this phone. Sign out anyway?`)) return;
+      await sb.auth.signOut();
+      await air.reset();
+      st.user = null; st.tab = "jobs"; st.jobId = null; st.reviewId = null; st.formVisit = null; st.formJob = null; st.histClient = null; st.histSub = null; st.histQ = ""; st.histReport = null; st.ad = null;
+      nav.innerHTML = "";
+      loginView();
+    };
+  }
+
+  // ---------- sign in ----------
+  function loginView() {
+    hideSplash();
+    nav.hidden = true; saveBar.hidden = true;
+    page.innerHTML = `<div class="login card"><div class="title">Sign in</div>
+      <label>Email</label><input id="em" type="email" autocomplete="username" placeholder="your@email.com">
+      <label>Password</label>
+      <div class="pw-wrap"><input id="pw" type="password" autocomplete="current-password" placeholder="••••••••"><button class="pw-eye" id="pw-eye" type="button">👁</button></div>
+      <button class="btn teal" id="go" style="width:100%;margin-top:14px">Sign in</button>
+      <div class="msg" id="lm"></div></div>`;
+    document.getElementById("pw-eye").onclick = () => {
+      const p = document.getElementById("pw"); p.type = p.type === "password" ? "text" : "password";
+    };
+    document.getElementById("go").onclick = async () => {
+      const { error } = await withBusy(document.getElementById("go"), "Signing in…", () =>
+        sb.auth.signInWithPassword({ email: document.getElementById("em").value.trim(), password: document.getElementById("pw").value })
+      );
+      if (error) { document.getElementById("lm").textContent = error.message; return; }
+      start();
+    };
+  }
+
+  // The Sync button: send what's waiting, bring in what changed on the website.
+  async function syncNow() {
+    if (!navigator.onLine) { toast("You're offline. Changes stay on this phone and send when you reconnect."); showStatus(); return; }
+    await withBusy(document.getElementById("dl"), "Syncing…", async () => { await air.sync("manual"); try { await downloadRegistry(); } catch (e) { /* History keeps its saved copy */ } });
+    const s = air.status();
+    toast(s.code === "synced" ? "Synced with the website." : s.code === "failed" ? "Sync failed. " + (s.detail || "") : "Not fully synced. " + (s.detail || ""));
+    render();
+  }
+
+  let started = false;
+  async function start() {
+    page.innerHTML = skeletonHTML;
+    setTimeout(hideSplash, 8000);
+    const { data: { session } } = await sb.auth.getSession();
+    if (!started) { started = true; await migrateLegacy(); await air.init(); }
+    const hasData = ((await kvGet("server")) || { visits: [] }).visits.length > 0;
+    if (!session && navigator.onLine) return loginView();
+    if (!session && !hasData) {
+      page.innerHTML = `<div class="notice">Connect to the internet once and sign in to download the visits. After that the app works offline.</div>`;
+      return;
+    }
+    st.user = (session ? await loadProfile() : null) || (await kvGet("profile"));
+    // One account's data per phone: a different account never sees (or sends) another's changes.
+    const owner = await kvGet("owner");
+    if (st.user && owner && owner !== st.user.id) {
+      const s = air.status();
+      if ((s.pending || s.conflicts) && !confirm("Another account has changes on this phone that were never sent. Delete them and continue?")) { await sb.auth.signOut(); st.user = null; return loginView(); }
+      await air.reset(); await kvSet("profile", st.user);
+    }
+    if (st.user) await kvSet("owner", st.user.id);
+    st.auto = (await kvGet("autoSync")) !== false; air.setAuto(st.auto);
+    buildNav();
+    showStatus();
+    render();
+    if (navigator.onLine && session) {
+      air.sync("start").then(() => downloadRegistry()).catch(() => {}).then(() => { showStatus(); softRender(); });
+    }
+  }
+
+  document.getElementById("dl").onclick = syncNow;
+  syncEl.onclick = () => { st.tab = "more"; st.histReport = null; st.jobId = null; st.reviewId = null; st.formVisit = null; st.formJob = null; st.equip = null; closeSheet(); if (st.user) { buildNav(); render(); } };
+  // Keep the phone current while it's open: look for website changes every 30 seconds.
+  setInterval(() => { if (st.user && document.visibilityState === "visible" && navigator.onLine) air.sync("poll").catch(() => {}); }, 30000);
+  
+
+  start();
+})();

@@ -34,6 +34,7 @@
   const same = (a, b) => JSON.stringify(norm(Array.isArray(a) ? a.map((x) => String(x ?? "").trim()).filter(Boolean) : a)) === JSON.stringify(norm(Array.isArray(b) ? b.map((x) => String(x ?? "").trim()).filter(Boolean) : b));
   const isMissingCol = (e) => Boolean(e) && (e.code === "42703" || e.code === "PGRST204" || /column .* does not exist|could not find the .* column/i.test(e.message || ""));
   const isMissingFn = (e) => Boolean(e) && (e.code === "PGRST202" || e.code === "42883" || /could not find the function|does not exist/i.test(e.message || ""));
+  const isMissingTable = (e) => Boolean(e) && (e.code === "42P01" || e.code === "PGRST205" || e.code === "PGRST200" || /could not find the table|relation .* does not exist|schema cache/i.test(e.message || ""));
   const isDenied = (e) => Boolean(e) && (e.code === "42501" || /row-level security|permission denied|not allowed/i.test(e.message || ""));
   const isNetwork = (e) => !e || e.name === "TypeError" || e.name === "AbortError" || /failed to fetch|network|load failed|timeout|offline/i.test(e.message || String(e));
 
@@ -117,6 +118,10 @@
           else Object.assign(j, { completed_at: null, completed_by: null, completed_by_name: null });
           j._donePending = true;
           if (op.state === "conflict") j._doneConflict = op.opId;
+        } else if (op.type === "quote") {
+          const x = findVisit(s, op.visitId); if (!x) continue;
+          x.quote = { ...(x.quote || {}), ...clone(op.quote), status: (x.quote && x.quote.status) || "saved", _pending: true };
+          if (op.state === "conflict") x.quote._conflict = op.opId;
         } else if (op.type === "photo") {
           const x = findVisit(s, op.photo.visit_id); if (!x) continue;
           if (!(x.photos || []).some((p) => p.id === op.photo.id)) (x.photos = x.photos || []).push({ ...op.photo, _pending: true });
@@ -194,6 +199,21 @@
       return running ? "syncing" : "saved";
     }
 
+    // The visit's quotation. ONE per visit (the server enforces it), so saving again only changes the same quotation.
+    // Saving never changes the visit's status. The whole quotation is one change: the phone keeps it until the server confirms it.
+    async function saveQuotation(visitId, q) {
+      const s = await server(), x = findVisit(s, visitId); if (!x) throw new Error("Visit not found on the phone.");
+      if (LOCKED.includes(x.visit.state) || x.visit.dispatch_status === "cancelled") throw new Error("This visit is locked, so its quotation can't be changed.");
+      if (x.quote && x.quote.status === "approved") throw new Error("This quotation was approved, so it can't be changed.");
+      const id = "quote:" + visitId, old = getOp(id);
+      const qid = (old && old.quote && old.quote.id) || (x.quote && x.quote.id) || uuid();
+      const lines = (q.lines || []).map((l, i) => ({ id: l.id || uuid(), item_id: l.item_id || null, name: String(l.name || "").trim(), qty: Math.max(1, Math.floor(Number(l.qty) || 1)), unit_price: Number(l.unit_price) || 0, amount: Math.round((Math.max(1, Math.floor(Number(l.qty) || 1)) * (Number(l.unit_price) || 0)) * 100) / 100, sort_order: i }));
+      const quote = { id: qid, visit_id: visitId, client_id: x.visit.client_id || null, quote_type: q.quote_type === "retainer" ? "retainer" : "one_time", prepay: Boolean(q.prepay), remarks: norm(typeof q.remarks === "string" ? q.remarks.trim() : q.remarks), subtotal: Number(q.subtotal) || 0, discount_pct: Number(q.discount_pct) || 0, discount_amount: Number(q.discount_amount) || 0, minimum_adjust: Number(q.minimum_adjust) || 0, total: Number(q.total) || 0, lines };
+      const base = old ? old.base : (x.quote ? (x.quote.updated_at || null) : null);
+      await putOp({ opId: id, type: "quote", visitId, quote, base, createdAt: old ? old.createdAt : now(), state: "pending", error: null });
+      touched(); return qid;
+    }
+
     async function startVisit(visitId, at) {
       const id = "status:" + visitId + ":start"; if (getOp(id)) return false;
       const x = findVisit(await server(), visitId); if (!x) return false;
@@ -218,6 +238,7 @@
         const nb = clone(op.server || {});
         if (op.type === "line") op.base = norm(op.serverValue);
         else if (op.type === "visit" || op.type === "job") op.base = { ...op.base, ...nb };
+        else if (op.type === "quote") op.base = op.serverUpdatedAt || null;
         op.state = "pending"; op.error = null; op.kind = null; await putOp(op);
       } else await delOp(opId);
       lastError = null; touched();
@@ -387,9 +408,48 @@
         if (w.error) { if (isDenied(w.error)) return hold(op, "denied", "You are not allowed to change this visit's status."); throw w.error; }
         if (!w.data || !w.data.length) continue;
         await patchServer((s) => { const x = findVisit(s, op.visitId); if (x) { Object.assign(x.visit, w.data[0]); } });
+        if (op.action === "submit") { try { await sb.from("quotations").update({ status: "submitted" }).eq("visit_id", op.visitId).in("status", ["saved", "returned"]); } catch (e) { /* quotation table not there yet: nothing to submit */ } }
         return done(op);
       }
       return hold(op, "changed", "The visit kept changing on the website. Try again.");
+    }
+
+    async function pushQuote(op) {
+      const q = op.quote, missing = "The database needs the latest update (migration 047) before quotations can sync.";
+      const vr = await visitRow(op.visitId, "state,dispatch_status");
+      if (vr.error) throw vr.error;
+      if (!vr.data) return hold(op, "gone", "This visit is no longer assigned to you.");
+      if (["approved", "invoiced", "cancelled"].includes(vr.data.state) || vr.data.dispatch_status === "cancelled") return hold(op, "locked", "This visit is already " + vr.data.state + ". The quotation was not sent.");
+      const r = await sb.from("quotations").select("id,status,updated_at,total").eq("visit_id", op.visitId).maybeSingle();
+      if (r.error) { if (isMissingTable(r.error) || isMissingCol(r.error)) return hold(op, "denied", missing); throw r.error; }
+      const body = { quote_type: q.quote_type, prepay: q.prepay, remarks: q.remarks, subtotal: q.subtotal, discount_pct: q.discount_pct, discount_amount: q.discount_amount, minimum_adjust: q.minimum_adjust, total: q.total, client_id: q.client_id };
+      let qid;
+      if (r.data) {
+        qid = r.data.id;
+        if (r.data.status === "approved") return hold(op, "locked", "The manager already approved this quotation. Your change was not sent.");
+        if (op.base !== UNKNOWN && (r.data.updated_at || null) !== (op.base || null) && r.data.total !== q.total) return hold(op, "changed", "The website has a different quotation for this visit.", { serverUpdatedAt: r.data.updated_at, serverTotal: r.data.total });
+        const w = await sb.from("quotations").update({ ...body, status: r.data.status === "returned" ? "returned" : r.data.status }).eq("id", qid).select("id");
+        if (w.error) { if (isDenied(w.error)) return hold(op, "denied", "You are not allowed to change this quotation."); throw w.error; }
+      } else {
+        const ins = await sb.from("quotations").insert({ id: q.id, visit_id: op.visitId, status: "saved", ...body });
+        if (ins.error) {
+          if (ins.error.code === "23505") return;   // another copy was created a moment ago: look again next time (never a duplicate)
+          if (isDenied(ins.error)) return hold(op, "denied", "You are not allowed to save a quotation here.");
+          throw ins.error;
+        }
+        qid = q.id;
+      }
+      // Lines: remove the ones taken off, then save the rest (same ids, so repeating this is harmless).
+      const keep = q.lines.map((l) => l.id);
+      const have = await sb.from("quotation_lines").select("id").eq("quotation_id", qid);
+      if (have.error) throw have.error;
+      const drop = (have.data || []).map((l) => l.id).filter((id) => !keep.includes(id));
+      if (drop.length) { const d = await sb.from("quotation_lines").delete().in("id", drop); if (d.error) throw d.error; }
+      if (q.lines.length) {
+        const up = await sb.from("quotation_lines").upsert(q.lines.map((l) => ({ id: l.id, quotation_id: qid, item_id: l.item_id, name: l.name, qty: l.qty, unit_price: l.unit_price, amount: l.amount, sort_order: l.sort_order })), { onConflict: "id" });
+        if (up.error) { if (isDenied(up.error)) return hold(op, "denied", "You are not allowed to change this quotation."); throw up.error; }
+      }
+      return done(op);
     }
 
     async function pushPhoto(op) {
@@ -421,6 +481,7 @@
           else if (op.type === "jobdone") await pushJobDone(op);
           else if (op.type === "status") await pushStatus(op);
           else if (op.type === "photo") await pushPhoto(op);
+          else if (op.type === "quote") await pushQuote(op);
           else await delOp(op.opId);
           if (getOp(op.opId) && op.state === "pending") { op.error = null; }
         } catch (e) {
@@ -488,6 +549,19 @@
         if (pr.error && isMissingCol(pr.error)) { caps.photoJob = false; pr = await sb.from("service_report_photos").select("id,visit_id,created_at").in("visit_id", ids).order("created_at"); }
         if (!pr.error) photoRows.push(...(pr.data || []));
       }
+      // Quotations (one per visit), the price list and the discount rules. Kept as is if the database has no quotation tables yet.
+      let quoteRows = [], quotePrices = prev.quotePrices || [], quoteCfg = prev.quoteCfg || null, quoteOk = true;
+      if (ids.length && caps.quote !== false) {
+        const qr = await sb.from("quotations").select("id,visit_id,client_id,quote_type,prepay,status,subtotal,discount_pct,discount_amount,minimum_adjust,total,remarks,review_notes,updated_at,quotation_lines(id,item_id,name,qty,unit_price,amount,sort_order)").in("visit_id", ids);
+        if (qr.error) { if (isMissingTable(qr.error) || isMissingCol(qr.error)) { caps.quote = false; quoteOk = false; } else throw qr.error; }
+        else quoteRows = qr.data || [];
+        if (quoteOk) {
+          const pr2 = await sb.from("quotation_prices").select("id,kind,name,price,sort_order,active").eq("active", true).order("sort_order");
+          if (!pr2.error) quotePrices = pr2.data || [];
+          const cf = await sb.from("quotation_config").select("key,value");
+          if (!cf.error) { quoteCfg = {}; for (const c of cf.data || []) quoteCfg[c.key] = c.value; }
+        }
+      }
       const have = new Map();
       for (const x of prev.visits) for (const p of x.photos || []) have.set(p.id, p);
       const need = photoRows.filter((p) => !have.has(p.id)).map((p) => p.id);
@@ -500,8 +574,9 @@
         visit: v,
         jobs: jobs.filter((j) => j.visit_id === v.id).map((j) => ({ id: j.id, equipment: j.equipment, checklist_lines: j.checklist_lines || [], diagnosis: j.diagnosis ?? null, work_performed: j.work_performed ?? [], recommendations: j.recommendations ?? [], completed_at: j.completed_at ?? null, completed_by: j.completed_by ?? null, completed_by_name: j.completed_by_name ?? null, updated_at: j.updated_at || null })),
         photos: photoRows.filter((p) => p.visit_id === v.id && have.has(p.id)).map((p) => ({ id: p.id, job_id: p.job_id || null, image: have.get(p.id).image, created_at: p.created_at })),
+        quote: (() => { const q = quoteRows.find((r) => r.visit_id === v.id); if (!q) return null; const { quotation_lines, ...rest } = q; return { ...rest, lines: (quotation_lines || []).slice().sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0)) }; })(),
       }));
-      await saveServer({ userId: me.id, pulledAt: now(), visits: out });
+      await saveServer({ userId: me.id, pulledAt: now(), visits: out, quotePrices, quoteCfg });
       // Changes waiting for a visit that is no longer on this phone cannot be sent: tell the technician.
       for (const op of ops.slice()) {
         const vid = op.visitId || (op.photo && op.photo.visit_id);
@@ -584,6 +659,7 @@
       await sync("units").catch(() => {});
       return { ok: true, added: true };
     }
+    async function quoteSetup() { const s = await server(); return { prices: s.quotePrices || [], cfg: s.quoteCfg || null }; }
     async function init() {
       await loadOps();
       lastSyncedAt = (await store.kvGet("lastSyncedAt")) || null;
@@ -596,7 +672,7 @@
     }
     async function reset() { clearT(retryHandle); clearT(debounceHandle); ops = []; lastSyncedAt = null; lastError = null; await store.clearAll(); emit(); }
 
-    return { addClientUnits, addEquipmentToVisit, setAuto, init, view, setLine, saveFindings, saveJobFindings, setJobDone, jobSaveState, startVisit, submitVisit, addPhoto, sync, status, onChange, conflicts, resolve, reset, loadOps, _ops: () => ops.slice(), _caps: () => caps, UNKNOWN, LOCKED };
+    return { addClientUnits, addEquipmentToVisit, setAuto, init, view, saveQuotation, quoteSetup, setLine, saveFindings, saveJobFindings, setJobDone, jobSaveState, startVisit, submitVisit, addPhoto, sync, status, onChange, conflicts, resolve, reset, loadOps, _ops: () => ops.slice(), _caps: () => caps, UNKNOWN, LOCKED };
   }
 
   const api = { create, UNKNOWN, LOCKED, FIELDS, JOB_FIELDS };

@@ -38,3 +38,8 @@ One look for the whole phone app. The styles live in `airlogic-ds.css`; the base
 - `.githooks/pre-push` runs it automatically before every push (report only). Enable once per clone: `git config core.hooksPath .githooks`.
 - Strict for new code: `AIRLOGIC_DESIGN_STRICT=1 git push` blocks the push if the lines you changed break rule 7 or 8.
 - Existing raw colours (about 320) are reported but are not blocked; they get converted to variables in a separate, approved step.
+
+## Job Details actions and Quotation (added 21 Dec 2026)
+- **Action row** `.jd-actions` under the job header: `+ Add Job`, `Equipment`, `Quotation` (purple), three equal buttons.
+- **Quotation saved bar** `.jd-qbar`: green when saved, submitted or approved; amber when returned. Shows the total and opens the quotation.
+- **Quotation page**: `.q-hd` header, `.q-client`, `.q-types`, `.q-items` rows (`.q-row`: select, `.q-qty` stepper, `.q-amt`, `.q-del`), `.q-sum` (total in green), `.q-bar` Save button. Maths in `quote-calc.js`; prices and rules come from Settings > Configuration, never from the code.
