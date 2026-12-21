@@ -30,3 +30,11 @@ One look for the whole phone app. The styles live in `airlogic-ds.css`; the base
 4. Lists use the same row: title 16 px, detail 13 px, chevron or status on the right.
 5. No reference text beside inputs; keep spacing tight; keep taps at 44 px.
 6. Do not change data, sync, roles or the database in a style change.
+7. No raw hex colours in new code. Use the colour variables (`var(--brand)`, `var(--accent)` ...) so one change in `:root` updates every screen.
+8. Only use components listed above. If a new one is really needed, define it in `airlogic-ds.css` and add it to this file first.
+
+## The design check
+- `scripts/design-check.sh` reads the code and reports raw hex colours, off-palette colours and unknown components. It changes nothing.
+- `.githooks/pre-push` runs it automatically before every push (report only). Enable once per clone: `git config core.hooksPath .githooks`.
+- Strict for new code: `AIRLOGIC_DESIGN_STRICT=1 git push` blocks the push if the lines you changed break rule 7 or 8.
+- Existing raw colours (about 320) are reported but are not blocked; they get converted to variables in a separate, approved step.
