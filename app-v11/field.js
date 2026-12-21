@@ -586,7 +586,15 @@
         <label>From<input type="date" id="job-from" value="${esc(st.jobFrom)}" max="${esc(st.jobTo)}"></label>
         <label>To<input type="date" id="job-to" value="${esc(st.jobTo)}" min="${esc(st.jobFrom)}"></label>
       </div>` : "";
-    return pageHd("Jobs", "Visits assigned to you") + `<div class="jobs-top${st.jobFilter === "custom" ? " tall" : ""}">
+    const tdy = visits.filter((x) => isToday(when(x.visit)));
+    const wipN = visits.filter((x) => stageOf(x.visit) === "wip").length;
+    const pendU = tdy.reduce((n, x) => n + Math.max(0, x.jobs.length - doneCount(x)), 0);
+    const hr = new Date().getHours(), greet = hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
+    const first = String(st.user?.name || "").split(" ")[0];
+    const hero = `<div class="c-hero"><div class="c-hero-date">${esc(new Date().toLocaleDateString("en", { weekday: "long", day: "numeric", month: "long" }))}</div>
+      <div class="c-hero-hi">${greet}${first ? ", " + esc(first) : ""}</div>
+      <div class="c-stats"><div><b>${tdy.length}</b><span>Jobs today</span></div><div><b>${wipN}</b><span>In progress</span></div><div><b>${pendU}</b><span>Units to do today</span></div></div></div>`;
+    return hero + `<div class="jobs-top${st.jobFilter === "custom" ? " tall" : ""}">
       <div class="jsearch">${JIC.search}<input id="job-q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Client, job no., location, issue" aria-label="Search jobs by client, job number, location or issue" value="${esc(st.jobQuery)}"><button type="button" class="jclear" id="job-qx" aria-label="Clear search"${st.jobQuery ? "" : " hidden"}>${JIC.x}</button></div>
       <div class="job-filters" role="group" aria-label="Date filter">${chip("today", "Today")}${chip("upcoming", "Upcoming")}${chip("all", "All")}${chip("custom", "Custom", JIC.cal)}</div>
       ${range}
@@ -692,11 +700,10 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
         ${info ? `<div class="jd-info">${info}</div>` : ""}
         <div class="jd-status-row">${statusBadge(v)} <span class="jd-progress">${done} of ${total} units done · ${pct}%</span></div>
       </div>
-      ${st.user ? `<button type="button" class="btn nj-open" data-newjob="${esc(v.client_id || "")}">+ New Service Job</button>` : ""}
-      ${st.user ? `<button type="button" class="btn teal jd-addeq" data-goadd="${esc(v.id)}">+ Add Equipment</button>` : ""}
       ${stage === "returned" ? `<div class="jd-review-notes">↩ <b>Reviewer notes:</b><br>${esc(v.review_notes)}</div>` : ""}
       ${total > 0 ? `<div class="jd-units-hd">Equipment (${total})</div>${filterBar}<div class="jd-units">${equipRows || `<div class="notice">${emptyMsg}</div>`}</div>` : `<div class="notice">No equipment is linked to this visit yet.<br><button class="btn teal" style="margin-top:10px" data-addunits="${esc(v.id)}">Load this client's equipment</button><div class="sub" id="addunits-msg" style="margin-top:8px"></div></div>`}
-      ${canSubmit ? `<div class="jd-submit-row"><div class="sub" style="color:#15803d;margin:0 2px 8px;font-weight:600">All ${total} units are done. Submit the visit when you are ready.</div><button class="btn teal" data-submitjob="${esc(vid)}">Submit for Review →</button></div>` : (!locked && total > 0 ? `<div class="sub" style="color:#6b7587;margin:8px 2px">Tap Mark Done on each unit to submit this visit (${done} of ${total} done).</div>` : "")}`;
+      ${!canSubmit && !locked && total > 0 ? `<div class="sub" style="color:#6b7587;margin:8px 2px">Tap Close Job on each unit to submit this visit (${done} of ${total} done).</div>` : ""}
+      ${st.user || canSubmit ? `<div class="jd-bar">${canSubmit ? `<button class="btn teal jd-bar-main" data-submitjob="${esc(vid)}">Submit for Review →</button>` : ""}${st.user ? `<button type="button" class="btn ${canSubmit ? "jd-bar-2" : "teal jd-bar-main"}" data-goadd="${esc(v.id)}">+ Add Equipment</button><button type="button" class="btn jd-bar-2 nj-open" data-newjob="${esc(v.client_id || "")}">+ New Job</button>` : ""}</div>` : ""}`;
   }
 
   function reviewView(visits) {

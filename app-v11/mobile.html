@@ -553,6 +553,33 @@
   .h-hd { margin-bottom: 12px; }
   /* the sync badge and Sync button live in More › Sync now, not in the header */
   header #sync, header #dl, #sync.sync, #dl.dl { display: none !important; }
+
+  /* ===== Template C (approved 21 Dec 2026): navy headers, status pills, progress bars, one action bar per screen ===== */
+  .c-hero { margin: -14px -16px 12px; padding: calc(10px + env(safe-area-inset-top)) 18px 16px; background: var(--brand); color: #fff; }
+  .c-hero-date { font-size: 13px; color: #a9bdd3; }
+  .c-hero-hi { font-size: 24px; font-weight: 800; letter-spacing: -.01em; margin: 2px 0 12px; }
+  .c-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .c-stats > div { background: #1d416a; border-radius: 12px; padding: 10px 12px; }
+  .c-stats b { display: block; font-size: 24px; font-weight: 800; line-height: 1.1; }
+  .c-stats span { display: block; font-size: 12px; color: #a9bdd3; margin-top: 2px; }
+  .jobs-top { background: transparent; border-bottom: 0; top: 0; }
+  .job-card { border-left-width: 1px; border-radius: 16px; padding: 14px; }
+  .job-card .jc-client { font-size: 17px; }
+  .jd-hd { background: var(--brand); color: #fff; border: 0; margin: 0 0 12px; }
+  .jd-hd .jd-client { color: #fff; font-size: 22px; font-weight: 800; }
+  .jd-hd .jd-ref, .jd-hd .jd-time, .jd-hd .jd-info, .jd-hd .jd-progress { color: #a9bdd3; }
+  .jd-hd .jd-info a { color: #7fe0da; }
+  .jd-hd .back { color: #fff; }
+  .jd-units-hd { padding-top: 4px; }
+  .jd-ucard { min-height: 64px; }
+  main:has(.jd-bar) { display: flex; flex-direction: column; }
+  main:has(.jd-bar) > * { flex: none; }
+  .jd-bar { position: sticky; bottom: -31px; z-index: 5; display: flex; gap: 8px; margin: auto -16px -31px; padding: 10px 16px; background: rgba(255,255,255,.97); border-top: 1px solid var(--sep); }
+  .jd-bar .btn { min-height: 52px; font-size: 15px; font-weight: 700; flex: 1 1 0; width: auto; margin: 0; }
+  .jd-bar .jd-bar-main { flex: 2 1 0; }
+  .jd-bar .jd-bar-2 { background: #fff; color: var(--brand); border: 1.5px solid var(--brand); }
+  nav.bottom button { font-weight: 700; }
+  @media (prefers-reduced-motion: no-preference) { main > * { animation: c-in .18s ease-out; } @keyframes c-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } } }
 </style>
 </head>
 <body>
