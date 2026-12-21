@@ -359,7 +359,7 @@
 
     async function pushStatus(op) {
       for (let attempt = 0; attempt < 3; attempt++) {
-        let cols = "state,dispatch_status,started_at,finished_at,updated_at", r = await visitRow(op.visitId, cols);
+        let cols = "state,dispatch_status,started_at,finished_at,updated_at,technician_id,technician_name", r = await visitRow(op.visitId, cols);
         if (r.error && isMissingCol(r.error)) { cols = "state,dispatch_status,updated_at"; r = await visitRow(op.visitId, cols); }
         if (r.error) throw r.error;
         if (!r.data) return hold(op, "gone", "This visit is no longer assigned to you.");
@@ -379,6 +379,9 @@
           if (row.state === "review" || row.state === "approved" || row.state === "invoiced") return done(op);                                                    // already submitted
           if (ops.some((o) => o.visitId === op.visitId && o.state === "conflict" && o.opId !== op.opId)) return;                                               // wait for the decision
           patch = { state: "review" }; if (timed) patch.finished_at = op.at;
+          // A visit nobody was assigned to (started from the phone) records who submitted it, so the website never shows it as "Unassigned".
+          const u = getUser();
+          if (u && u.id && "technician_id" in row && !row.technician_id && !row.technician_name) { patch.technician_id = u.id; if (u.name) patch.technician_name = u.name; }
         }
         const w = await patchVisit(op.visitId, patch, row.updated_at, timed);
         if (w.error) { if (isDenied(w.error)) return hold(op, "denied", "You are not allowed to change this visit's status."); throw w.error; }
