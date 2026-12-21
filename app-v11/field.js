@@ -912,9 +912,8 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const d = (st.histData = { units: historyUnits(visits, registry), info: info || {} });
     if (!d.units.length) return `<div class="notice">No units on this phone yet. Connect to the internet and tap <b>Download</b>.</div>`;
     const s = histState(d);
-    return `<div class="wa-bar"><div class="wa-t">History</div>
+    return pageHd("History", "Past service visits for each unit") + `<div class="h-hd"><div class="h-hd-l"><div class="h-name">${esc(s.cur)}</div><div class="h-count" id="h-count">${s.mineAll.length} ${s.mineAll.length === 1 ? "device" : "devices"}</div></div>
       ${s.clients.length > 1 ? `<select class="hist-pick" data-hist-client aria-label="Choose client">${s.clients.map((c) => `<option value="${esc(c)}" ${c === s.cur ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>` : ""}</div>
-      <div class="h-hd wa-sub"><div class="h-hd-l"><div class="h-name">${esc(s.cur)}</div><div class="h-count" id="h-count">${s.mineAll.length} ${s.mineAll.length === 1 ? "device" : "devices"}</div></div></div>
       <input id="h-search" class="u-search" type="search" placeholder="Search equipment or serial number" aria-label="Search equipment, model or serial number" autocomplete="off" enterkeyhint="search" value="${esc(st.histQ || "")}">
       <div class="ur-chips h-chips" id="h-chips">${histChipsHtml(s)}</div>
       <div id="h-list">${histListHtml(d, s)}</div>`;
