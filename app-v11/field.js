@@ -729,6 +729,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
         <div class="jd-time">🧑‍🔧 ${esc(v.technician_name || "—")}</div>
         <div class="jd-status-row">${statusBadge(v)} <span class="jd-progress">${done}/${total} units completed</span></div>
       </div>
+      ${histCompareHtml(d, prev, unitId)}
       ${st.user ? `<button type="button" class="btn teal jd-addeq" data-goadd="${esc(v.id)}">+ Add Equipment</button>` : ""}
       <div class="rv-units">${unitRows}</div>
       ${finds}
@@ -911,8 +912,9 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const d = (st.histData = { units: historyUnits(visits, registry), info: info || {} });
     if (!d.units.length) return `<div class="notice">No units on this phone yet. Connect to the internet and tap <b>Download</b>.</div>`;
     const s = histState(d);
-    return pageHd("History", "Past service visits for each unit") + `<div class="h-hd"><div class="h-hd-l"><div class="h-name">${esc(s.cur)}</div><div class="h-count" id="h-count">${s.mineAll.length} ${s.mineAll.length === 1 ? "device" : "devices"}</div></div>
+    return `<div class="wa-bar"><div class="wa-t">History</div>
       ${s.clients.length > 1 ? `<select class="hist-pick" data-hist-client aria-label="Choose client">${s.clients.map((c) => `<option value="${esc(c)}" ${c === s.cur ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>` : ""}</div>
+      <div class="h-hd wa-sub"><div class="h-hd-l"><div class="h-name">${esc(s.cur)}</div><div class="h-count" id="h-count">${s.mineAll.length} ${s.mineAll.length === 1 ? "device" : "devices"}</div></div></div>
       <input id="h-search" class="u-search" type="search" placeholder="Search equipment or serial number" aria-label="Search equipment, model or serial number" autocomplete="off" enterkeyhint="search" value="${esc(st.histQ || "")}">
       <div class="ur-chips h-chips" id="h-chips">${histChipsHtml(s)}</div>
       <div id="h-list">${histListHtml(d, s)}</div>`;
@@ -1038,7 +1040,32 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     return `<details class="rv-rd"><summary>Readings recorded (${got.length})</summary>${order.map((s) => `<div class="rv-rd-sec">${esc(s)}</div>` +
       by.get(s).sort((a, b) => keyNo(a) - keyNo(b)).map((c) => `<div class="rv-rd-row"><span>${esc(c.label)}</span><b>${esc(c.value)}</b></div>`).join("")).join("")}</details>`;
   }
-  function histReportHtml(d, unitId) {
+  async function fetchPrevReport(unit, curId) {
+    try {
+      const logs = await fetchUnitServiceLog(unit); if (!logs) return null;
+      const list = logs.filter((j) => j.service_visits).sort((a, b) => new Date(b.service_visits.visit_date || 0) - new Date(a.service_visits.visit_date || 0));
+      const i = list.findIndex((j) => j.service_visits.id === curId); if (i < 0 || !list[i + 1]) return null;
+      return await fetchReport(list[i + 1].service_visits.id);
+    } catch (e) { return null; }
+  }
+  // WhatsApp-style comparison: each reading as  name   previous → this visit.
+  function histCompareHtml(d, p, unitId) {
+    if (!d.visit || !p || !p.visit) return "";
+    const cj = (d.jobs || []).find((j) => j.equipment?.id === unitId), pj = (p.jobs || []).find((j) => j.equipment?.id === unitId);
+    if (!cj || !pj) return "";
+    const has = (c) => c.value != null && String(c.value).trim() !== "";
+    const pmap = new Map((pj.checklist_lines || []).filter(has).map((c) => [c.key || c.label, c]));
+    const num = (v) => { const m = /^(-?\d+(?:\.\d+)?)\s*[^\d\s.]{0,6}$/.exec(String(v).trim()); return m ? Number(m[1]) : null; };
+    const rows = (cj.checklist_lines || []).filter(has).sort((a, b) => keyNo(a) - keyNo(b)).map((c) => {
+      const o = pmap.get(c.key || c.label); if (!o) return "";
+      const a = num(o.value), b = num(c.value);
+      const bad = a != null && b != null ? (a === 0 ? b !== 0 : Math.abs(b - a) / Math.abs(a) > 0.15) : String(o.value).trim().toLowerCase() !== String(c.value).trim().toLowerCase();
+      return `<div class="wa-cmp-row"><div class="wa-cmp-n">${esc(c.label)}</div><div class="wa-cmp-o">${esc(o.value)}</div><div class="wa-cmp-ar">→</div><div class="wa-cmp-v ${bad ? "chg" : "same"}">${esc(c.value)}</div></div>`;
+    }).filter(Boolean).join("");
+    if (!rows) return "";
+    return `<div class="wa-cmp"><div class="wa-cmp-hd">${esc(cj.equipment?.name || "Unit")} · ${esc(fmtDay(p.visit.visit_date))} against ${esc(fmtDay(d.visit.visit_date))}</div>${rows}<div class="wa-cmp-note">Orange means the reading or answer changed (numbers: more than 15%).</div></div>`;
+  }
+  function histReportHtml(d, unitId, prev) {
     const back = `<button class="back" data-hist-back>← Back to unit history</button>`;
     if (d.offline) return back + `<div class="notice">Opening a past service report needs an internet connection.</div>`;
     if (d.error) return back + `<div class="notice">Could not load this report. ${esc(d.error.message || "")}</div>`;
@@ -1060,6 +1087,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       <div class="jd-time">${esc(fmtDay(v.visit_date))} · 🧑‍🔧 ${esc(v.technician_name || "Technician not recorded")}</div>
       <div class="jd-status-row"><span class="job-badge ${cls}">${esc(label)}</span><span class="jd-progress">${jobs.length} ${jobs.length === 1 ? "unit" : "units"} serviced</span></div>
       ${v.customer_concern ? `<div class="jd-concern"><b>Reported concern</b><br>${esc(v.customer_concern)}</div>` : ""}</div>
+      ${histCompareHtml(d, prev, unitId)}
       ${st.user ? `<button type="button" class="btn teal jd-addeq" data-goadd="${esc(v.id)}">+ Add Equipment</button>` : ""}
       <div class="rv-units">${blocks || `<div class="notice">No units were recorded on this visit.</div>`}</div>
       ${loose.length ? `<div class="jd-concern"><b>Other photos from this visit</b><div class="ph-grid">${loose.map((p) => `<div class="ph"><img src="${esc(p.image)}" alt="Visit photo"></div>`).join("")}</div></div>` : ""}`;
@@ -1074,6 +1102,11 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     if (!st.histReport || st.histReport.visit !== id || st.tab !== "history") return;
     page.innerHTML = histReportHtml(d, unit);
     wireGoAdd();
+    page.querySelector("[data-hist-back]").onclick = leave;
+    if (d && d.visit) {
+      const prev = await fetchPrevReport(unit, id);
+      if (prev && st.histReport && st.histReport.visit === id && st.tab === "history") { const top = page.scrollTop; page.innerHTML = histReportHtml(d, unit, prev); wireGoAdd(); page.scrollTop = top; }
+    }
     page.querySelector("[data-hist-back]").onclick = leave;
     page.scrollTop = 0;
   }
