@@ -682,7 +682,8 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       return `<div class="unit-sub-hd">${esc(loc.toUpperCase())} · ${locDone}/${all.length} done</div>${rows}`;
     }).join("");
     const canSubmit = !locked && done === total && total > 0;
-    const filterBar = total > 0 ? `<div class="jd-filters" role="tablist" aria-label="Show equipment">${[["all", "All", total], ["pending", "Pending", total - done], ["done", "Completed", done]].map(([k, l, n]) => `<button type="button" role="tab" aria-selected="${flt === k}" class="jd-filter ${flt === k ? "on" : ""}" data-jfilter="${k}">${l} <span>${n}</span></button>`).join("")}</div>` : "";
+    const tabSel = st.jdInfo ? "info" : flt === "pending" ? "pending" : "units";
+    const filterBar = total > 0 ? `<div class="jd-tabs" role="tablist" aria-label="Job sections">${[["units", `Units ${done}/${total}`], ["info", "Info"], ["pending", `Pending works ${total - done}`]].map(([k, l]) => `<button type="button" role="tab" aria-selected="${tabSel === k}" class="jd-tab ${tabSel === k ? "on" : ""}" data-jtab="${k}">${l}</button>`).join("")}</div>` : "";
     const emptyMsg = flt === "pending" ? "All equipment on this visit is done. ✅" : flt === "done" ? "No equipment marked done yet." : "";
     const c = v.clients || {};
     const concern = v.customer_concern || v.request_details || v.service_details || "";
@@ -699,11 +700,12 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
         <div class="jd-time">📅 ${esc(fmtDate(when(v)))}${end}${v.priority && v.priority !== "normal" ? ` <span class="prio">${esc(v.priority)}</span>` : ""}</div>
         ${info ? `<div class="jd-info">${info}</div>` : ""}
         <div class="jd-status-row">${statusBadge(v)} <span class="jd-progress">${done} of ${total} units done · ${pct}%</span></div>
+        <div class="jd-quick">${c.phone ? `<a class="jd-q" href="tel:${esc(String(c.phone).replace(/[^+\d]/g, ""))}">Call</a>` : `<span class="jd-q off">Call</span>`}${c.address ? `<a class="jd-q" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(c.address)}">Directions</a>` : `<span class="jd-q off">Directions</span>`}<button type="button" class="jd-q" data-jhist="${esc(c.name || "")}">History</button></div>
       </div>
       ${stage === "returned" ? `<div class="jd-review-notes">↩ <b>Reviewer notes:</b><br>${esc(v.review_notes)}</div>` : ""}
-      ${total > 0 ? `<div class="jd-units-hd">Equipment (${total})</div>${filterBar}<div class="jd-units">${equipRows || `<div class="notice">${emptyMsg}</div>`}</div>` : `<div class="notice">No equipment is linked to this visit yet.<br><button class="btn teal" style="margin-top:10px" data-addunits="${esc(v.id)}">Load this client's equipment</button><div class="sub" id="addunits-msg" style="margin-top:8px"></div></div>`}
+      ${total > 0 ? `${filterBar}${st.jdInfo ? `<div class="card ud-card"><div class="ud-row"><span>Customer concern</span><b>${esc(concern || "None noted")}</b></div><div class="ud-row"><span>Contact</span><b>${esc(c.contact_person || "—")}</b></div><div class="ud-row"><span>Phone</span><b>${esc(c.phone || "—")}</b></div><div class="ud-row"><span>Address</span><b>${esc(c.address || "—")}</b></div><div class="ud-row"><span>Reference</span><b>${esc(v.reference || "—")}</b></div></div>` : `<div class="jd-units">${equipRows || `<div class="notice">${emptyMsg}</div>`}</div>`}` : `<div class="notice">No equipment is linked to this visit yet.<br><button class="btn teal" style="margin-top:10px" data-addunits="${esc(v.id)}">Load this client's equipment</button><div class="sub" id="addunits-msg" style="margin-top:8px"></div></div>`}
       ${!canSubmit && !locked && total > 0 ? `<div class="sub" style="color:#6b7587;margin:8px 2px">Tap Close Job on each unit to submit this visit (${done} of ${total} done).</div>` : ""}
-      ${st.user || canSubmit ? `<div class="jd-bar">${canSubmit ? `<button class="btn teal jd-bar-main" data-submitjob="${esc(vid)}">Submit for Review →</button>` : ""}${st.user ? `<button type="button" class="btn ${canSubmit ? "jd-bar-2" : "teal jd-bar-main"}" data-goadd="${esc(v.id)}">+ Add Equipment</button><button type="button" class="btn jd-bar-2 nj-open" data-newjob="${esc(v.client_id || "")}">+ New Job</button>` : ""}</div>` : ""}`;
+      ${st.user || canSubmit ? `<div class="jd-bar">${st.user ? `<button type="button" class="btn teal jd-bar-main" data-goadd="${esc(v.id)}">+ Add Equipment</button><button type="button" class="btn jd-bar-2 nj-open" data-newjob="${esc(v.client_id || "")}">+ New Job</button>` : ""}${locked ? "" : canSubmit ? `<button class="btn dark jd-bar-2" data-submitjob="${esc(vid)}">Close out</button>` : `<button type="button" class="btn jd-bar-2 jd-co-off" data-closeout-left="${total - done}">Close out</button>`}</div>` : ""}`;
   }
 
   function reviewView(visits) {
@@ -1886,7 +1888,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
 
   // ---------- Jobs list: search, date filter, results ----------
   let lastVisits = [];
-  function openJobCard(b) { if (page.querySelector(".jobs-top")) st.jobsScroll = page.scrollTop; st.jobId = b.dataset.job; st.eqFilter = "all"; render(); }
+  function openJobCard(b) { if (page.querySelector(".jobs-top")) st.jobsScroll = page.scrollTop; st.jobId = b.dataset.job; st.eqFilter = "all"; st.jdInfo = false; render(); }
   function showAllJobs() { st.jobQuery = ""; st.jobFilter = "all"; st.jobFilterPicked = true; st.jobScrollReset = true; render(); }
   function paintJobs(visits) {
     const box = document.getElementById("job-results"); if (!box) return;
@@ -1941,6 +1943,9 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     // Start job: records the start time (sent to the website when online)
     page.querySelectorAll("[data-markdone]").forEach((b) => b.onclick = () => withBusy(b, "Saving…", () => markUnitDone(b.dataset.markdone, true)));
     page.querySelectorAll("[data-reopen]").forEach((b) => b.onclick = () => markUnitDone(b.dataset.reopen, false));
+    page.querySelectorAll("[data-jtab]").forEach((b) => b.onclick = () => { const top = page.scrollTop; const k = b.dataset.jtab; st.jdInfo = k === "info"; st.eqFilter = k === "pending" ? "pending" : "all"; render().then(() => { page.scrollTop = top; }); });
+    page.querySelectorAll("[data-jhist]").forEach((b) => b.onclick = () => { st.histClient = b.dataset.jhist; st.histSub = null; st.histQ = ""; st.tab = "history"; st.jobId = null; render(); });
+    page.querySelectorAll("[data-closeout-left]").forEach((b) => b.onclick = () => toast(`Close the ${b.dataset.closeoutLeft} remaining unit${b.dataset.closeoutLeft === "1" ? "" : "s"} first.`));
     page.querySelectorAll("[data-jfilter]").forEach((b) => b.onclick = () => { const top = page.scrollTop; st.eqFilter = b.dataset.jfilter; render().then(() => { page.scrollTop = top; }); });
     wireGoAdd();
     page.querySelectorAll("[data-addunits]").forEach((b) => b.onclick = async () => {

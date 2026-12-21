@@ -580,6 +580,30 @@
   .jd-bar .jd-bar-2 { background: #fff; color: var(--brand); border: 1.5px solid var(--brand); }
   nav.bottom button { font-weight: 700; }
   @media (prefers-reduced-motion: no-preference) { main > * { animation: c-in .18s ease-out; } @keyframes c-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } } }
+
+  /* Template C: every tab gets the navy page header; job tabs; quick actions; readings header; login */
+  .pg-hd { margin: -14px -16px 14px; padding: 14px 18px 14px; background: var(--brand); color: #fff; }
+  .pg-hd .title { color: #fff; margin: 0; font-size: 24px; }
+  .pg-hd .pg-sub { color: #a9bdd3; margin-top: 2px; }
+  .site-hd, .h-hd { border-radius: 14px; }
+  .jd-quick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+  .jd-q { min-height: 44px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 10px; background: #1d416a; color: #fff !important; font: inherit; font-size: 14px; font-weight: 700; text-decoration: none; cursor: pointer; }
+  .jd-q.off { opacity: .4; }
+  .jd-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: #fff; border: 1px solid var(--sep); border-radius: 12px; overflow: hidden; margin: 0 0 10px; }
+  .jd-tab { min-height: 46px; padding: 0 4px; border: 0; border-bottom: 3px solid transparent; background: #fff; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--sub); cursor: pointer; }
+  .jd-tab.on { color: var(--brand); font-weight: 800; border-bottom-color: var(--accent); }
+  .jd-bar .btn { font-size: 14px; padding: 0 8px; }
+  .jd-bar .jd-co-off { opacity: .55; }
+  .mk-clock { background: var(--brand); color: #fff; text-align: left; padding: 10px 16px; font-size: 14px; letter-spacing: 0; }
+  .mk-hd { background: var(--brand); border: 0; padding: 0 16px 14px; }
+  .mk-back { color: #fff; font-size: 14px; }
+  .mk-dev { color: #fff; font-size: 20px; }
+  .mk-hint { color: #7fe0da; }
+  .mk-sub { color: #a9bdd3; font-size: 12.5px; }
+  .login.card { border: 0; box-shadow: none; background: transparent; }
+  .login .title { color: var(--brand); }
+  .login input { min-height: 52px; border-radius: 12px; }
+  .login .btn.teal { min-height: 54px; border-radius: 14px; font-weight: 700; }
 </style>
 </head>
 <body>
