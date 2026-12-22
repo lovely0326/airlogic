@@ -162,3 +162,75 @@
   .q-rem { width: 100%; border: 1px solid var(--sep); border-radius: 12px; padding: 10px; font: inherit; font-size: 14px; background: var(--card); resize: vertical; }
   .q-bar { position: sticky; bottom: 0; margin: 8px -16px -14px; padding: 10px 16px; background: rgba(255,255,255,.97); border-top: 1px solid var(--sep); }
   .q-bar .btn { width: 100%; min-height: 52px; font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px; }
+
+/* ════════════════════════════════════════════════════════
+   FIELD ENTRY VISUAL UPDATE — matches reference/mockup/aircon-service-ui.html
+   Gold accent line, dark navy header, Noto Sans JP + Inter fonts
+   ════════════════════════════════════════════════════════ */
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@700;800&family=Inter:wght@400;600;700;800&display=swap');
+
+/* palette additions */
+:root {
+  --gold: #C9A227;
+  --gold-lt: #FBF3DE;
+  --darkred: #7A1F2B;
+  --tiffany: #0ABFB8;
+  --ds-black: #0D1B2A;
+}
+
+/* font */
+body, .app { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+.brand, .pg-hd .title, .mk-dev, .c-hero-hi, .jd-hd .jd-client { font-family: 'Noto Sans JP', 'Inter', sans-serif; }
+
+/* header: gold border bottom */
+header.top { border-bottom: 3px solid var(--gold); }
+/* brand span: gold */
+.brand span { color: var(--gold) !important; }
+
+/* phone frame on desktop: dark navy border */
+.app { border-color: var(--ds-black) !important; }
+
+/* field entry form labels: compact uppercase style */
+.item label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--sub);
+  margin-bottom: 4px;
+}
+/* hide the "Standard: …" hint to keep it clean */
+.item small { display: none; }
+
+/* inputs: tighter radius, focus = tiffany */
+.item input, .rv-notes-input, .hc-in {
+  border-radius: 6px;
+}
+.item input:focus { outline: 2px solid var(--tiffany); outline-offset: 0; border-color: transparent; }
+
+/* save / submit button: gold */
+.save-bar .btn.teal, #save { background: var(--gold); color: var(--ds-black); }
+#save:active { opacity: .85; }
+
+/* section headers: gold left border */
+.sec {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--sub);
+  border-left: 3px solid var(--gold);
+  padding-left: 10px;
+}
+
+/* readings form phase header: tiffany */
+.mk .ph-title { background: var(--tiffany) !important; }
+.mk .ph-zone { background: #D9F5F4; color: #079D97; border-bottom-color: #9EE5E2; }
+
+/* bottom nav active: gold */
+nav.bottom button.on { color: var(--gold); }
+
+/* boot splash logo: gold */
+.boot-mark { background: var(--gold); color: var(--ds-black); }
+.boot-name span { color: var(--gold); }
+.boot-bar i { background: var(--gold); }
