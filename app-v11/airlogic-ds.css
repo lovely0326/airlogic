@@ -163,10 +163,10 @@
   .q-bar { position: sticky; bottom: 0; margin: 8px -16px -14px; padding: 10px 16px; background: rgba(255,255,255,.97); border-top: 1px solid var(--sep); }
   .q-bar .btn { width: 100%; min-height: 52px; font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px; }
 
-/* ════════════════════════════════════════════════════════
-   FIELD ENTRY VISUAL UPDATE — matches reference/mockup/aircon-service-ui.html
-   Gold accent line, dark navy header, Noto Sans JP + Inter fonts
-   ════════════════════════════════════════════════════════ */
+/* =============================================================
+   FIELD ENTRY VISUAL UPDATE - matches reference mockup
+   Gold accent line, dark navy header, Noto Sans JP + Inter
+   ============================================================= */
 @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@700;800&family=Inter:wght@400;600;700;800&display=swap');
 
 /* palette additions */
@@ -175,6 +175,9 @@
   --gold-lt: #FBF3DE;
   --darkred: #7A1F2B;
   --tiffany: #0ABFB8;
+  --tiffany-lt: #D9F5F4;
+  --tiffany-dk: #079D97;
+  --tiffany-line: #9EE5E2;
   --ds-black: #0D1B2A;
 }
 
@@ -225,7 +228,7 @@ header.top { border-bottom: 3px solid var(--gold); }
 
 /* readings form phase header: tiffany */
 .mk .ph-title { background: var(--tiffany) !important; }
-.mk .ph-zone { background: #D9F5F4; color: #079D97; border-bottom-color: #9EE5E2; }
+.mk .ph-zone { background: var(--tiffany-lt); color: var(--tiffany-dk); border-bottom-color: var(--tiffany-line); }
 
 /* bottom nav active: gold */
 nav.bottom button.on { color: var(--gold); }

@@ -9,6 +9,13 @@
     "warn": "#a16207", "warn-alt": "#b45309", "warn-soft": "#fef3c7", "warn-soft-alt": "#fff4e0",
     "bad": "#b91c1c", "bad-alt": "#c0392b", "bad-soft": "#fee2e2"
   },
+  "field-entry": {
+    "gold": "#C9A227", "gold-lt": "#FBF3DE",
+    "darkred": "#7A1F2B", "darkred-lt": "#F7E8E9",
+    "tiffany": "#0ABFB8", "tiffany-lt": "#D9F5F4", "tiffany-dk": "#079D97",
+    "tiffany-line": "#9EE5E2",
+    "black": "#0D1B2A"
+  },
   "neutral": {
     "white": "#ffffff", "black": "#000000",
     "bg-phone": "#f2f2f7", "line-phone": "#e5e5ea", "text-phone": "#111827", "sub-phone": "#6b7280", "hint-phone": "#9ca3af",
