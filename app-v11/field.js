@@ -2242,7 +2242,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   function loginView() {
     hideSplash();
     nav.hidden = true; saveBar.hidden = true;
-    page.innerHTML = `<div class="login card"><div class="title">Sign in</div>
+    page.innerHTML = `<div class="login card"><img class="login-logo" src="logo.png" alt="AirLogic Aircon Services"><div class="title">Sign in</div>
       <label>Email</label><input id="em" type="email" autocomplete="username" placeholder="your@email.com">
       <label>Password</label>
       <div class="pw-wrap"><input id="pw" type="password" autocomplete="current-password" placeholder="••••••••"><button class="pw-eye" id="pw-eye" type="button">👁</button></div>

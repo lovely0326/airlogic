@@ -237,3 +237,9 @@ nav.bottom button.on { color: var(--gold); }
 .boot-mark { background: var(--gold); color: var(--ds-black); }
 .boot-name span { color: var(--gold); }
 .boot-bar i { background: var(--gold); }
+
+/* ---- AirLogic logo ---- */
+.brand-row { display: flex; align-items: center; gap: 10px; }
+.brand-logo { width: 36px; height: 36px; border-radius: 9px; display: block; flex: none; }
+.boot-logo { width: 120px; height: 120px; border-radius: 26px; display: block; margin-bottom: 14px; }
+.login-logo { width: 120px; height: 120px; border-radius: 24px; display: block; margin: 0 auto 12px; }
