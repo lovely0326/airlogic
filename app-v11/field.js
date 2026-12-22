@@ -700,10 +700,10 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
         ${info ? `<div class="jd-info">${info}</div>` : ""}
         <div class="jd-status-row">${statusBadge(v)} <span class="jd-progress">${done} of ${total} units done · ${pct}%</span></div>
       </div>
-      <div class="jd-actions"><button type="button" class="jd-act nj-open" data-newjob="${esc(v.client_id || "")}">${QI.plus}<span>Add Job</span></button><button type="button" class="jd-act ${st.jdView === "equip" ? "on" : ""}" data-jview="equip">${QI.layers}<span>Equipment</span></button><button type="button" class="jd-act jd-act-q" data-quote="${esc(vid)}">${QI.doc}<span>Quotation</span></button></div>
+      <div class="jd-actions"><button type="button" class="jd-act nj-open" data-newjob="${esc(v.client_id || "")}">${QI.plus}<span>Add Job</span></button>${st.user ? `<button type="button" class="jd-act" data-goadd="${esc(v.id)}">${QI.plus}<span>Add Unit</span></button>` : ""}<button type="button" class="jd-act jd-act-q" data-quote="${esc(vid)}">${QI.doc}<span>Quotation</span></button></div>
       ${quoteBarHtml(x.quote)}
       ${stage === "returned" ? `<div class="jd-review-notes">↩ <b>Reviewer notes:</b><br>${esc(v.review_notes)}</div>` : ""}
-      ${total > 0 ? `<div class="jd-units-hd jd-eqhd"><span>Equipment (${total})</span>${st.user ? `<button type="button" class="jd-addsm" data-goadd="${esc(v.id)}">+ Add</button>` : ""}</div>${filterBar}<div class="jd-units">${equipRows || `<div class="notice">${emptyMsg}</div>`}</div>` : `<div class="notice">No equipment is linked to this visit yet.<br><button class="btn teal" style="margin-top:10px" data-addunits="${esc(v.id)}">Load this client's equipment</button><div class="sub" id="addunits-msg" style="margin-top:8px"></div></div>`}
+      ${total > 0 ? `<div class="jd-units-hd jd-eqhd"><span>Equipment (${total})</span></div>${filterBar}<div class="jd-units">${equipRows || `<div class="notice">${emptyMsg}</div>`}</div>` : `<div class="notice">No equipment is linked to this visit yet.<br><button class="btn teal" style="margin-top:10px" data-addunits="${esc(v.id)}">Load this client's equipment</button><div class="sub" id="addunits-msg" style="margin-top:8px"></div></div>`}
       ${!canSubmit && !locked && total > 0 ? `<div class="sub" style="color:#6b7587;margin:8px 2px">Tap Mark Done on each unit to submit this visit (${done} of ${total} done).</div>` : ""}
       ${st.user || canSubmit ? `<div class="jd-bar">${locked ? "" : canSubmit ? `<button class="btn teal jd-bar-main" data-submitjob="${esc(vid)}">Close out</button>` : `<button type="button" class="btn jd-bar-main jd-co-off" data-closeout-left="${total - done}">Close out</button>`}</div>` : ""}`;
   }
@@ -2077,7 +2077,6 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
 
   function bindPage(visits) {
     page.querySelectorAll("[data-quote]").forEach((b) => b.onclick = () => openQuote(b.dataset.quote));
-    page.querySelectorAll("[data-jview]").forEach((b) => b.onclick = () => { st.jdView = "equip"; const el = page.querySelector(".jd-eqhd"); if (el) el.scrollIntoView({ block: "start", behavior: "smooth" }); });
     page.querySelectorAll("[data-newjob]").forEach((nj) => nj.onclick = () => { st.newJob = { data: null, client: nj.dataset.newjob || "", picks: [] }; render(); });
     // Job card → job detail
     page.querySelectorAll("[data-job]").forEach((b) => b.onclick = () => openJobCard(b));
