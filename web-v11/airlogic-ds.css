@@ -4,7 +4,7 @@
 :root {
   /* colors (same palette as the v1.1 phone app) */
   --ds-navy: var(--ds-teal); --ds-navy-2: rgba(255,255,255,.18); --ds-navy-text: rgba(255,255,255,.86);
-  --ds-teal: #0f8a86; --ds-teal-soft: #e6f4f3; --ds-teal-line: #b7dedb;
+  --ds-teal: #044332; --ds-teal-soft: #e4efe9; --ds-teal-line: #b9d3c8;
   --ds-ok: #1a7f4b; --ds-ok-soft: #dcfce7; --ds-warn: #b45309; --ds-warn-soft: #fef3c7; --ds-bad: #b91c1c; --ds-bad-soft: #fee2e2;
   --ds-bg: #f2f4f8; --ds-card: #ffffff; --ds-line: #e3e8ef; --ds-line-soft: #eef2f7; --ds-strip: #f8fafc;
   --ds-text: #1b2435; --ds-sub: #64748b; --ds-hint: #94a3b8; --ds-white: #ffffff; --ds-amber: #f5b50a;

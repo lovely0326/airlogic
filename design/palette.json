@@ -2,7 +2,7 @@
   "_note": "The ONLY colours AirLogic may use. design-check.sh reads this file. To add a colour, add it here first and say why in design/CHANGELOG.md.",
   "brand": {
     "navy": "#0f2a47", "navy-2": "#1d416a", "navy-text": "#a9bdd3",
-    "teal": "#0f8a86", "teal-soft": "#e6f4f3", "teal-line": "#b7dedb", "amber-mark": "#f5b50a"
+    "teal": "#044332", "teal-soft": "#e4efe9", "teal-line": "#b9d3c8", "amber-mark": "#f5b50a"
   },
   "status": {
     "ok": "#15803d", "ok-alt": "#1a7f4b", "ok-soft": "#dcfce7", "ok-soft-alt": "#e3f6ea",

@@ -4,7 +4,7 @@ One look for the whole phone app. The styles live in `airlogic-ds.css`; the base
 
 ## Colors
 - Navy `#0f2a47` (`--brand`): page headers, job header, text on light.
-- Teal `#0f8a86` (`--accent`): main buttons, selected chips, links.
+- Logo green `#044332` (`--accent`): main buttons, selected chips, links.
 - Green `#1a7f4b`: done / OK. Amber `#b45309`: check / in progress. Red `#b91c1c`: error.
 - Background `#f2f2f7`, cards white, lines `#e5e5ea`, secondary text `#6b7280`.
 

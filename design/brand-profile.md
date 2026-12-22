@@ -9,7 +9,7 @@ Colours live in `palette.json`; components live in `templates/catalog.md`.
 
 ## Look
 - Calm, businesslike, high contrast. Navy and teal on a light grey page; white cards.
-- Navy `#0f2a47`: page headers, job header, main text on light. Teal `#0f8a86`: the one main action, selected chips, links.
+- Navy `#0f2a47`: page headers, job header, main text on light. Logo green `#044332`: the one main action, selected chips, links.
 - Status colours are fixed: green = done/OK, amber = in progress/check, red = error/overdue. Always a word AND a colour.
 - No other accent colours (no purple, indigo, bright blue, orange). If a screen "needs" one, the screen is wrong, or the palette needs a reviewed change.
 - System font. Phone: title 24 bold, row 16 bold, detail 13 grey. Admin: 13 px base, 22 px page title.
