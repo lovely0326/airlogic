@@ -1,0 +1,18 @@
+{
+  "_note": "The ONLY colours AirLogic may use. design-check.sh reads this file. To add a colour, add it here first and say why in design/CHANGELOG.md.",
+  "brand": {
+    "navy": "#0f2a47", "navy-2": "#1d416a", "navy-text": "#a9bdd3",
+    "teal": "#0f8a86", "teal-soft": "#e6f4f3", "teal-line": "#b7dedb", "amber-mark": "#f5b50a"
+  },
+  "status": {
+    "ok": "#15803d", "ok-alt": "#1a7f4b", "ok-soft": "#dcfce7", "ok-soft-alt": "#e3f6ea",
+    "warn": "#a16207", "warn-alt": "#b45309", "warn-soft": "#fef3c7", "warn-soft-alt": "#fff4e0",
+    "bad": "#b91c1c", "bad-alt": "#c0392b", "bad-soft": "#fee2e2"
+  },
+  "neutral": {
+    "white": "#ffffff", "black": "#000000",
+    "bg-phone": "#f2f2f7", "line-phone": "#e5e5ea", "text-phone": "#111827", "sub-phone": "#6b7280", "hint-phone": "#9ca3af",
+    "bg-admin": "#f2f4f8", "line-admin": "#e3e8ef", "line-soft-admin": "#eef2f7", "strip-admin": "#f8fafc",
+    "text-admin": "#1b2435", "sub-admin": "#64748b", "hint-admin": "#94a3b8"
+  }
+}

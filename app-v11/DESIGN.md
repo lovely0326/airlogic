@@ -33,13 +33,15 @@ One look for the whole phone app. The styles live in `airlogic-ds.css`; the base
 7. No raw hex colours in new code. Use the colour variables (`var(--brand)`, `var(--accent)` ...) so one change in `:root` updates every screen.
 8. Only use components listed above. If a new one is really needed, define it in `airlogic-ds.css` and add it to this file first.
 
-## The design check
-- `scripts/design-check.sh` reads the code and reports raw hex colours, off-palette colours and unknown components. It changes nothing.
-- `.githooks/pre-push` runs it automatically before every push (report only). Enable once per clone: `git config core.hooksPath .githooks`.
-- Strict for new code: `AIRLOGIC_DESIGN_STRICT=1 git push` blocks the push if the lines you changed break rule 7 or 8.
-- Existing raw colours (about 320) are reported but are not blocked; they get converted to variables in a separate, approved step.
+## The design check ("design police")
+- Palette: `design/palette.json` is the only list of allowed colours. Brand rules: `design/brand-profile.md`. Components to copy: `design/templates/catalog.md` (use the `apply-template` skill). Version: `design/VERSION`, history in `design/CHANGELOG.md`.
+- `scripts/design-check.sh` reads `app-v11/` and `web-v11/` and reports: raw hex colours, colour variables outside the palette, unknown components. It changes nothing.
+- **Blocks by default for new code**: `.githooks/pre-push` stops a push if lines you added or changed break rule 7 or 8. GitHub runs the same test (workflow "Design check"), so `--no-verify` does not get around it.
+- Report only (rare): `AIRLOGIC_DESIGN_REPORT=1 git push`.
+- Turn hooks on once per computer: `sh scripts/setup-hooks.sh`.
+- Old code (about 320 raw colours in the phone app, about 980 in the admin site) is reported, not blocked, and is converted in separate approved steps.
 
 ## Job Details actions and Quotation (added 21 Dec 2026)
-- **Action row** `.jd-actions` under the job header: `+ Add Job`, `Equipment`, `Quotation` (purple), three equal buttons.
+- **Action row** `.jd-actions` under the job header: `+ Add Job`, `Equipment`, `Quotation` (navy), three equal buttons.
 - **Quotation saved bar** `.jd-qbar`: green when saved, submitted or approved; amber when returned. Shows the total and opens the quotation.
 - **Quotation page**: `.q-hd` header, `.q-client`, `.q-types`, `.q-items` rows (`.q-row`: select, `.q-qty` stepper, `.q-amt`, `.q-del`), `.q-sum` (total in green), `.q-bar` Save button. Maths in `quote-calc.js`; prices and rules come from Settings > Configuration, never from the code.

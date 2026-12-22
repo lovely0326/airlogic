@@ -4,19 +4,16 @@
 # =============================================================================
 # Runs scripts/design-check.sh automatically before every `git push`.
 #
-#   Default (report mode): prints the report, never blocks the push.
-#   Strict for NEW code:   AIRLOGIC_DESIGN_STRICT=1 git push
-#                          blocks the push if lines you changed (vs origin/main)
-#                          use raw hex colours or unknown components.
+#   Default (STRICT for new code): blocks the push if lines you added or changed
+#       (vs origin/main) use raw hex colours, colours outside design/palette.json,
+#       or components that are not defined. Old code is only reported.
+#   Report only (rare):  AIRLOGIC_DESIGN_REPORT=1 git push
+#   Bypass once (rare):  git push --no-verify   (GitHub still runs the same check)
 #
-# Switch to strict permanently by changing MODE below to "--new-only".
-# Bypass once (rare): git push --no-verify
-#
-# Enable once per clone:  git config core.hooksPath .githooks
+# Enable once per clone:  sh scripts/setup-hooks.sh
 # =============================================================================
-MODE=""
-
-[ "${AIRLOGIC_DESIGN_STRICT:-}" = "1" ] && MODE="--new-only"
+MODE="--new-only"
+[ "${AIRLOGIC_DESIGN_REPORT:-}" = "1" ] && MODE=""
 
 ROOT=$(git rev-parse --show-toplevel) || exit 0
 [ -x "$ROOT/scripts/design-check.sh" ] || exit 0
@@ -24,7 +21,7 @@ ROOT=$(git rev-parse --show-toplevel) || exit 0
 if [ -n "$MODE" ]; then
     "$ROOT/scripts/design-check.sh" "$MODE" || {
         printf >&2 '\n\033[1;31m✖ Design check failed on the lines you changed. Push blocked.\033[0m\n'
-        printf >&2 '  Use colour variables (var(--brand) ...) and existing components. See app-v11/DESIGN.md.\n\n'
+        printf >&2 '  Use colour variables (var(--brand) ...) and existing components. See app-v11/DESIGN.md and design/palette.json.\n\n'
         exit 1
     }
 else

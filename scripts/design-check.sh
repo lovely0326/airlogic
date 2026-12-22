@@ -31,19 +31,31 @@ esac
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
-exec python3 -I - "$MODE" "$ROOT" <<'PY'
+# Checks the phone app (app-v11) and the admin website (web-v11); fails if either fails.
+rc=0
+for APP_DIR in app-v11 web-v11; do
+  [ -d "$APP_DIR" ] || continue
+  DESIGN_APP="$APP_DIR" python3 -I - "$MODE" "$ROOT" <<'PY' || rc=1
 import re, sys, subprocess, os
 
 mode, root = sys.argv[1], sys.argv[2]
-APP = "app-v11"
-FILES = ["mobile.html", "airlogic-ds.css", "field.js", "sync.js"]
-CSS_FILES = ["mobile.html", "airlogic-ds.css"]
+APP = os.environ.get("DESIGN_APP", "app-v11")
+if APP == "web-v11":   # desktop admin: one page + the shared design-token stylesheet
+    FILES = ["index.html", "airlogic-ds.css"]
+    CSS_FILES = ["index.html", "airlogic-ds.css"]
+else:
+    FILES = ["mobile.html", "airlogic-ds.css", "field.js", "sync.js"]
+    CSS_FILES = ["mobile.html", "airlogic-ds.css"]
 
-# AirLogic palette (see app-v11/DESIGN.md). Anything else is off-palette.
-PALETTE = {
-    "#0f2a47", "#0f8a86", "#1a7f4b", "#b45309", "#b91c1c",
-    "#f2f2f7", "#ffffff", "#fff", "#e5e5ea", "#6b7280", "#000", "#000000",
-}
+# Palette comes from design/palette.json (single source of truth). Anything else is off-palette.
+import json
+def _load_palette():
+    try:
+        d = json.load(open(os.path.join(root, "design", "palette.json"), encoding="utf-8"))
+        return {v.lower() for k, g in d.items() if isinstance(g, dict) for v in g.values()}
+    except Exception:
+        return {"#0f2a47", "#0f8a86", "#1a7f4b", "#b45309", "#b91c1c", "#f2f2f7", "#ffffff", "#e5e5ea", "#6b7280", "#000000"}
+PALETTE = _load_palette() | {"#fff", "#000"}
 PREFIXES = ("pg-", "c-", "jd-", "mk-", "ph-", "hc-", "wa-", "ds-")
 
 def read(name):
@@ -63,13 +75,18 @@ def is_color_context(line, m):
     return True
 
 raw = []        # (file, lineno, hex, text)
+badtok = []     # colour variables whose colour is not in the palette
 for f in FILES:
     for i, line in enumerate(read(f), 1):
-        if VARDEF.match(line) and "--" in line.split(":")[0]:
-            # allowed: variable definitions. But a line may hold several vars; all fine.
-            continue
         for m in HEX.finditer(line):
             h = m.group(0)
+            # is this colour the value of a variable definition (--name: #hex) in the same declaration?
+            pre = line[:m.start()]
+            seg = pre[max(pre.rfind(";"), pre.rfind("{")) + 1:]
+            if re.match(r"\s*--[\w-]+\s*:", seg):
+                if h.lower() not in PALETTE:
+                    badtok.append((f, i, h.lower(), line.strip()))
+                continue
             # ignore anchors/ids in html attributes and JS selectors
             before = line[max(0, m.start() - 6):m.start()]
             if re.search(r"(href=|querySelector\(|getElementById\(|location\.hash|\.hash)[\"']?$", before):
@@ -100,7 +117,7 @@ unknown = {c: loc for c, loc in used.items() if c not in defined}
 if mode == "newonly":
     try:
         diff = subprocess.run(
-            ["git", "diff", "-U0", "origin/main", "--", APP],
+            ["git", "diff", "-U0", os.environ.get("DESIGN_BASE", "origin/main"), "--", APP],
             capture_output=True, text=True, cwd=root, check=True).stdout
     except Exception:
         diff = ""
@@ -114,11 +131,12 @@ if mode == "newonly":
             start = int(m.group(1)); n = int(m.group(2) or 1)
             changed.setdefault(cur, set()).update(range(start, start + n))
     raw = [r for r in raw if r[1] in changed.get(r[0], set())]
+    badtok = [r for r in badtok if r[1] in changed.get(r[0], set())]
     off = [r for r in raw if r[2] not in PALETTE]
     unknown = {c: l for c, l in unknown.items() if l[1] in changed.get(l[0], set())}
 
 # ---- report -----------------------------------------------------------------
-print("AirLogic design check - app-v11")
+print("AirLogic design check - " + APP)
 print("-" * 44)
 per = {}
 for f, *_ in raw:
@@ -132,6 +150,11 @@ for f, i, h, t in off[:15]:
     print(f"   {f}:{i}  {h}")
 if len(off) > 15:
     print(f"   ... and {len(off) - 15} more")
+print("Colour variables outside the palette (design/palette.json):", len(badtok))
+for f, i, h, t in badtok[:15]:
+    print(f"   {f}:{i}  {h}")
+if len(badtok) > 15:
+    print(f"   ... and {len(badtok) - 15} more")
 print("Unknown components (class used, never defined):", len(unknown))
 for c, (f, i) in list(unknown.items())[:15]:
     print(f"   .{c}  ({f}:{i})")
@@ -139,12 +162,14 @@ if len(unknown) > 15:
     print(f"   ... and {len(unknown) - 15} more")
 print("-" * 44)
 
-problems = len(raw) + len(unknown)
+problems = len(raw) + len(unknown) + len(badtok)
 if mode == "report":
     print("Report only - nothing blocked, nothing changed.")
     sys.exit(0)
 if problems:
-    print(f"FAILED: {problems} problem(s). Use colour variables and defined components (see app-v11/DESIGN.md).")
+    print(f"FAILED: {problems} problem(s). Use palette colours (design/palette.json), colour variables and defined components (see app-v11/DESIGN.md).")
     sys.exit(1)
 print("OK")
 PY
+done
+exit $rc

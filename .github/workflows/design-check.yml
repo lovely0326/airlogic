@@ -1,0 +1,30 @@
+# AirLogic design police, in GitHub, so it cannot be skipped with --no-verify.
+# Fails when lines added in a push / pull request use raw hex colours, colours
+# outside design/palette.json, or components that are not defined.
+name: Design check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  design:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Work out what is new
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "DESIGN_BASE=origin/${{ github.base_ref }}" >> "$GITHUB_ENV"
+          else
+            BEFORE="${{ github.event.before }}"
+            case "$BEFORE" in 0000000*|"") BEFORE="HEAD~1";; esac
+            echo "DESIGN_BASE=$BEFORE" >> "$GITHUB_ENV"
+          fi
+      - name: Report (old code, for information)
+        run: sh scripts/design-check.sh || true
+      - name: Strict check on new code
+        run: sh scripts/design-check.sh --new-only
