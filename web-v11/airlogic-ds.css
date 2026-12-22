@@ -3,7 +3,7 @@
    Loaded after the base styles in index.html, so these rules win. */
 :root {
   /* colors (same palette as the v1.1 phone app) */
-  --ds-navy: #0f2a47; --ds-navy-2: #1d416a; --ds-navy-text: #a9bdd3;
+  --ds-navy: var(--ds-teal); --ds-navy-2: rgba(255,255,255,.18); --ds-navy-text: rgba(255,255,255,.86);
   --ds-teal: #0f8a86; --ds-teal-soft: #e6f4f3; --ds-teal-line: #b7dedb;
   --ds-ok: #1a7f4b; --ds-ok-soft: #dcfce7; --ds-warn: #b45309; --ds-warn-soft: #fef3c7; --ds-bad: #b91c1c; --ds-bad-soft: #fee2e2;
   --ds-bg: #f2f4f8; --ds-card: #ffffff; --ds-line: #e3e8ef; --ds-line-soft: #eef2f7; --ds-strip: #f8fafc;
@@ -18,7 +18,7 @@
 
 /* ---- main navigation: four tabs, with a thin second row for the pages inside a tab ---- */
 .topnav .wordmark b { color: var(--ds-white); font-weight: 800; }
-.topnav .wordmark span { color: var(--ds-amber); }
+.topnav .wordmark span { color: var(--ds-navy-text); }
 .subnav { flex: none; display: flex; align-items: center; gap: 2px; padding: 0 20px; height: 38px; background: var(--ds-card); border-bottom: 1px solid var(--ds-line); }
 .subnav[hidden] { display: none; }
 .stab { border: 0; background: none; font: inherit; font-size: var(--ds-fs); font-weight: 600; color: var(--ds-sub); padding: 0 12px; height: 100%; cursor: pointer; position: relative; white-space: nowrap; }
@@ -187,3 +187,10 @@
 @media (max-width: 900px) { .eqh { grid-template-columns: 1fr; grid-template-rows: 200px minmax(0, 1fr); } .eqh-cols { grid-template-columns: 1fr 1fr; } }
 .rpt-two .rc-row { grid-template-columns: 1fr !important; gap: 6px; }
 .eqh-vchip { white-space: nowrap; } .eqh-vchip input { width: auto; margin: 0; }
+
+/* One primary colour (22 Dec 2026): the top bar is the same teal as every button; the active tab is white, not amber. */
+.topnav .tab { color: var(--ds-navy-text); }
+.topnav .tab.active { color: var(--ds-white); }
+.topnav .tab.active::after { background: var(--ds-white); }
+.wordmark span { color: var(--ds-white); }
+.set-tab.on { background: var(--ds-teal); color: var(--ds-white); }

@@ -87,6 +87,9 @@ for f in FILES:
                 if h.lower() not in PALETTE:
                     badtok.append((f, i, h.lower(), line.strip()))
                 continue
+            # a meta theme-color tag cannot use a CSS variable
+            if "name=\"theme-color\"" in line:
+                continue
             # ignore anchors/ids in html attributes and JS selectors
             before = line[max(0, m.start() - 6):m.start()]
             if re.search(r"(href=|querySelector\(|getElementById\(|location\.hash|\.hash)[\"']?$", before):

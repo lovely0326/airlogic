@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#0f2a47">
+<meta name="theme-color" content="#0f8a86">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.webmanifest">
@@ -11,7 +11,7 @@
 <title>AirLogic v1.1</title>
 <style>
   :root {
-    --brand: #0f2a47; --accent: #0f8a86; --accent-soft: #e6f4f3;
+    --accent: #0f8a86; --brand: var(--accent); --accent-soft: #e6f4f3; --amber-mark: #f5b50a;
     --bg: #f2f2f7; --card: #ffffff; --sep: #e5e5ea;
     --text: #111827; --sub: #6b7280; --hint: #9ca3af;
     --ok: #15803d; --ok-soft: #dcfce7; --warn: #a16207; --warn-soft: #fef3c7; --bad: #b91c1c;
@@ -30,7 +30,7 @@
   /* top app bar */
   header.top { flex: none; background: var(--brand); color: #fff; padding: calc(env(safe-area-inset-top) + 10px) 16px 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .brand { font-weight: 700; font-size: 17px; letter-spacing: -.01em; }
-  .brand span { color: #f5c04a; }
+  .brand span { color: var(--ds-navy-text); }
   .brand small { display: block; font-size: 10px; font-weight: 600; letter-spacing: .12em; color: #a9bbd6; margin-top: 1px; }
   .top-right { display: flex; align-items: center; gap: 8px; }
   .sync { font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 999px; background: rgba(255,255,255,.14); color: #e6eef9; white-space: nowrap; }
@@ -163,23 +163,23 @@
   .mk-dev { display: flex; align-items: baseline; gap: 6px; border: 0; background: none; font: inherit; font-size: 15px; font-weight: 800; color: #1A1D21; padding: 0; text-align: left; cursor: pointer; }
   .mk-hint { font-size: 12px; font-weight: 600; color: #1A3A5C; flex-shrink: 0; }
   .mk-sub { font-size: 10.5px; color: #5B6470; margin-top: 2px; }
-  .ph-title { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #079D97; padding: 8px 16px 6px; border-bottom: 1px solid #F0F2F4; }
+  .ph-title { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); padding: 8px 16px 6px; border-bottom: 1px solid var(--sep); }
   .ph-ic { font-size: 13px; }
   .ph-zone { font-size: 12px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: #5B6470; padding: 8px 16px 3px; border-top: 1px solid #F0F2F4; }
   .ph-title + .ph-zone { border-top: 0; }
   .mk .rd-card { background: #fff; box-shadow: none; border-radius: 0; padding: 0; margin: 0; }
-  .mk .rd { padding: 5px 16px; border-bottom: 1px solid #F0F2F4; }
+  .mk .rd { padding: 5px 16px; border-bottom: 1px solid var(--sep); }
   .mk .rd label { font-size: 13.5px; font-weight: 700; color: #5B6470; margin-bottom: 3px; }
   .mk .rd small { font-size: 12px; margin: 0 0 4px; }
   .mk .rd-num { display: flex; align-items: center; gap: 8px; }
   .mk .rd .rd-num input[data-num] { flex: none; width: 56px; min-height: 0; height: auto; font-size: 18px; font-weight: 800; color: #1A1D21; text-align: right; border: 2px solid #D8DBDE; border-radius: 3px; padding: 5px 6px; }
-  .mk .rd-num input:focus { border-color: #0ABFB8; outline: 0; }
+  .mk .rd-num input:focus { border-color: var(--accent); outline: 0; }
   .mk .rd-unit { min-width: 28px; font-size: 14px; font-weight: 700; color: #5B6470; }
   .mk .rd-std { font-size: 13px; font-weight: 700; color: #5B6470; }
   .mk .rd input[data-text], .mk .rd textarea { min-height: 40px; font-size: 15px; border: 1.5px solid #D8DBDE; border-radius: 3px; padding: 6px 10px; }
   .mk .vc-row { display: flex; align-items: center; gap: 10px; padding: 2px 0; }
   .mk .vc-label { flex: 1; font-size: 15px; font-weight: 600; color: #1A1D21; line-height: 1.25; }
-  .mk .vc-btn { flex: none; font: inherit; font-size: 13px; font-weight: 800; padding: 6px 12px; border-radius: 20px; border: 2px solid #0ABFB8; color: #079D97; background: #fff; white-space: nowrap; cursor: pointer; }
+  .mk .vc-btn { flex: none; font: inherit; font-size: 13px; font-weight: 800; padding: 6px 12px; border-radius: 20px; border: 2px solid var(--accent); color: var(--accent); background: var(--card); white-space: nowrap; cursor: pointer; }
   .mk .vc-btn.none { border-color: #D8DBDE; color: #5B6470; }
   .mk .vc-btn.alert { border-color: #D97706; color: #fff; background: #D97706; }
   .mk .vc-btn.flagged { border-color: #7A1F2B; color: #fff; background: #7A1F2B; }
@@ -189,7 +189,7 @@
   .mi-sheet { background: #fff; border-radius: 12px; width: 100%; max-width: 360px; padding: 18px; box-shadow: 0 10px 40px rgba(0,0,0,.3); }
   .mi-k { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #7A1F2B; }
   .mi-t { font-size: 15px; font-weight: 800; margin: 2px 0 10px; }
-  .mi-note { width: 100%; box-sizing: border-box; border: 2px solid #0ABFB8; border-radius: 3px; padding: 8px 10px; font: inherit; font-size: 15px; resize: none; }
+  .mi-note { width: 100%; box-sizing: border-box; border: 2px solid var(--accent); border-radius: 3px; padding: 8px 10px; font: inherit; font-size: 15px; resize: none; }
   .mi-btns { display: flex; gap: 10px; margin: 12px 0 10px; }
   .mi-btns button { flex: 1; min-height: 44px; border: 0; border-radius: 3px; color: #fff; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
   .mi-alert { background: #D97706; } .mi-flag { background: #7A1F2B; }
@@ -197,7 +197,7 @@
   .mi-cancel { width: 100%; min-height: 44px; border: 1.5px solid #D8DBDE; border-radius: 3px; background: #fff; color: #5B6470; font: inherit; font-weight: 700; cursor: pointer; }
   .mk .chips[hidden] { display: none; }
   .mk .chips { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .mk .chip-o { flex: none; min-height: 34px; padding: 4px 12px; border-radius: 20px; border: 2px solid #0ABFB8; color: #079D97; background: #fff; font-size: 13px; font-weight: 800; }
+  .mk .chip-o { flex: none; min-height: 34px; padding: 4px 12px; border-radius: 20px; border: 2px solid var(--accent); color: var(--accent); background: var(--card); font-size: 13px; font-weight: 800; }
   .mk .chip-o.on.ok { background: #E6F4EA; border-color: #1E7B34; color: #1E7B34; }
   .mk .chip-o.on.bad { background: #7A1F2B; border-color: #7A1F2B; color: #fff; }
   .mk .chip-o.on.nc { background: #EEF0F2; border-color: #8a93a5; color: #444c5c; }
@@ -266,11 +266,11 @@
   @keyframes shimmer { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
   @media (prefers-reduced-motion: reduce) { .spin, .skel { animation: none; } }
   /* ---- startup splash ---- */
-  .boot { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #0f2a47; color: #fff; z-index: 50; transition: opacity .3s ease; }
+  .boot { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--brand); color: var(--card); z-index: 50; transition: opacity .3s ease; }
   .boot.gone { opacity: 0; pointer-events: none; }
-  .boot-mark { width: 60px; height: 60px; border-radius: 17px; background: #f0b429; color: #0f2a47; display: grid; place-items: center; font-weight: 800; font-size: 21px; margin-bottom: 14px; }
+  .boot-mark { width: 60px; height: 60px; border-radius: 17px; background: var(--amber-mark); color: var(--brand); display: grid; place-items: center; font-weight: 800; font-size: 21px; margin-bottom: 14px; }
   .boot-name { font-size: 19px; font-weight: 700; }
-  .boot-name span { color: #f0b429; }
+  .boot-name span { color: var(--ds-navy-text); }
   .boot-sub { font-size: 11px; color: #8fa3c4; letter-spacing: .08em; text-transform: uppercase; margin-top: 4px; }
   .boot-bar { width: 140px; height: 3px; background: #1f3d63; border-radius: 99px; overflow: hidden; margin-top: 22px; }
   .boot-bar i { display: block; height: 100%; width: 40%; background: #f0b429; border-radius: 99px; animation: boot-slide 1.1s ease-in-out infinite; }
@@ -347,7 +347,7 @@
   .s-open { background: #e5e5ea; color: #6b7280; }
   .s-off { background: #e5e5ea; color: #6b7280; }
   .s-ret { background: #fee2e2; color: #b91c1c; }
-  .s-wip { background: #dbeafe; color: #1d4ed8; }
+  .s-wip { background: var(--accent-soft); color: var(--accent); }
   .s-review { background: var(--warn-soft); color: var(--warn); }
   .s-done { background: var(--ok-soft); color: var(--ok); }
 
@@ -482,17 +482,17 @@
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
   .jd-info { margin: 6px 0 2px; font-size: 13px; color: var(--sub); line-height: 1.6; } .jd-info a { color: var(--accent); text-decoration: none; }
   .jd-concern { background: var(--card); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 10px; font-size: 14px; line-height: 1.5; }
-  .jd-wip { background: #dbeafe; color: #1d4ed8; }
+  .jd-wip { background: var(--accent-soft); color: var(--accent); }
   .prio { font-size: 11px; font-weight: 700; text-transform: uppercase; background: #fee2e2; color: #b42318; padding: 2px 7px; border-radius: 999px; margin-left: 6px; }
   .fd-card { padding: 4px 0 8px; } .fd-f { padding: 8px 16px; } .fd-f label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 4px; } .fd-f label small { font-weight: 500; color: var(--sub); margin-left: 4px; }
   .fd-f textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 15px; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 12px; background: #fff; resize: vertical; }
   .fd-f textarea[readonly] { background: #f3f4f6; }
   .fd-save { padding: 8px 16px 6px; } .fd-save .btn { width: 100%; min-height: 48px; font-size: 16px; }
   .fd-state { min-height: 22px; margin-top: 8px; font-size: 13px; font-weight: 700; text-align: center; color: var(--sub); }
-  .fd-state.dirty { color: var(--warn); } .fd-state.wait { color: #1d4ed8; } .fd-state.ok { color: var(--ok); } .fd-state.bad { color: var(--bad); }
+  .fd-state.dirty { color: var(--warn); } .fd-state.wait { color: var(--accent); } .fd-state.ok { color: var(--ok); } .fd-state.bad { color: var(--bad); }
   .fd-chip { color: var(--accent); font-weight: 700; }
   .u-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; } .u-top .title { min-width: 0; margin-right: 0; }
-  .fd-open { flex: none; margin-top: 8px; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1.5px solid #0f766e; background: #e6f4f1; color: #0f766e; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; position: relative; }
+  .fd-open { flex: none; margin-top: 8px; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--accent); background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; position: relative; }
   .fd-open.has::after { content: ""; position: absolute; top: 4px; right: 6px; width: 9px; height: 9px; border-radius: 50%; background: #f59e0b; border: 2px solid #fff; box-sizing: content-box; }
   .fd-panel { position: absolute; inset: 0; z-index: 60; background: rgba(15, 23, 42, .45); display: flex; align-items: flex-end; justify-content: center; }
   .fd-panel[hidden] { display: none; }
@@ -559,9 +559,9 @@
 </head>
 <body>
 <div class="app">
-  <div id="boot-splash" class="boot"><div class="boot-mark">AL</div><div class="boot-name">Standard <span>Airlogic</span></div><div class="boot-sub">Field entry</div><div class="boot-bar"><i></i></div></div>
+  <div id="boot-splash" class="boot"><div class="boot-mark">AL</div><div class="boot-name">AirLogic <span>v1.1</span></div><div class="boot-sub">Field entry</div><div class="boot-bar"><i></i></div></div>
   <header class="top">
-    <div class="brand">Standard <span>Airlogic</span><small>FIELD ENTRY</small></div>
+    <div class="brand">AirLogic <span>v1.1</span><small>FIELD ENTRY</small></div>
     <div class="top-right"><span class="sync" id="sync">…</span><button class="dl" id="dl" title="Send my changes and get the latest from the website">Sync</button></div>
   </header>
   <main id="page"><div class="notice">Loading…</div></main>
