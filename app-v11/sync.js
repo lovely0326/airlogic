@@ -415,7 +415,7 @@
     }
 
     async function pushQuote(op) {
-      const q = op.quote, missing = "The database needs the latest update (migration 047) before quotations can sync.";
+      const q = op.quote, missing = "The database needs the latest update (migration 048) before quotations can sync.";
       const vr = await visitRow(op.visitId, "state,dispatch_status");
       if (vr.error) throw vr.error;
       if (!vr.data) return hold(op, "gone", "This visit is no longer assigned to you.");

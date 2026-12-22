@@ -1199,6 +1199,25 @@
   .dsp-seg input:focus-visible + span { outline: 2px solid #0f766e; outline-offset: -2px; }
   @media (max-width: 560px) { .dsp-two, .dsp-three { grid-template-columns: 1fr; } }
   .dsp-hint { font-size: 12.5px; margin: 10px 0; }
+
+  /* ---- Quotations: Configuration tab and review panel ---- */
+  .qx-note { color: var(--ink-soft); font-size: 13px; margin: 4px 0 12px; }
+  .qx-tbl { width: 100%; border-collapse: collapse; margin: 8px 0 4px; font-size: 14px; }
+  .qx-tbl th { text-align: left; font-size: 12px; color: var(--ink-soft); font-weight: 700; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  .qx-tbl td { padding: 6px 8px; border-bottom: 1px solid #eef2f7; vertical-align: middle; }
+  .qx-tbl input[type=text], .qx-tbl input[type=number], .qx-tbl select { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; font: inherit; }
+  .qx-tbl input:disabled { background: #f4f6f9; color: var(--ink-soft); }
+  .qx-tbl .r { text-align: right; }
+  .qx-sec { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); } .qx-sec:first-of-type { margin-top: 8px; padding-top: 0; border-top: 0; }
+  .qx-sec h3 { margin: 0; font-size: 16px; }
+  .qx-terms { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-top: 10px; }
+  .qx-terms label { display: block; font-size: 12.5px; font-weight: 600; color: var(--ink-soft); } .qx-terms input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 9px; font: inherit; }
+  .qx-row-act { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
+  .qx-pill { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: #e8eefc; color: #1d4ed8; margin-left: 8px; vertical-align: middle; }
+  .qx-pill.approved { background: #e3f6ea; color: #15803d; } .qx-pill.returned { background: #fff3dc; color: #a16207; }
+  .qx-lines { width: 100%; border-collapse: collapse; font-size: 14px; margin: 6px 0; } .qx-lines th { text-align: left; font-size: 11.5px; color: var(--ink-soft); padding: 4px 6px; } .qx-lines td { padding: 5px 6px; border-top: 1px solid #eef2f7; } .qx-lines .r { text-align: right; }
+  .qx-sum { margin-top: 6px; font-size: 14px; } .qx-sum div { display: flex; justify-content: space-between; padding: 3px 6px; } .qx-sum .tot { background: #e3f6ea; border-radius: 8px; font-weight: 800; font-size: 16px; padding: 8px 10px; margin-top: 4px; }
+  .qx-ed .qx-tbl td { padding: 4px; }
 </style>
 <link rel="stylesheet" href="airlogic-ds.css">
 </head>
@@ -1796,7 +1815,9 @@
       throw insErr;
     }
 
-    const lines = (jobs || []).map((j) => ({
+    let qLines = null;
+    try { const q = await qxLoadQuote(v.id); if (q && q.status === "approved") qLines = qxInvoiceRows(q, created.id, v.id); } catch (e) { qLines = null; }
+    const lines = qLines && qLines.length ? qLines : (jobs || []).map((j) => ({
       invoice_id: created.id,
       visit_id: v.id,
       job_id: j.id,
@@ -1899,8 +1920,10 @@
       if (r.error) { syncStamp(false, r.error.message, true); return; }
       if (current !== route) return;
       syncStamp(true, "", false);
+      let qsig = "";
+      if (route === "visits") { try { const qr = await db.from("quotations").select("id,updated_at,status").limit(3000); if (!qr.error) qsig = ";Q" + (qr.data || []).map((x) => `${x.id}|${x.updated_at}|${x.status}`).sort().join(";"); } catch (e) { qsig = ""; } }
       const sig = route === "equipment" ? (r.data || []).map((e) => `${e.id}|${e.name}|${e.model}|${e.serial_number}|${e.status}|${e.sublocation_id}|${e.client_id}`).sort().join(";")
-        : (r.data || []).map((v) => `${v.id}|${v.updated_at}|${v.state}|${v.dispatch_status}`).sort().join(";");
+        : (r.data || []).map((v) => `${v.id}|${v.updated_at}|${v.state}|${v.dispatch_status}`).sort().join(";") + qsig;
       const had = liveSig[route]; liveSig[route] = sig;
       if (had !== undefined && had !== sig) await render(route);
     } catch (e) { /* try again at the next check */ } finally { liveBusy = false; }
@@ -2234,7 +2257,7 @@
     if (v.dispatch_status === "scheduled" || v.technician_id || v.technician_name) return "scheduled";
     return "unscheduled";
   }
-  const vsUi = { rows: null, inv: new Map(), q: "", tech: "", status: "", client: "", from: "", to: "", sort: { key: "when", dir: -1 }, sel: null, techs: [], clientList: [], jobs: new Map(), open: new Set() };
+  const vsUi = { rows: null, inv: new Map(), q: "", tech: "", status: "", client: "", from: "", to: "", sort: { key: "when", dir: -1 }, sel: null, techs: [], clientList: [], jobs: new Map(), quotes: new Map(), open: new Set() };
   const vsWhenKey = (v) => v.scheduled_at || v.visit_date || "";
   const vsStage = (v) => visitStage(v, vsUi.inv.get(v.id));
   async function vsLoad(force) {
@@ -2346,6 +2369,7 @@
         ${v.review_notes && stage === "in_progress" ? kv("Changes requested", esc(v.review_notes)) : ""}
         ${inv ? kv("Invoice", `${esc(inv.number || "")} · ${esc(inv.status === "paid" ? "Paid" : inv.status === "unpaid" ? "Sent" : "Draft")}`) : ""}
         <div class="vs-notes"><h3>Technician Notes</h3>${notes.length ? notes.join("") : `<div class="vs-t">${stage === "scheduled" ? "The technician has not started this visit yet." : "No notes recorded yet."}</div>`}</div>
+        ${qxBlock(vsUi.quotes.get(v.id))}
         </div>
         <div class="vm-foot vs-pact">${vsActions(v, stage, false)}</div></div>`;
       document.getElementById("vs-x").onclick = vsClosePanel;
@@ -2359,16 +2383,25 @@
       vsUi.jobs.set(id, jobs);
       if (vsUi.sel === id) draw(jobs);
     }
+    if (!vsUi.quotes.has(id)) {
+      let q = null; try { q = await qxLoadQuote(id); } catch (e) { q = null; }
+      vsUi.quotes.set(id, q);
+      if (q && vsUi.sel === id) draw(vsUi.jobs.get(id) || []);
+    }
   }
   function vsClosePanel() { vsUi.sel = null; const p = document.getElementById("vs-panel"); if (p) p.hidden = true; document.body.style.overflow = ""; vsPaintTable(); }
-  async function vsRefresh(keep) { vsUi.jobs.clear(); await vsLoad(true); vsPaintTop(); vsPaintTable(); if (keep && vsUi.sel) vsOpenPanel(vsUi.sel); else if (document.getElementById("vs-panel")) vsClosePanel(); }
+  async function vsRefresh(keep) { vsUi.jobs.clear(); vsUi.quotes.clear(); await vsLoad(true); vsPaintTop(); vsPaintTable(); if (keep && vsUi.sel) vsOpenPanel(vsUi.sel); else if (document.getElementById("vs-panel")) vsClosePanel(); }
   async function vsAct(act, id, btn) {
     const v = (vsUi.rows || []).find((x) => x.id === id); if (!v) return;
     const reviewer = async () => (await db.auth.getUser()).data?.user?.id || null;
     try {
+      if (act.startsWith("q-")) { await qxAct(act, id, btn, v); return; }
       if (act === "edit") { openDispatchEditor(v.client_id, v.id, false); return; }
       if (act === "report") { rpt.pendingSel = v.id; render("report"); return; }
       if (act === "approve") {
+        // A quotation on this visit must be approved first; the invoice is built from it.
+        const qq = await qxLoadQuote(id).catch(() => null);
+        if (qq && qq.status !== "approved") { toast(isManager() ? "Approve the quotation first (or return it for revision)." : "A manager must approve this visit's quotation first.", "error"); return; }
         const r = await withBusy(btn, "Approving…", async () => db.from("service_visits").update({ state: "approved", review_notes: null, reviewed_by: await reviewer(), reviewed_at: new Date().toISOString() }).eq("id", id).in("state", ["review", "draft", "open", "in_progress"]).select("id"));
         if (r.error) throw r.error;
         if (!r.data?.length) { toast("This visit is no longer waiting for review. Refreshing."); await vsRefresh(true); return; }
@@ -2570,6 +2603,235 @@
     $("#ml-body").addEventListener("click", (e) => { const t = e.target.closest("[data-ml]"); if (t) mlDialog(t.dataset.ml); });
   }
 
+
+  // ---------- Quotations: price list (Settings > Configuration), review in Visits, basis for the invoice ----------
+  // Same maths as the phone (app-v11/quote-calc.js). Every price and rule comes from the database; nothing is built in.
+// AirLogic quotation maths. One small pure function used by the phone (and copied unchanged into the website),
+// so both always show the same total. It never reads or writes anything: numbers in, numbers out.
+//
+// Rules (from the "ALAS quotation prices" sheet; every number comes from Settings > Configuration, none is built in):
+//   Retainer  : price per unit per month x units. Volume band discount by TOTAL units on the quotation.
+//               Optional quarterly prepay discount. Site minimum per month applies if the total is lower.
+//   One-time  : price x quantity. Optional flat discount % and minimum charge (both 0 unless set in Configuration).
+//   Discounts are rounded to the "rounding step" so totals stay on round pesos.
+(function (root) {
+  "use strict";
+  const n = (x) => { const v = Number(x); return Number.isFinite(v) ? v : 0; };
+  const r2 = (x) => Math.round((n(x) + Number.EPSILON) * 100) / 100;
+  const step = (x, s) => { s = n(s) > 1 ? n(s) : 1; return s === 1 ? r2(x) : Math.round(x / s) * s; };
+
+  // type: "one_time" | "retainer"; lines: [{ qty, unit_price }]; cfg: { bands:[{min_units,discount_pct}], retainer:{...}, one_time:{...} }
+  function calc(type, lines, prepay, cfg) {
+    cfg = cfg || {};
+    const ls = (lines || []).map((l) => ({ qty: Math.max(0, Math.floor(n(l.qty))), unit_price: n(l.unit_price) }));
+    const units = ls.reduce((a, l) => a + l.qty, 0);
+    const subtotal = r2(ls.reduce((a, l) => a + l.qty * l.unit_price, 0));
+    const has = ls.some((l) => l.qty > 0);
+    let pct = 0, discount = 0, minAdjust = 0, minimum = 0, prepayAmt = 0, prepayPct = 0;
+    if (type === "retainer") {
+      const t = cfg.retainer || {}, bands = (cfg.bands || []).slice().sort((a, b) => n(a.min_units) - n(b.min_units));
+      for (const b of bands) if (units >= n(b.min_units)) pct = n(b.discount_pct);
+      discount = step(subtotal * pct / 100, t.rounding_step);
+      if (prepay) { prepayPct = n(t.prepay_discount_pct); prepayAmt = step((subtotal - discount) * prepayPct / 100, t.rounding_step); }
+      minimum = n(t.site_minimum);
+    } else {
+      const t = cfg.one_time || {};
+      pct = n(t.discount_pct);
+      discount = step(subtotal * pct / 100, t.rounding_step);
+      minimum = n(t.minimum_charge);
+    }
+    const discountTotal = r2(discount + prepayAmt);
+    let total = r2(subtotal - discountTotal);
+    if (has && minimum > 0 && total < minimum) { minAdjust = r2(minimum - total); total = r2(minimum); }
+    return { units, subtotal, discount_pct: pct, discount_amount: discountTotal, band_discount: r2(discount), prepay_discount: r2(prepayAmt), prepay_pct: prepayPct, minimum, minimum_adjust: minAdjust, total };
+  }
+
+  const peso = (x) => "₱" + n(x).toLocaleString("en-PH", { minimumFractionDigits: n(x) % 1 ? 2 : 0, maximumFractionDigits: 2 });
+
+  const api = { calc, peso };
+  if (typeof module !== "undefined" && module.exports) module.exports = api; else root.QuoteCalc = api;
+})(window);
+
+  const qx = { prices: [], raw: {}, loaded: false, missing: false, err: "" };
+  const qxPeso = (n) => window.QuoteCalc.peso(n);
+  const qxCfg = () => ({ bands: qx.raw.retainer_bands || [], retainer: qx.raw.retainer_terms || {}, one_time: qx.raw.one_time_terms || {} });
+  const qxTypeLabel = (t) => (t === "retainer" ? "Retainer" : "One-time Service");
+  const qxStatusLabel = (s) => ({ saved: "Saved", submitted: "Submitted", approved: "Approved", returned: "Returned" }[s] || s);
+  async function qxLoadSetup(force) {
+    if (qx.loaded && !force) return;
+    const [p, c] = await Promise.all([db.from("quotation_prices").select("*").order("kind").order("sort_order").order("name"), db.from("quotation_config").select("key,value")]);
+    if (p.error || c.error) { qx.missing = true; qx.err = (p.error || c.error).message || ""; qx.loaded = true; return; }
+    qx.missing = false; qx.prices = p.data || []; qx.raw = {}; for (const r of c.data || []) qx.raw[r.key] = r.value; qx.loaded = true;
+  }
+  async function qxLoadQuote(visitId) {
+    const r = await db.from("quotations").select("*,quotation_lines(*)").eq("visit_id", visitId).maybeSingle();
+    if (r.error) { if (/does not exist|schema cache|could not find the table/i.test(r.error.message || "") || r.error.code === "42P01" || r.error.code === "PGRST205") return null; throw r.error; }
+    if (!r.data) return null;
+    const { quotation_lines, ...q } = r.data; q.lines = (quotation_lines || []).slice().sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0)); return q;
+  }
+
+  // ----- Settings > Configuration -----
+  function configPanel() {
+    if (qx.missing) return `<section class="set-card"><h2>Configuration</h2><div class="notice">Quotation prices are not set up in the database yet. Run migration 048 first.${qx.err ? `<br><small>${esc(qx.err)}</small>` : ""}</div></section>`;
+    const can = isManager(), dis = can ? "" : "disabled";
+    const priceRows = (kind) => qx.prices.filter((x) => x.kind === kind).map((x) => `<tr data-pid="${esc(x.id)}"><td><input type="text" data-f="name" value="${esc(x.name)}" ${dis}></td><td style="width:170px"><input type="number" min="0" step="0.01" data-f="price" value="${esc(x.price)}" ${dis}></td><td style="width:80px;text-align:center"><input type="checkbox" data-f="active" ${x.active ? "checked" : ""} ${dis}></td></tr>`).join("");
+    const bands = (qx.raw.retainer_bands || []).map((b) => `<tr><td><input type="number" min="1" step="1" data-f="min" value="${esc(b.min_units)}" ${dis}></td><td><input type="number" min="0" max="100" step="0.1" data-f="pct" value="${esc(b.discount_pct)}" ${dis}></td></tr>`).join("");
+    const rt = qx.raw.retainer_terms || {}, ot = qx.raw.one_time_terms || {};
+    const section = (kind, title, hint) => `<div class="qx-sec" data-qx-kind="${kind}"><h3>${title}</h3><div class="qx-note">${hint}</div>
+      <table class="qx-tbl"><thead><tr><th>Name</th><th>Price (₱)</th><th style="text-align:center">Active</th></tr></thead><tbody>${priceRows(kind) || `<tr><td colspan="3" class="muted">No items yet.</td></tr>`}</tbody></table>
+      ${can ? `<div class="qx-row-act"><button class="btn ghost" data-qx-add="${kind}">+ Add item</button><button class="btn primary" data-qx-save="${kind}">Save ${kind === "retainer" ? "retainer" : "one-time"} prices</button></div>` : ""}</div>`;
+    return `<section class="set-card"><h2>Configuration</h2><div class="sub">Quotation prices and rules used by the phone app and the invoice. ${can ? "Changes apply to new quotations; saved quotations keep the price they were saved with until they are edited." : "Only a manager can change these."}</div>
+      ${section("retainer", "Retainer: price per unit per month", "Unit types shown on the phone when the quotation type is Retainer.")}
+      <div class="qx-sec" id="qx-bands"><h3>Volume discount (by total units on the quotation)</h3><div class="qx-note">The highest band reached applies.</div>
+        <table class="qx-tbl"><thead><tr><th>From units</th><th>Discount %</th></tr></thead><tbody>${bands}</tbody></table>
+        ${can ? `<div class="qx-row-act"><button class="btn ghost" data-qx-addband>+ Add band</button></div>` : ""}</div>
+      <div class="qx-sec"><h3>Retainer terms</h3><div class="qx-terms" id="qx-rterms">
+        <label>Site minimum (₱ per month)<input type="number" min="0" step="1" data-k="site_minimum" value="${esc(rt.site_minimum ?? 0)}" ${dis}></label>
+        <label>Quarterly prepay discount (%)<input type="number" min="0" max="100" step="0.1" data-k="prepay_discount_pct" value="${esc(rt.prepay_discount_pct ?? 0)}" ${dis}></label>
+        <label>Round discounts to nearest (₱)<input type="number" min="1" step="1" data-k="rounding_step" value="${esc(rt.rounding_step ?? 1)}" ${dis}></label></div></div>
+      ${section("one_time", "One-time services", "Services shown when the quotation type is One-time Service. A price of 0 shows a warning on the phone.")}
+      <div class="qx-sec"><h3>One-time terms</h3><div class="qx-terms" id="qx-oterms">
+        <label>Discount (%)<input type="number" min="0" max="100" step="0.1" data-k="discount_pct" value="${esc(ot.discount_pct ?? 0)}" ${dis}></label>
+        <label>Minimum charge (₱)<input type="number" min="0" step="1" data-k="minimum_charge" value="${esc(ot.minimum_charge ?? 0)}" ${dis}></label>
+        <label>Round discounts to nearest (₱)<input type="number" min="1" step="1" data-k="rounding_step" value="${esc(ot.rounding_step ?? 1)}" ${dis}></label></div>
+        ${can ? `<div class="qx-row-act"><button class="btn primary" id="qx-save-terms">Save discount rules and terms</button></div>` : ""}</div></section>`;
+  }
+  function wireConfig() {
+    if (qx.missing || !isManager()) return;
+    const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : NaN; };
+    document.querySelectorAll("[data-qx-add]").forEach((b) => b.onclick = () => {
+      const tb = b.closest("[data-qx-kind]").querySelector("tbody"); if (tb.querySelector("td[colspan]")) tb.innerHTML = "";
+      tb.insertAdjacentHTML("beforeend", `<tr data-pid=""><td><input type="text" data-f="name" placeholder="Name"></td><td style="width:170px"><input type="number" min="0" step="0.01" data-f="price" value="0"></td><td style="width:80px;text-align:center"><input type="checkbox" data-f="active" checked></td></tr>`);
+    });
+    document.querySelectorAll("[data-qx-save]").forEach((b) => b.onclick = () => withBusy(b, "Saving…", async () => {
+      const kind = b.dataset.qxSave, rows = [...b.closest("[data-qx-kind]").querySelectorAll("tbody tr[data-pid]")];
+      let order = 10;
+      for (const tr of rows) {
+        const name = tr.querySelector("[data-f=name]").value.trim(), price = num(tr.querySelector("[data-f=price]").value), active = tr.querySelector("[data-f=active]").checked, id = tr.dataset.pid;
+        if (!name && !id) continue;
+        if (!name || !(price >= 0)) { toast("Every item needs a name and a price of 0 or more.", "error"); return; }
+        const body = { kind, name, price, active, sort_order: order };
+        const r = id ? await db.from("quotation_prices").update(body).eq("id", id) : await db.from("quotation_prices").insert(body);
+        if (r.error) { toast(r.error.code === "23505" ? `"${name}" already exists.` : r.error.message, "error"); return; }
+        order += 10;
+      }
+      await qxLoadSetup(true); toast("Prices saved.", "ok"); paintSettings();
+    }));
+    const ab = document.querySelector("[data-qx-addband]"); if (ab) ab.onclick = () => document.querySelector("#qx-bands tbody").insertAdjacentHTML("beforeend", `<tr><td><input type="number" min="1" step="1" data-f="min" value=""></td><td><input type="number" min="0" max="100" step="0.1" data-f="pct" value="0"></td></tr>`);
+    const st = $("#qx-save-terms"); if (st) st.onclick = () => withBusy(st, "Saving…", async () => {
+      const bands = [...document.querySelectorAll("#qx-bands tbody tr")].map((tr) => ({ min_units: num(tr.querySelector("[data-f=min]").value), discount_pct: num(tr.querySelector("[data-f=pct]").value) })).filter((x) => Number.isFinite(x.min_units));
+      if (bands.some((x) => !(x.min_units >= 1) || !(x.discount_pct >= 0 && x.discount_pct <= 100))) { toast("Check the volume bands: units from 1, discount between 0 and 100.", "error"); return; }
+      const read = (id) => { const o = {}; for (const el of document.querySelectorAll(`#${id} [data-k]`)) { const n = num(el.value); if (!(n >= 0)) return null; o[el.dataset.k] = n; } return o; };
+      const rt = read("qx-rterms"), ot = read("qx-oterms"); if (!rt || !ot) { toast("Every term needs a number of 0 or more.", "error"); return; }
+      bands.sort((a, b) => a.min_units - b.min_units);
+      const r = await db.from("quotation_config").upsert([{ key: "retainer_bands", value: bands }, { key: "retainer_terms", value: { ...(qx.raw.retainer_terms || {}), ...rt } }, { key: "one_time_terms", value: { ...(qx.raw.one_time_terms || {}), ...ot } }], { onConflict: "key" });
+      if (r.error) { toast(r.error.message, "error"); return; }
+      await qxLoadSetup(true); toast("Rules saved.", "ok"); paintSettings();
+    });
+  }
+
+  // ----- Visits: quotation block in the visit panel -----
+  function qxBlock(q) {
+    if (!q) return "";
+    const rows = q.lines.map((l) => `<tr><td>${esc(l.name)}</td><td class="r">${l.qty}</td><td class="r">${esc(qxPeso(l.unit_price))}</td><td class="r"><b>${esc(qxPeso(l.amount))}</b></td></tr>`).join("");
+    const mgr = isManager(), open = q.status !== "approved";
+    return `<div class="vs-notes"><h3>Quotation <span class="qx-pill ${esc(q.status)}">${esc(qxStatusLabel(q.status))}</span> <span class="vs-t" style="font-weight:400">${esc(qxTypeLabel(q.quote_type))}${q.prepay ? " · quarterly prepay" : ""}</span></h3>
+      <table class="qx-lines"><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Price</th><th class="r">Amount</th></tr></thead><tbody>${rows || `<tr><td colspan="4" class="vs-t">No items.</td></tr>`}</tbody></table>
+      <div class="qx-sum"><div><span>Sub-total</span><span>${esc(qxPeso(q.subtotal))}</span></div>${Number(q.discount_amount) ? `<div><span>Discount (${esc(String(q.discount_pct))}%${q.prepay ? " + prepay" : ""})</span><span>−${esc(qxPeso(q.discount_amount))}</span></div>` : ""}${Number(q.minimum_adjust) ? `<div><span>Minimum charge adjustment</span><span>+${esc(qxPeso(q.minimum_adjust))}</span></div>` : ""}<div class="tot"><span>Total</span><span>${esc(qxPeso(q.total))}</span></div></div>
+      ${q.remarks ? `<div class="vs-t" style="margin-top:8px">Remarks: ${esc(q.remarks)}</div>` : ""}${q.status === "returned" && q.review_notes ? `<div class="vs-t" style="margin-top:6px">Returned: ${esc(q.review_notes)}</div>` : ""}
+      ${mgr && open ? `<div class="qx-row-act"><button type="button" class="btn ghost" data-vs-act="q-edit" data-vid="${esc(q.visit_id)}">Edit quotation</button><button type="button" class="btn ghost" data-vs-act="q-return" data-vid="${esc(q.visit_id)}">Return for revision</button><button type="button" class="btn primary" data-vs-act="q-approve" data-vid="${esc(q.visit_id)}">Approve quotation</button></div>` : !mgr && open ? `<div class="vs-t" style="margin-top:8px">A manager reviews and approves this quotation.</div>` : ""}</div>`;
+  }
+  // The invoice lines for an approved quotation: one per item, then the discount and any minimum adjustment, so the invoice total = the quotation total.
+  function qxInvoiceRows(q, invoiceId, visitId) {
+    const base = { invoice_id: invoiceId, visit_id: visitId, equipment_label: qxTypeLabel(q.quote_type), visits: 1 };
+    const rows = q.lines.map((l) => ({ ...base, service_type: l.name, quantity: l.qty, unit_rate: Number(l.unit_price), amount: Number(l.amount) }));
+    if (Number(q.discount_amount) > 0) rows.push({ ...base, service_type: `Discount (${q.discount_pct}%${q.prepay ? " + quarterly prepay" : ""})`, quantity: 1, unit_rate: -Number(q.discount_amount), amount: -Number(q.discount_amount) });
+    if (Number(q.minimum_adjust) > 0) rows.push({ ...base, service_type: "Minimum charge adjustment", quantity: 1, unit_rate: Number(q.minimum_adjust), amount: Number(q.minimum_adjust) });
+    return rows;
+  }
+  // If the visit already has a draft invoice that only has empty (0) placeholder lines, fill it from the approved quotation.
+  // An invoice that already has charges is never touched, so nothing is encoded twice and no second invoice is made.
+  async function qxApplyToInvoice(visitId, visitRef) {
+    const q = await qxLoadQuote(visitId); if (!q || q.status !== "approved") return "none";
+    const invId = await findVisitInvoice(visitId, visitRef); if (!invId) return "no-invoice";
+    const { data: inv } = await db.from("invoices").select("status").eq("id", invId).single();
+    const { data: ls } = await db.from("invoice_lines").select("id,amount,unit_rate").eq("invoice_id", invId);
+    if (!inv || inv.status !== "draft" || (ls || []).some((l) => Number(l.amount || 0) !== 0 || Number(l.unit_rate || 0) !== 0)) return "kept";
+    const rows = qxInvoiceRows(q, invId, visitId); if (!rows.length) return "none";
+    const del = await db.from("invoice_lines").delete().eq("invoice_id", invId); if (del.error) throw del.error;
+    const ins = await db.from("invoice_lines").insert(rows); if (ins.error) throw ins.error;
+    return "applied";
+  }
+  async function qxAct(act, id, btn, v) {
+    const reviewer = async () => (await db.auth.getUser()).data?.user?.id || null;
+    if (act === "q-approve") {
+      const r = await withBusy(btn, "Approving…", async () => db.from("quotations").update({ status: "approved", approved_by: await reviewer(), approved_at: new Date().toISOString(), review_notes: null }).eq("visit_id", id).in("status", ["saved", "submitted", "returned"]).select("id"));
+      if (r.error) { toast(r.error.message, "error"); return; }
+      if (!r.data?.length) { toast("This quotation changed. Refreshing.", "error"); await vsRefresh(true); return; }
+      let note = "";
+      try { const res = await qxApplyToInvoice(id, v.reference || ""); if (res === "applied") note = " The draft invoice was filled from it."; else if (res === "kept") note = " The visit already has an invoice with charges, so it was left as is."; } catch (e) { note = " The invoice could not be updated yet: " + (e.message || e); }
+      toast("Quotation approved." + note, "ok"); await vsRefresh(true); return;
+    }
+    if (act === "q-return") {
+      openDialog(`<h1>Return quotation for revision</h1><div class="muted">${esc(v.clients?.name || "")} · ${esc(v.reference || "")}</div><label for="qx-why" style="margin-top:12px">What should the technician change?</label><textarea id="qx-why" rows="4" style="width:100%;box-sizing:border-box" placeholder="e.g. Add the freon refill for AC 2"></textarea><div class="muted" style="margin-top:8px">The visit goes back to the technician so the quotation can be edited on the phone.</div><div class="err" id="qx-err" style="margin-top:6px"></div><div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn ghost" id="qx-c">Cancel</button><button class="btn primary" id="qx-s">Return to technician</button></div>`);
+      $("#qx-c").onclick = closeDialog;
+      $("#qx-s").onclick = async () => {
+        const why = $("#qx-why").value.trim(); if (!why) { $("#qx-err").textContent = "Please say what needs to change."; return; }
+        const r = await withBusy($("#qx-s"), "Returning…", async () => db.from("quotations").update({ status: "returned", review_notes: why }).eq("visit_id", id).in("status", ["saved", "submitted", "returned"]).select("id"));
+        if (r.error) { $("#qx-err").textContent = r.error.message; return; }
+        if (!r.data?.length) { $("#qx-err").textContent = "This quotation can no longer be returned."; return; }
+        await db.from("service_visits").update({ state: "draft", dispatch_status: "in_progress", review_notes: "Quotation: " + why, reviewed_by: await reviewer(), reviewed_at: new Date().toISOString() }).eq("id", id).eq("state", "review");
+        closeDialog(); toast("Quotation sent back to the technician.", "ok"); await vsRefresh(true);
+      };
+      return;
+    }
+    if (act === "q-edit") { await qxEditor(id, v); }
+  }
+  async function qxEditor(visitId, v) {
+    await qxLoadSetup(false);
+    const q = await qxLoadQuote(visitId); if (!q) { toast("No quotation found.", "error"); return; }
+    if (q.status === "approved") { toast("An approved quotation can't be edited.", "error"); return; }
+    const E = { type: q.quote_type, prepay: Boolean(q.prepay), remarks: q.remarks || "", sets: { one_time: [], retainer: [] } };
+    E.sets[q.quote_type] = q.lines.map((l) => ({ item_id: l.item_id || "", name: l.name, qty: l.qty, unit_price: Number(l.unit_price) }));
+    const draw = () => {
+      if (!E.sets[E.type].length) E.sets[E.type] = [{ item_id: "", name: "", qty: 1, unit_price: 0 }];
+      const items = qx.prices.filter((x) => x.kind === E.type && x.active), lines = E.sets[E.type].filter((l) => l.item_id || l.name);
+      const r = window.QuoteCalc.calc(E.type, lines.map((l) => ({ qty: l.qty, unit_price: l.unit_price })), E.type === "retainer" && E.prepay, qxCfg());
+      openDialog(`<div class="qx-ed"><h1>Edit quotation</h1><div class="muted">${esc(v.clients?.name || "")} · ${esc(v.reference || "")}</div>
+        <div class="qx-row-act"><label><input type="radio" name="qxt" value="one_time" ${E.type === "one_time" ? "checked" : ""}> One-time Service</label><label style="margin-left:14px"><input type="radio" name="qxt" value="retainer" ${E.type === "retainer" ? "checked" : ""}> Retainer</label>${E.type === "retainer" ? `<label style="margin-left:14px"><input type="checkbox" id="qxp" ${E.prepay ? "checked" : ""}> Quarterly prepay</label>` : ""}</div>
+        <table class="qx-tbl"><thead><tr><th>Item</th><th style="width:80px">Qty</th><th style="width:120px">Price (₱)</th><th class="r" style="width:110px">Amount</th><th style="width:40px"></th></tr></thead><tbody>${E.sets[E.type].map((l, i) => `<tr><td><select data-i="${i}" data-f="item"><option value="">Select…</option>${items.map((x) => `<option value="${esc(x.id)}" ${l.item_id === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}${l.item_id && !items.some((x) => x.id === l.item_id) ? `<option value="${esc(l.item_id)}" selected>${esc(l.name)}</option>` : ""}</select></td><td><input type="number" min="1" max="99" step="1" data-i="${i}" data-f="qty" value="${l.qty}"></td><td><input type="number" min="0" step="0.01" data-i="${i}" data-f="price" value="${l.unit_price}"></td><td class="r">${esc(qxPeso(l.qty * l.unit_price))}</td><td><button class="btn ghost" data-i="${i}" data-f="del" title="Remove">✕</button></td></tr>`).join("")}</tbody></table>
+        <button class="btn ghost" id="qxadd">+ Add item</button>
+        <div class="qx-sum"><div><span>Sub-total</span><span>${esc(qxPeso(r.subtotal))}</span></div><div><span>Discount (${esc(String(r.discount_pct))}%)</span><span>−${esc(qxPeso(r.discount_amount))}</span></div>${r.minimum_adjust ? `<div><span>Minimum charge adjustment</span><span>+${esc(qxPeso(r.minimum_adjust))}</span></div>` : ""}<div class="tot"><span>Total</span><span>${esc(qxPeso(r.total))}</span></div></div>
+        <label for="qxrem" style="margin-top:10px">Remarks</label><textarea id="qxrem" rows="2" style="width:100%;box-sizing:border-box">${esc(E.remarks)}</textarea>
+        <div class="err" id="qxerr" style="margin-top:6px"></div><div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn ghost" id="qxc">Cancel</button><button class="btn primary" id="qxs">Save quotation</button></div></div>`, true);
+      const keep = () => { E.remarks = $("#qxrem").value; };
+      document.querySelectorAll("input[name=qxt]").forEach((el) => el.onchange = () => { keep(); E.type = el.value; draw(); });
+      const pp = $("#qxp"); if (pp) pp.onchange = () => { keep(); E.prepay = pp.checked; draw(); };
+      document.querySelectorAll(".qx-ed [data-f]").forEach((el) => {
+        const l = E.sets[E.type][+el.dataset.i], f = el.dataset.f;
+        if (f === "item") el.onchange = () => { keep(); const it = qx.prices.find((x) => x.id === el.value); l.item_id = el.value; l.name = it ? it.name : ""; l.unit_price = it ? Number(it.price) : 0; draw(); };
+        else if (f === "qty") el.onchange = () => { keep(); l.qty = Math.min(99, Math.max(1, Math.floor(Number(el.value) || 1))); draw(); };
+        else if (f === "price") el.onchange = () => { keep(); l.unit_price = Math.max(0, Number(el.value) || 0); draw(); };
+        else if (f === "del") el.onclick = () => { keep(); E.sets[E.type].splice(+el.dataset.i, 1); draw(); };
+      });
+      $("#qxadd").onclick = () => { keep(); E.sets[E.type].push({ item_id: "", name: "", qty: 1, unit_price: 0 }); draw(); };
+      $("#qxc").onclick = closeDialog;
+      $("#qxs").onclick = () => withBusy($("#qxs"), "Saving…", async () => {
+        keep(); const ls = E.sets[E.type].filter((l) => l.item_id || l.name);
+        if (!ls.length) { $("#qxerr").textContent = "Add at least one item."; return; }
+        const rr = window.QuoteCalc.calc(E.type, ls.map((l) => ({ qty: l.qty, unit_price: l.unit_price })), E.type === "retainer" && E.prepay, qxCfg());
+        const up = await db.from("quotations").update({ quote_type: E.type, prepay: E.type === "retainer" && E.prepay, remarks: E.remarks.trim() || null, subtotal: rr.subtotal, discount_pct: rr.discount_pct, discount_amount: rr.discount_amount, minimum_adjust: rr.minimum_adjust, total: rr.total }).eq("id", q.id).neq("status", "approved").select("id");
+        if (up.error) { $("#qxerr").textContent = up.error.message; return; }
+        if (!up.data?.length) { $("#qxerr").textContent = "This quotation was approved meanwhile and can't be edited."; return; }
+        const del = await db.from("quotation_lines").delete().eq("quotation_id", q.id); if (del.error) { $("#qxerr").textContent = del.error.message; return; }
+        const ins = await db.from("quotation_lines").insert(ls.map((l, i) => ({ quotation_id: q.id, item_id: l.item_id || null, name: l.name, qty: l.qty, unit_price: l.unit_price, amount: Math.round(l.qty * l.unit_price * 100) / 100, sort_order: i })));
+        if (ins.error) { $("#qxerr").textContent = ins.error.message; return; }
+        closeDialog(); toast("Quotation saved.", "ok"); await vsRefresh(true);
+      });
+    };
+    draw();
+  }
+
   // ---------- Settings: Account Details · User & Access · Sync ----------
   const SET_ROLES = [["manager", "Manager"], ["senior_tech", "Senior Technician"], ["tech", "Regular Technician"]];
   const setRoleLabel = (r) => (SET_ROLES.find(([v]) => v === r) || [0, String(r || "—").replace(/_/g, " ")])[1];
@@ -2584,7 +2846,7 @@
     gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>'
   };
   function settingsHtml() {
-    const tabs = [["account", "Account Details", SI.user], ["users", "User & Access", SI.users], ["sync", "Sync", SI.sync]];
+    const tabs = [["account", "Account Details", SI.user], ["users", "User & Access", SI.users], ["config", "Quotation Prices", SI.gear], ["sync", "Sync", SI.sync]];
     return `<div class="set-page">
       <div class="set-hd"><span class="set-hd-ic">${SI.gear}</span><div><h1>Configuration</h1><div class="sub">Manage your account, users &amp; access, and data sync.</div></div></div>
       <div class="set-tabs" role="tablist">${tabs.map(([k, l, ic]) => `<button role="tab" class="set-tab ${setUi.tab === k ? "on" : ""}" data-settab="${k}">${ic}<span>${l}</span></button>`).join("")}</div>
@@ -2759,14 +3021,15 @@
     const el = $("#set-panel"); if (!el || current !== "settings") return;
     document.querySelectorAll("[data-settab]").forEach((b) => b.classList.toggle("on", b.dataset.settab === setUi.tab));
     el.classList.remove("in"); void el.offsetWidth;
-    el.innerHTML = setUi.tab === "users" ? usersPanel() : setUi.tab === "sync" ? syncPanel() : accountPanel();
+    el.innerHTML = setUi.tab === "users" ? usersPanel() : setUi.tab === "sync" ? syncPanel() : setUi.tab === "config" ? configPanel() : accountPanel();
     el.classList.add("in");
-    if (setUi.tab === "users") wireUsers(); else if (setUi.tab === "sync") wireSync(); else wireAccount();
+    if (setUi.tab === "users") wireUsers(); else if (setUi.tab === "sync") wireSync(); else if (setUi.tab === "config") wireConfig(); else wireAccount();
   }
   async function wireSettings() {
-    document.querySelectorAll("[data-settab]").forEach((b) => b.onclick = async () => { setUi.tab = b.dataset.settab; if (setUi.tab === "users" && isManager() && !setUi.users) { try { await setLoadUsers(); } catch (e) { toast(e.message, "err"); } } paintSettings(); });
+    document.querySelectorAll("[data-settab]").forEach((b) => b.onclick = async () => { setUi.tab = b.dataset.settab; if (setUi.tab === "config") { try { await qxLoadSetup(true); } catch (e) { toast(e.message, "error"); } } if (setUi.tab === "users" && isManager() && !setUi.users) { try { await setLoadUsers(); } catch (e) { toast(e.message, "err"); } } paintSettings(); });
     try { await setLoadProfile(); if (setUi.tab === "users" && isManager()) await setLoadUsers(); } catch (e) { $("#set-panel").innerHTML = `<div class="notice">Could not load settings: ${esc(e.message || e)}</div>`; return; }
     if (setUi.tab === "sync") await syncPing(false);
+    if (setUi.tab === "config") { try { await qxLoadSetup(true); } catch (e) { toast(e.message, "error"); } }
     paintSettings();
   }
 

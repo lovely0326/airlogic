@@ -2425,7 +2425,7 @@
 
   // ----- Settings > Configuration -----
   function configPanel() {
-    if (qx.missing) return `<section class="set-card"><h2>Configuration</h2><div class="notice">Quotation prices are not set up in the database yet. Run migration 047 first.${qx.err ? `<br><small>${esc(qx.err)}</small>` : ""}</div></section>`;
+    if (qx.missing) return `<section class="set-card"><h2>Configuration</h2><div class="notice">Quotation prices are not set up in the database yet. Run migration 048 first.${qx.err ? `<br><small>${esc(qx.err)}</small>` : ""}</div></section>`;
     const can = isManager(), dis = can ? "" : "disabled";
     const priceRows = (kind) => qx.prices.filter((x) => x.kind === kind).map((x) => `<tr data-pid="${esc(x.id)}"><td><input type="text" data-f="name" value="${esc(x.name)}" ${dis}></td><td style="width:170px"><input type="number" min="0" step="0.01" data-f="price" value="${esc(x.price)}" ${dis}></td><td style="width:80px;text-align:center"><input type="checkbox" data-f="active" ${x.active ? "checked" : ""} ${dis}></td></tr>`).join("");
     const bands = (qx.raw.retainer_bands || []).map((b) => `<tr><td><input type="number" min="1" step="1" data-f="min" value="${esc(b.min_units)}" ${dis}></td><td><input type="number" min="0" max="100" step="0.1" data-f="pct" value="${esc(b.discount_pct)}" ${dis}></td></tr>`).join("");
