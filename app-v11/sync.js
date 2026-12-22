@@ -122,6 +122,18 @@
           const x = findVisit(s, op.visitId); if (!x) continue;
           x.quote = { ...(x.quote || {}), ...clone(op.quote), status: (x.quote && x.quote.status) || "saved", _pending: true };
           if (op.state === "conflict") x.quote._conflict = op.opId;
+        } else if (op.type === "vjob") {
+          const x = findVisit(s, op.visitId); if (!x) continue;
+          x.vjobs = x.vjobs || []; const i = x.vjobs.findIndex((q) => q.id === op.job.id), row = { ...(i >= 0 ? x.vjobs[i] : {}), ...clone(op.job), _pending: true };
+          if (i >= 0) x.vjobs[i] = row; else x.vjobs.push(row);
+        } else if (op.type === "unit") {
+          const x = findVisit(s, op.visitId); if (!x || x.jobs.some((q) => q.id === op.jobId)) continue;
+          const d = op.display || {};
+          x.jobs.push({ id: op.jobId, equipment: { id: op.equipmentId, name: d.name || "New unit", model: d.model || null, serial_number: d.serial_number || null, install_year: d.install_year || null, sublocations: { name: d.sublocation || "" }, equipment_brands: { name: d.brand || "" } }, checklist_lines: [], diagnosis: null, work_performed: [], recommendations: [], completed_at: null, added_by_name: op.byName || null, added_at: op.at, _pending: true, _unitPending: true });
+        } else if (op.type === "uedit") {
+          const x = findVisit(s, op.visitId), j = x && x.jobs.find((q) => q.id === op.jobId); if (!j || !j.equipment) continue;
+          const f = op.fields; Object.assign(j.equipment, { model: f.model, serial_number: f.serial_number, install_year: f.install_year }); j.equipment.sublocations = { name: f.sublocation || "" };
+          j.updated_by_name = op.byName || null; j._pending = true;
         } else if (op.type === "photo") {
           const x = findVisit(s, op.photo.visit_id); if (!x) continue;
           if (!(x.photos || []).some((p) => p.id === op.photo.id)) (x.photos = x.photos || []).push({ ...op.photo, _pending: true });
@@ -209,9 +221,127 @@
       const qid = (old && old.quote && old.quote.id) || (x.quote && x.quote.id) || uuid();
       const lines = (q.lines || []).map((l, i) => ({ id: l.id || uuid(), item_id: l.item_id || null, name: String(l.name || "").trim(), qty: Math.max(1, Math.floor(Number(l.qty) || 1)), unit_price: Number(l.unit_price) || 0, amount: Math.round((Math.max(1, Math.floor(Number(l.qty) || 1)) * (Number(l.unit_price) || 0)) * 100) / 100, sort_order: i }));
       const quote = { id: qid, visit_id: visitId, client_id: x.visit.client_id || null, quote_type: q.quote_type === "retainer" ? "retainer" : "one_time", prepay: Boolean(q.prepay), remarks: norm(typeof q.remarks === "string" ? q.remarks.trim() : q.remarks), subtotal: Number(q.subtotal) || 0, discount_pct: Number(q.discount_pct) || 0, discount_amount: Number(q.discount_amount) || 0, minimum_adjust: Number(q.minimum_adjust) || 0, total: Number(q.total) || 0, lines };
+      const user = getUser() || {}, at = now(), prevQ = (old && old.quote) || x.quote || {};
+      Object.assign(quote, { created_by: prevQ.created_by || user.id || null, created_by_name: prevQ.created_by_name || user.name || null, created_at: prevQ.created_at || at, updated_by: user.id || null, updated_by_name: user.name || null, saved_at: at });
       const base = old ? old.base : (x.quote ? (x.quote.updated_at || null) : null);
       await putOp({ opId: id, type: "quote", visitId, quote, base, createdAt: old ? old.createdAt : now(), state: "pending", error: null });
       touched(); return qid;
+    }
+
+    // ---- Add Job: a job the technician adds under the visit. Saved on the phone first, sent when online. ------------------
+    const visitLocked = (x) => LOCKED.includes(x.visit.state) || x.visit.dispatch_status === "cancelled";
+    async function saveVisitJob(visitId, f) {
+      const s = await server(), x = findVisit(s, visitId); if (!x) throw new Error("Visit not found on the phone.");
+      if (visitLocked(x)) throw new Error("This visit is locked, so jobs can't be added or changed.");
+      const title = String((f && f.title) || "").trim(); if (!title) throw new Error("Write what the job is.");
+      const details = norm(typeof (f && f.details) === "string" ? f.details.trim() : null), user = getUser() || {};
+      const jid = (f && f.id) || uuid(), id = "vjob:" + jid, old = getOp(id), ex = (x.vjobs || []).find((q) => q.id === jid);
+      const at = now(), isNew = old ? old.isNew : !ex;
+      const job = { id: jid, visit_id: visitId, title, details, created_by: ex ? ex.created_by : (old ? old.job.created_by : user.id || null), created_by_name: ex ? ex.created_by_name : (old ? old.job.created_by_name : user.name || null), created_at: ex ? ex.created_at : (old ? old.job.created_at : at), updated_by: user.id || null, updated_by_name: user.name || null, updated_at: at };
+      await putOp({ opId: id, type: "vjob", visitId, job, isNew, createdAt: old ? old.createdAt : at, state: "pending", error: null });
+      touched(); return jid;
+    }
+    async function pushVisitJob(op) {
+      const missing = "The database needs the latest update (migration 049) before added jobs can sync.", j = op.job;
+      const vr = await visitRow(op.visitId, "state,dispatch_status");
+      if (vr.error) throw vr.error;
+      if (!vr.data) return hold(op, "gone", "This visit is no longer assigned to you.");
+      if (["approved", "invoiced", "cancelled"].includes(vr.data.state) || vr.data.dispatch_status === "cancelled") return hold(op, "locked", "This visit is already " + vr.data.state + ". The job was not sent.");
+      let w;
+      if (op.isNew) w = await sb.from("visit_jobs").upsert({ id: j.id, visit_id: j.visit_id, title: j.title, details: j.details, created_by: j.created_by, created_by_name: j.created_by_name, created_at: j.created_at, updated_by: j.updated_by, updated_by_name: j.updated_by_name, updated_at: j.updated_at }, { onConflict: "id" });
+      else w = await sb.from("visit_jobs").update({ title: j.title, details: j.details, updated_by: j.updated_by, updated_by_name: j.updated_by_name, updated_at: j.updated_at }).eq("id", j.id).select("id");
+      if (w.error) { if (isMissingTable(w.error) || isMissingCol(w.error)) throw new Error(missing); if (isDenied(w.error)) return hold(op, "denied", "You are not allowed to add jobs to this visit."); throw w.error; }
+      if (!op.isNew && (!w.data || !w.data.length)) return hold(op, "gone", "This job is no longer on the visit.");
+      await patchServer((sn) => { const x = findVisit(sn, op.visitId); if (!x) return; x.vjobs = x.vjobs || []; const i = x.vjobs.findIndex((q) => q.id === j.id); if (i >= 0) x.vjobs[i] = { ...x.vjobs[i], ...j }; else x.vjobs.push({ ...j }); });
+      return done(op);
+    }
+
+    // ---- Add Unit: put a saved unit (or a brand-new one) on the visit. Saved on the phone first, sent when online. --------
+    async function addUnitToVisit(visitId, spec) {
+      const s = await server(), x = findVisit(s, visitId); if (!x) return { ok: false, message: "Visit not found on the phone." };
+      if (visitLocked(x)) return { ok: false, message: "This visit is locked, so units can't be added." };
+      const view1 = (await view()).find((q) => q.visit.id === visitId) || x;
+      const n = spec.newEq || null, d = spec.display || {}, eqId = n ? uuid() : spec.equipmentId;
+      if (!eqId) return { ok: false, message: "Choose the equipment." };
+      if (!n && view1.jobs.some((j) => j.equipment && j.equipment.id === eqId)) return { ok: true, already: true };
+      const user = getUser() || {}, jobId = uuid(), at = now();
+      await putOp({ opId: "unit:" + jobId, type: "unit", visitId, jobId, equipmentId: eqId, newEq: n, display: d, clientId: x.visit.client_id || null, by: user.id || null, byName: user.name || null, at, createdAt: at, state: "pending", error: null });
+      touched(); return { ok: true, added: true, jobId };
+    }
+    // Edit a unit that was added from the phone on this visit (model, serial ending, year, sublocation).
+    async function editUnit(visitId, jobId, f) {
+      const s = await server(), x = findVisit(s, visitId); if (!x) throw new Error("Visit not found on the phone.");
+      if (visitLocked(x)) throw new Error("This visit is locked, so units can't be changed.");
+      const fields = { model: norm(String(f.model || "").trim()), serial_number: norm(String(f.serial_number || "").trim()), install_year: f.install_year ? Number(f.install_year) : null, sublocation: String(f.sublocation || "").trim() };
+      const user = getUser() || {}, at = now(), pend = getOp("unit:" + jobId);
+      if (pend) {   // not sent yet: change the new unit itself
+        pend.newEq = { ...pend.newEq, model: fields.model || pend.newEq.model, last4: fields.serial_number, year: fields.install_year, sublocation: fields.sublocation };
+        pend.display = { ...pend.display, model: fields.model, serial_number: fields.serial_number, install_year: fields.install_year, sublocation: fields.sublocation, name: [pend.display.brand, fields.model].filter(Boolean).join(" ") || pend.display.name };
+        await putOp(pend); touched(); return true;
+      }
+      const j = x.jobs.find((q) => q.id === jobId); if (!j || !j.equipment) throw new Error("This unit is not on the phone any more. Sync and try again.");
+      const old = getOp("uedit:" + jobId);
+      await putOp({ opId: "uedit:" + jobId, type: "uedit", visitId, jobId, equipmentId: j.equipment.id, fields, by: user.id || null, byName: user.name || null, at, createdAt: old ? old.createdAt : at, state: "pending", error: null });
+      touched(); return true;
+    }
+    async function pushUnit(op) {
+      const missing = "The database needs the latest update (migration 049) before added units can sync.";
+      const vr = await visitRow(op.visitId, "state,dispatch_status,client_id,technician_id,visit_date");
+      if (vr.error) throw vr.error;
+      if (!vr.data) return hold(op, "gone", "This visit is no longer assigned to you.");
+      if (["approved", "invoiced", "cancelled"].includes(vr.data.state) || vr.data.dispatch_status === "cancelled") return hold(op, "locked", "This visit is already " + vr.data.state + ". The unit was not added.");
+      const cid = vr.data.client_id || op.clientId, n = op.newEq;
+      const have = await sb.from("service_jobs").select("id").eq("id", op.jobId).maybeSingle();
+      if (have.error) throw have.error;
+      if (have.data) return done(op);   // an earlier try already worked
+      if (n) {
+        const ex = await sb.from("equipment").select("id").eq("id", op.equipmentId).maybeSingle();
+        if (ex.error) throw ex.error;
+        if (!ex.data) {
+          let brandId = null;
+          if (n.brand) {
+            const b = await sb.from("equipment_brands").select("id").ilike("name", n.brand).limit(1); if (b.error) throw b.error;
+            brandId = b.data && b.data[0] && b.data[0].id;
+            if (!brandId) { const i = await sb.from("equipment_brands").insert({ name: n.brand }).select("id").single(); if (i.error) throw i.error; brandId = i.data.id; }
+          }
+          let subId = null;
+          if (n.sublocation) {
+            const f = await sb.from("sublocations").select("id").eq("client_id", cid).ilike("name", n.sublocation).limit(1); if (f.error) throw f.error;
+            subId = f.data && f.data[0] && f.data[0].id;
+            if (!subId) { const i = await sb.from("sublocations").insert({ client_id: cid, name: n.sublocation }).select("id").single(); if (i.error) throw i.error; subId = i.data.id; }
+          }
+          const row = { id: op.equipmentId, name: [n.brand, n.model].filter(Boolean).join(" "), client_id: cid, brand_id: brandId, category_id: n.categoryId || null, model: n.model, serial_number: n.last4 || null, install_year: n.year || null, sublocation_id: subId };
+          let w = await sb.from("equipment").insert({ ...row, created_by: op.by, created_by_name: op.byName, updated_by: op.by, updated_by_name: op.byName });
+          if (w.error && isMissingCol(w.error)) w = await sb.from("equipment").insert(row);
+          if (w.error) { if (w.error.code === "23505") return hold(op, "changed", "That sublocation already has a unit registered. Remove this unit and pick the saved one instead."); if (isDenied(w.error)) return hold(op, "denied", "You are not allowed to create equipment."); throw w.error; }
+        }
+      }
+      const dup = await sb.from("service_jobs").select("id").eq("visit_id", op.visitId).eq("equipment_id", op.equipmentId).limit(1);
+      if (dup.error) throw dup.error;
+      if (dup.data && dup.data.length) return done(op);   // the website already put this unit on the visit
+      const row = { id: op.jobId, visit_id: op.visitId, equipment_id: op.equipmentId, client_id: cid, technician_id: vr.data.technician_id || op.by || null, visit_date: vr.data.visit_date || null };
+      let ins = await sb.from("service_jobs").insert({ ...row, added_by: op.by, added_by_name: op.byName, added_at: op.at, updated_by: op.by, updated_by_name: op.byName });
+      if (ins.error && isMissingCol(ins.error)) ins = await sb.from("service_jobs").insert(row);
+      if (ins.error) { if (isDenied(ins.error)) return hold(op, "denied", "You are not allowed to add units to this visit."); throw ins.error; }
+      return done(op);
+    }
+    async function pushUnitEdit(op) {
+      const f = op.fields;
+      let sub = null;
+      if (f.sublocation) {
+        const vr = await visitRow(op.visitId, "client_id"); if (vr.error) throw vr.error;
+        const cid = vr.data && vr.data.client_id;
+        const q = await sb.from("sublocations").select("id").eq("client_id", cid).ilike("name", f.sublocation).limit(1); if (q.error) throw q.error;
+        sub = q.data && q.data[0] && q.data[0].id;
+        if (!sub) { const i = await sb.from("sublocations").insert({ client_id: cid, name: f.sublocation }).select("id").single(); if (i.error) throw i.error; sub = i.data.id; }
+      }
+      const patch = { model: f.model, serial_number: f.serial_number, install_year: f.install_year, sublocation_id: sub };
+      let w = await sb.from("equipment").update({ ...patch, updated_by: op.by, updated_by_name: op.byName }).eq("id", op.equipmentId).select("id");
+      if (w.error && isMissingCol(w.error)) w = await sb.from("equipment").update(patch).eq("id", op.equipmentId).select("id");
+      if (w.error) { if (w.error.code === "23505") return hold(op, "changed", "That sublocation already has a unit registered."); if (isDenied(w.error)) return hold(op, "denied", "You are not allowed to change this unit."); throw w.error; }
+      if (!w.data || !w.data.length) return hold(op, "gone", "This unit no longer exists.");
+      const a = await sb.from("service_jobs").update({ updated_by: op.by, updated_by_name: op.byName, updated_at: op.at }).eq("id", op.jobId); if (a.error && !isMissingCol(a.error)) { /* the stamp is a bonus: the unit itself was saved */ }
+      return done(op);
     }
 
     async function startVisit(visitId, at) {
@@ -428,10 +558,14 @@
         qid = r.data.id;
         if (r.data.status === "approved") return hold(op, "locked", "The manager already approved this quotation. Your change was not sent.");
         if (op.base !== UNKNOWN && (r.data.updated_at || null) !== (op.base || null) && r.data.total !== q.total) return hold(op, "changed", "The website has a different quotation for this visit.", { serverUpdatedAt: r.data.updated_at, serverTotal: r.data.total });
-        const w = await sb.from("quotations").update({ ...body, status: r.data.status === "returned" ? "returned" : r.data.status }).eq("id", qid).select("id");
+        const upBody = { ...body, status: r.data.status === "returned" ? "returned" : r.data.status };
+        let w = await sb.from("quotations").update({ ...upBody, updated_by_name: q.updated_by_name }).eq("id", qid).select("id");
+        if (w.error && isMissingCol(w.error)) w = await sb.from("quotations").update(upBody).eq("id", qid).select("id");   // database without migration 049: no names yet
         if (w.error) { if (isDenied(w.error)) return hold(op, "denied", "You are not allowed to change this quotation."); throw w.error; }
       } else {
-        const ins = await sb.from("quotations").insert({ id: q.id, visit_id: op.visitId, status: "saved", ...body });
+        const insBody = { id: q.id, visit_id: op.visitId, status: "saved", ...body };
+        let ins = await sb.from("quotations").insert({ ...insBody, created_by_name: q.created_by_name, updated_by_name: q.updated_by_name, created_at: q.created_at });
+        if (ins.error && isMissingCol(ins.error)) ins = await sb.from("quotations").insert(insBody);
         if (ins.error) {
           if (ins.error.code === "23505") return;   // another copy was created a moment ago: look again next time (never a duplicate)
           if (isDenied(ins.error)) return hold(op, "denied", "You are not allowed to save a quotation here.");
@@ -482,6 +616,9 @@
           else if (op.type === "status") await pushStatus(op);
           else if (op.type === "photo") await pushPhoto(op);
           else if (op.type === "quote") await pushQuote(op);
+          else if (op.type === "vjob") await pushVisitJob(op);
+          else if (op.type === "unit") await pushUnit(op);
+          else if (op.type === "uedit") await pushUnitEdit(op);
           else await delOp(op.opId);
           if (getOp(op.opId) && op.state === "pending") { op.error = null; }
         } catch (e) {
@@ -552,7 +689,9 @@
       // Quotations (one per visit), the price list and the discount rules. Kept as is if the database has no quotation tables yet.
       let quoteRows = [], quotePrices = prev.quotePrices || [], quoteCfg = prev.quoteCfg || null, quoteOk = true;
       if (ids.length && caps.quote !== false) {
-        const qr = await sb.from("quotations").select("id,visit_id,client_id,quote_type,prepay,status,subtotal,discount_pct,discount_amount,minimum_adjust,total,remarks,review_notes,updated_at,quotation_lines(id,item_id,name,qty,unit_price,amount,sort_order)").in("visit_id", ids);
+        const QCOLS = "id,visit_id,client_id,quote_type,prepay,status,subtotal,discount_pct,discount_amount,minimum_adjust,total,remarks,review_notes,updated_at,quotation_lines(id,item_id,name,qty,unit_price,amount,sort_order)";
+        let qr = caps.quoteNames === false ? { error: { code: "42703" } } : await sb.from("quotations").select(QCOLS.replace("updated_at,", "updated_at,created_at,created_by_name,updated_by_name,")).in("visit_id", ids);
+        if (qr.error && isMissingCol(qr.error)) { caps.quoteNames = false; qr = await sb.from("quotations").select(QCOLS).in("visit_id", ids); }
         if (qr.error) { if (isMissingTable(qr.error) || isMissingCol(qr.error)) { caps.quote = false; quoteOk = false; } else throw qr.error; }
         else quoteRows = qr.data || [];
         if (quoteOk) {
@@ -562,6 +701,27 @@
           if (!cf.error) { quoteCfg = {}; for (const c of cf.data || []) quoteCfg[c.key] = c.value; }
         }
       }
+      // Jobs added under each visit, who added each unit, and the lists the phone needs to add a unit while offline.
+      let vjobRows = null;
+      if (ids.length && caps.vjobs !== false) {
+        const vr2 = await sb.from("visit_jobs").select("id,visit_id,title,details,created_by,created_by_name,created_at,updated_by,updated_by_name,updated_at").in("visit_id", ids).order("created_at");
+        if (vr2.error) { if (isMissingTable(vr2.error) || isMissingCol(vr2.error)) caps.vjobs = false; else throw vr2.error; } else vjobRows = vr2.data || [];
+      }
+      let audit = [];
+      if (ids.length && caps.jobAudit !== false) {
+        const ar = await sb.from("service_jobs").select("id,added_by_name,added_at,updated_by_name").in("visit_id", ids);
+        if (ar.error) { if (isMissingCol(ar.error)) caps.jobAudit = false; } else audit = ar.data || [];
+      }
+      let catalog = prev.catalog || { equip: [], brands: [], cats: [] };
+      try {
+        const cids = [...new Set(visits.map((v) => v.client_id).filter(Boolean))];
+        if (cids.length) {
+          const [eqr, br, ct] = await Promise.all([
+            sb.from("equipment").select("id,name,model,serial_number,install_year,client_id,equipment_brands(name),equipment_categories(name),sublocations(name)").in("client_id", cids).eq("status", "active").order("name").limit(3000),
+            sb.from("equipment_brands").select("id,name").order("name"), sb.from("equipment_categories").select("id,name").order("name")]);
+          if (!eqr.error && !br.error && !ct.error) catalog = { equip: eqr.data || [], brands: br.data || [], cats: ct.data || [] };
+        }
+      } catch (e) { /* the lists stay as they were; adding a unit still works from the last copy */ }
       const have = new Map();
       for (const x of prev.visits) for (const p of x.photos || []) have.set(p.id, p);
       const need = photoRows.filter((p) => !have.has(p.id)).map((p) => p.id);
@@ -572,11 +732,12 @@
       }
       const out = visits.map((v) => ({
         visit: v,
-        jobs: jobs.filter((j) => j.visit_id === v.id).map((j) => ({ id: j.id, equipment: j.equipment, checklist_lines: j.checklist_lines || [], diagnosis: j.diagnosis ?? null, work_performed: j.work_performed ?? [], recommendations: j.recommendations ?? [], completed_at: j.completed_at ?? null, completed_by: j.completed_by ?? null, completed_by_name: j.completed_by_name ?? null, updated_at: j.updated_at || null })),
+        jobs: jobs.filter((j) => j.visit_id === v.id).map((j) => ({ id: j.id, equipment: j.equipment, checklist_lines: j.checklist_lines || [], diagnosis: j.diagnosis ?? null, work_performed: j.work_performed ?? [], recommendations: j.recommendations ?? [], completed_at: j.completed_at ?? null, completed_by: j.completed_by ?? null, completed_by_name: j.completed_by_name ?? null, updated_at: j.updated_at || null, ...(() => { const a = audit.find((q) => q.id === j.id); return a ? { added_by_name: a.added_by_name || null, added_at: a.added_at || null, updated_by_name: a.updated_by_name || null } : {}; })() })),
+        vjobs: vjobRows ? vjobRows.filter((r) => r.visit_id === v.id) : ((prev.visits.find((p) => p.visit.id === v.id) || {}).vjobs || []),
         photos: photoRows.filter((p) => p.visit_id === v.id && have.has(p.id)).map((p) => ({ id: p.id, job_id: p.job_id || null, image: have.get(p.id).image, created_at: p.created_at })),
         quote: (() => { const q = quoteRows.find((r) => r.visit_id === v.id); if (!q) return null; const { quotation_lines, ...rest } = q; return { ...rest, lines: (quotation_lines || []).slice().sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0)) }; })(),
       }));
-      await saveServer({ userId: me.id, pulledAt: now(), visits: out, quotePrices, quoteCfg });
+      await saveServer({ userId: me.id, pulledAt: now(), visits: out, quotePrices, quoteCfg, catalog });
       // Changes waiting for a visit that is no longer on this phone cannot be sent: tell the technician.
       for (const op of ops.slice()) {
         const vid = op.visitId || (op.photo && op.photo.visit_id);
@@ -659,6 +820,7 @@
       await sync("units").catch(() => {});
       return { ok: true, added: true };
     }
+    async function unitCatalog() { return (await server()).catalog || { equip: [], brands: [], cats: [] }; }
     async function quoteSetup() { const s = await server(); return { prices: s.quotePrices || [], cfg: s.quoteCfg || null }; }
     async function init() {
       await loadOps();
@@ -672,7 +834,7 @@
     }
     async function reset() { clearT(retryHandle); clearT(debounceHandle); ops = []; lastSyncedAt = null; lastError = null; await store.clearAll(); emit(); }
 
-    return { addClientUnits, addEquipmentToVisit, setAuto, init, view, saveQuotation, quoteSetup, setLine, saveFindings, saveJobFindings, setJobDone, jobSaveState, startVisit, submitVisit, addPhoto, sync, status, onChange, conflicts, resolve, reset, loadOps, _ops: () => ops.slice(), _caps: () => caps, UNKNOWN, LOCKED };
+    return { saveVisitJob, addUnitToVisit, editUnit, unitCatalog, addClientUnits, addEquipmentToVisit, setAuto, init, view, saveQuotation, quoteSetup, setLine, saveFindings, saveJobFindings, setJobDone, jobSaveState, startVisit, submitVisit, addPhoto, sync, status, onChange, conflicts, resolve, reset, loadOps, _ops: () => ops.slice(), _caps: () => caps, UNKNOWN, LOCKED };
   }
 
   const api = { create, UNKNOWN, LOCKED, FIELDS, JOB_FIELDS };

@@ -1922,6 +1922,7 @@
       syncStamp(true, "", false);
       let qsig = "";
       if (route === "visits") { try { const qr = await db.from("quotations").select("id,updated_at,status").limit(3000); if (!qr.error) qsig = ";Q" + (qr.data || []).map((x) => `${x.id}|${x.updated_at}|${x.status}`).sort().join(";"); } catch (e) { qsig = ""; } }
+      if (route === "visits") { try { const a = await db.from("visit_jobs").select("id,updated_at").limit(3000); if (!a.error) qsig += ";J" + (a.data || []).map((x) => `${x.id}|${x.updated_at}`).sort().join(";"); const u = await db.from("service_jobs").select("id").limit(10000); if (!u.error) qsig += ";U" + (u.data || []).length; } catch (e) { /* the next check tries again */ } }
       const sig = route === "equipment" ? (r.data || []).map((e) => `${e.id}|${e.name}|${e.model}|${e.serial_number}|${e.status}|${e.sublocation_id}|${e.client_id}`).sort().join(";")
         : (r.data || []).map((v) => `${v.id}|${v.updated_at}|${v.state}|${v.dispatch_status}`).sort().join(";") + qsig;
       const had = liveSig[route]; liveSig[route] = sig;
@@ -2257,7 +2258,7 @@
     if (v.dispatch_status === "scheduled" || v.technician_id || v.technician_name) return "scheduled";
     return "unscheduled";
   }
-  const vsUi = { rows: null, inv: new Map(), q: "", tech: "", status: "", client: "", from: "", to: "", sort: { key: "when", dir: -1 }, sel: null, techs: [], clientList: [], jobs: new Map(), quotes: new Map(), open: new Set() };
+  const vsUi = { rows: null, inv: new Map(), q: "", tech: "", status: "", client: "", from: "", to: "", sort: { key: "when", dir: -1 }, sel: null, techs: [], clientList: [], jobs: new Map(), quotes: new Map(), vjobs: new Map(), open: new Set() };
   const vsWhenKey = (v) => v.scheduled_at || v.visit_date || "";
   const vsStage = (v) => visitStage(v, vsUi.inv.get(v.id));
   async function vsLoad(force) {
@@ -2350,7 +2351,7 @@
         const work = v.work_done || (Array.isArray(v.work_performed) ? v.work_performed.join("; ") : "");
         if (v.diagnosis || work) notes.push(`<div class="vs-note">${v.diagnosis ? `<p>${esc(v.diagnosis)}</p>` : ""}${work ? `<p>${esc(work)}</p>` : ""}</div>`);
       }
-      const eq = jobs === null ? `<div class="vs-t">Loading equipment…</div>` : jobs.length ? jobs.map((j) => `<div class="vs-eq"><b>${esc(j.equipment?.name || "Unit")}</b> <span class="vs-t">${esc([j.equipment?.model, j.equipment?.sublocations?.name].filter(Boolean).join(" · "))}</span>${j.completed_at ? ` <span class="ds-badge ok">Done</span>` : ` <span class="ds-badge">Pending</span>`}</div>`).join("") : `<div class="vs-t">No equipment is linked to this visit yet.</div>`;
+      const eq = jobs === null ? `<div class="vs-t">Loading equipment…</div>` : jobs.length ? jobs.map((j) => `<div class="vs-eq"><b>${esc(j.equipment?.name || "Unit")}</b> <span class="vs-t">${esc([j.equipment?.model, j.equipment?.sublocations?.name].filter(Boolean).join(" · "))}</span>${j.completed_at ? ` <span class="ds-badge ok">Done</span>` : ` <span class="ds-badge">Pending</span>`}${j.added_at ? `<div class="vs-t">${esc(vsWho("Added by", j.added_by_name, j.added_at))}${j.updated_by_name && j.updated_by_name !== j.added_by_name ? " · " + esc("Edited by " + j.updated_by_name) : ""}</div>` : ""}</div>`).join("") : `<div class="vs-t">No equipment is linked to this visit yet.</div>`;
       const inv = vsUi.inv.get(v.id), when = vsWhenKey(v);
       const row = (ico, label, body) => `<div class="vs-kv"><span class="vs-kico">${ico}</span><div><small>${label}</small>${body}</div></div>`;
       // Who did the visit: the assigned technician, the name saved on the visit, or whoever finished the units on the phone.
@@ -2369,6 +2370,7 @@
         ${v.review_notes && stage === "in_progress" ? kv("Changes requested", esc(v.review_notes)) : ""}
         ${inv ? kv("Invoice", `${esc(inv.number || "")} · ${esc(inv.status === "paid" ? "Paid" : inv.status === "unpaid" ? "Sent" : "Draft")}`) : ""}
         <div class="vs-notes"><h3>Technician Notes</h3>${notes.length ? notes.join("") : `<div class="vs-t">${stage === "scheduled" ? "The technician has not started this visit yet." : "No notes recorded yet."}</div>`}</div>
+        ${vsJobsBlock(vsUi.vjobs.get(v.id))}
         ${qxBlock(vsUi.quotes.get(v.id))}
         </div>
         <div class="vm-foot vs-pact">${vsActions(v, stage, false)}</div></div>`;
@@ -2377,11 +2379,16 @@
     };
     draw(vsUi.jobs.has(id) ? vsUi.jobs.get(id) : null);
     if (!vsUi.jobs.has(id)) {
-      const cols = ["id,diagnosis,work_performed,recommendations,completed_at,completed_by_name,equipment(name,model,sublocations(name))", "id,diagnosis,work_performed,recommendations,equipment(name,model,sublocations(name))", "id,equipment(name,model,sublocations(name))"];
+      const cols = ["id,diagnosis,work_performed,recommendations,completed_at,completed_by_name,added_by_name,added_at,updated_by_name,equipment(name,model,sublocations(name))", "id,diagnosis,work_performed,recommendations,completed_at,completed_by_name,equipment(name,model,sublocations(name))", "id,diagnosis,work_performed,recommendations,equipment(name,model,sublocations(name))", "id,equipment(name,model,sublocations(name))"];
       const r = await dspTry(cols, (c) => db.from("service_jobs").select(c).eq("visit_id", id));
       const jobs = (r.data || []).sort((a, b) => (a.equipment?.sublocations?.name || "").localeCompare(b.equipment?.sublocations?.name || "") || (a.equipment?.name || "").localeCompare(b.equipment?.name || ""));
       vsUi.jobs.set(id, jobs);
       if (vsUi.sel === id) draw(jobs);
+    }
+    if (!vsUi.vjobs.has(id)) {
+      let vj = [], ok = true; try { const r = await db.from("visit_jobs").select("id,title,details,created_by_name,created_at,updated_by_name,updated_at").eq("visit_id", id).order("created_at"); if (r.error) ok = false; else vj = r.data || []; } catch (e) { ok = false; }
+      vsUi.vjobs.set(id, ok ? vj : undefined);
+      if (ok && vj.length && vsUi.sel === id) draw(vsUi.jobs.get(id) || []);
     }
     if (!vsUi.quotes.has(id)) {
       let q = null; try { q = await qxLoadQuote(id); } catch (e) { q = null; }
@@ -2390,7 +2397,7 @@
     }
   }
   function vsClosePanel() { vsUi.sel = null; const p = document.getElementById("vs-panel"); if (p) p.hidden = true; document.body.style.overflow = ""; vsPaintTable(); }
-  async function vsRefresh(keep) { vsUi.jobs.clear(); vsUi.quotes.clear(); await vsLoad(true); vsPaintTop(); vsPaintTable(); if (keep && vsUi.sel) vsOpenPanel(vsUi.sel); else if (document.getElementById("vs-panel")) vsClosePanel(); }
+  async function vsRefresh(keep) { vsUi.jobs.clear(); vsUi.quotes.clear(); vsUi.vjobs.clear(); await vsLoad(true); vsPaintTop(); vsPaintTable(); if (keep && vsUi.sel) vsOpenPanel(vsUi.sel); else if (document.getElementById("vs-panel")) vsClosePanel(); }
   async function vsAct(act, id, btn) {
     const v = (vsUi.rows || []).find((x) => x.id === id); if (!v) return;
     const reviewer = async () => (await db.auth.getUser()).data?.user?.id || null;
@@ -2730,6 +2737,14 @@
     });
   }
 
+  // ----- Visits: who added / changed what, and the jobs added on the phone -----
+  const vsStamp = (iso) => (iso ? new Date(iso).toLocaleString("en", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) : "");
+  const vsWho = (verb, name, iso) => `${verb} ${name || "Technician"}${iso ? " · " + vsStamp(iso) : ""}`;
+  function vsJobsBlock(list) {
+    if (list === undefined) return "";
+    const rows = (list || []).map((j) => `<div class="vs-note"><b>${esc(j.title)}</b>${j.details ? `<p>${esc(j.details)}</p>` : ""}<div class="vs-t">${esc(vsWho("Added by", j.created_by_name, j.created_at))}${j.updated_by_name && j.updated_at !== j.created_at ? "<br>" + esc(vsWho("Edited by", j.updated_by_name, j.updated_at)) : ""}</div></div>`).join("");
+    return `<div class="vs-notes"><h3>Jobs added (${(list || []).length})</h3>${rows || `<div class="vs-t">No extra jobs were added to this visit.</div>`}</div>`;
+  }
   // ----- Visits: quotation block in the visit panel -----
   function qxBlock(q) {
     if (!q) return "";
@@ -2738,6 +2753,7 @@
     return `<div class="vs-notes"><h3>Quotation <span class="qx-pill ${esc(q.status)}">${esc(qxStatusLabel(q.status))}</span> <span class="vs-t" style="font-weight:400">${esc(qxTypeLabel(q.quote_type))}${q.prepay ? " · quarterly prepay" : ""}</span></h3>
       <table class="qx-lines"><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Price</th><th class="r">Amount</th></tr></thead><tbody>${rows || `<tr><td colspan="4" class="vs-t">No items.</td></tr>`}</tbody></table>
       <div class="qx-sum"><div><span>Sub-total</span><span>${esc(qxPeso(q.subtotal))}</span></div>${Number(q.discount_amount) ? `<div><span>Discount (${esc(String(q.discount_pct))}%${q.prepay ? " + prepay" : ""})</span><span>−${esc(qxPeso(q.discount_amount))}</span></div>` : ""}${Number(q.minimum_adjust) ? `<div><span>Minimum charge adjustment</span><span>+${esc(qxPeso(q.minimum_adjust))}</span></div>` : ""}<div class="tot"><span>Total</span><span>${esc(qxPeso(q.total))}</span></div></div>
+      ${q.created_by_name || q.updated_by_name ? `<div class="vs-t" style="margin-top:8px">${esc(vsWho("Created by", q.created_by_name, q.created_at))}${q.updated_by_name && q.updated_at !== q.created_at ? "<br>" + esc(vsWho("Updated by", q.updated_by_name, q.updated_at)) : ""}</div>` : ""}
       ${q.remarks ? `<div class="vs-t" style="margin-top:8px">Remarks: ${esc(q.remarks)}</div>` : ""}${q.status === "returned" && q.review_notes ? `<div class="vs-t" style="margin-top:6px">Returned: ${esc(q.review_notes)}</div>` : ""}
       ${mgr && open ? `<div class="qx-row-act"><button type="button" class="btn ghost" data-vs-act="q-edit" data-vid="${esc(q.visit_id)}">Edit quotation</button><button type="button" class="btn ghost" data-vs-act="q-return" data-vid="${esc(q.visit_id)}">Return for revision</button><button type="button" class="btn primary" data-vs-act="q-approve" data-vid="${esc(q.visit_id)}">Approve quotation</button></div>` : !mgr && open ? `<div class="vs-t" style="margin-top:8px">A manager reviews and approves this quotation.</div>` : ""}</div>`;
   }
@@ -2820,7 +2836,10 @@
         keep(); const ls = E.sets[E.type].filter((l) => l.item_id || l.name);
         if (!ls.length) { $("#qxerr").textContent = "Add at least one item."; return; }
         const rr = window.QuoteCalc.calc(E.type, ls.map((l) => ({ qty: l.qty, unit_price: l.unit_price })), E.type === "retainer" && E.prepay, qxCfg());
-        const up = await db.from("quotations").update({ quote_type: E.type, prepay: E.type === "retainer" && E.prepay, remarks: E.remarks.trim() || null, subtotal: rr.subtotal, discount_pct: rr.discount_pct, discount_amount: rr.discount_amount, minimum_adjust: rr.minimum_adjust, total: rr.total }).eq("id", q.id).neq("status", "approved").select("id");
+        const upBody = { quote_type: E.type, prepay: E.type === "retainer" && E.prepay, remarks: E.remarks.trim() || null, subtotal: rr.subtotal, discount_pct: rr.discount_pct, discount_amount: rr.discount_amount, minimum_adjust: rr.minimum_adjust, total: rr.total };
+        const myName = (typeof me !== "undefined" && me && (me.full_name || me.email)) || null;
+        let up = await db.from("quotations").update({ ...upBody, updated_by_name: myName }).eq("id", q.id).neq("status", "approved").select("id");
+        if (up.error && /updated_by_name|column/i.test(up.error.message || "")) up = await db.from("quotations").update(upBody).eq("id", q.id).neq("status", "approved").select("id");
         if (up.error) { $("#qxerr").textContent = up.error.message; return; }
         if (!up.data?.length) { $("#qxerr").textContent = "This quotation was approved meanwhile and can't be edited."; return; }
         const del = await db.from("quotation_lines").delete().eq("quotation_id", q.id); if (del.error) { $("#qxerr").textContent = del.error.message; return; }

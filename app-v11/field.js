@@ -126,6 +126,8 @@
     tab: "jobs",
     ad: null,         // Add/Delete tab data
     newJob: null,     // "+ New Service Job" screen
+    vjobs: null,      // "Add Job" screen: jobs added under one visit { visitId, edit: null | "new" | id }
+    uedit: null,      // edit a unit added from the phone { visitId, jobId }
     addEq: null,      // "+ Add Equipment" screen: { visitId, mode: "saved" | "new", data }
     auto: true,       // automatic sync on/off
     formVisit: null, formJob: null,   // unit form: visit id + service job id (ids, not list positions, so a background sync cannot shift them)
@@ -667,7 +669,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
           ? `<div class="jd-ufoot is-done"><div class="jd-done-info"><b>Done</b> · ${esc(j.completed_by_name || "Technician")}${doneAt ? " · " + esc(doneAt) : ""}${j._donePending ? ` <span class="pend-tag">● not sent</span>` : ""}${j._doneConflict ? ` <span class="pend-tag bad">⚠ check</span>` : ""}</div>${locked ? "" : `<button type="button" class="jd-reopen" data-reopen="${esc(vid)}:${esc(j.id)}">Reopen</button>`}</div>`
           : "";
         // A submitted visit can still have units marked done by a reviewer (manager / senior technician).
-        const mark = !isDone && (!locked || (stage === "review" && canManageEquip())) ? `<button type="button" class="jd-markdone" data-markdone="${esc(vid)}:${esc(j.id)}" aria-label="Mark ${esc(eq?.name || "unit")} done">✓ Mark Done</button>` : "";
+        const mark = !isDone && !j._unitPending && (!locked || (stage === "review" && canManageEquip())) ? `<button type="button" class="jd-markdone" data-markdone="${esc(vid)}:${esc(j.id)}" aria-label="Mark ${esc(eq?.name || "unit")} done">✓ Mark Done</button>` : "";
         return `<div class="jd-ucard ${isDone ? "jd-unit-done" : ""}"><div class="jd-urow"><button class="jd-unit-row" data-vunit="${esc(vid)}:${esc(j.id)}"
           data-equip-id="${esc(eq?.id || "")}"
           data-equip-name="${esc(eq?.name || "")}"
@@ -676,8 +678,9 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
           <div>
             <div class="jd-unit-name">${esc(eq?.name)}</div>
             <div class="jd-unit-sub">${esc(eq?.model || "")} · ···${esc(String(eq?.serial_number || "").slice(-4))}${pend || j._pending ? ` · <span class="pend-tag">● not sent</span>` : ""}</div>
+            ${j.added_at ? `<div class="jd-unit-sub">${esc(whoWhen("Added by", j.added_by_name, j.added_at))}${j.updated_by_name && j.updated_by_name !== j.added_by_name ? " · " + esc("Edited by " + j.updated_by_name) : ""}</div>` : ""}
           </div>
-        </button><div class="jd-uside"><span class="jd-state ${isDone ? "is-done" : "is-pending"}">${isDone ? "✅ Done" : "○ Pending"}</span>${mark}</div></div>${foot}</div>`;
+        </button><div class="jd-uside"><span class="jd-state ${isDone ? "is-done" : "is-pending"}">${isDone ? "✅ Done" : "○ Pending"}</span>${mark}</div></div>${j.added_at && !locked ? `<div class="jd-ufoot"><button type="button" class="jd-reopen" data-uedit="${esc(vid)}:${esc(j.id)}">Edit unit</button></div>` : ""}${foot}</div>`;
       }).join("");
       return `<div class="unit-sub-hd">${esc(loc.toUpperCase())} · ${locDone}/${all.length} done</div>${rows}`;
     }).join("");
@@ -700,8 +703,8 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
         ${info ? `<div class="jd-info">${info}</div>` : ""}
         <div class="jd-status-row">${statusBadge(v)} <span class="jd-progress">${done} of ${total} units done · ${pct}%</span></div>
       </div>
-      <div class="jd-actions"><button type="button" class="jd-act nj-open" data-newjob="${esc(v.client_id || "")}">${QI.plus}<span>Add Job</span></button>${st.user ? `<button type="button" class="jd-act" data-goadd="${esc(v.id)}">${QI.plus}<span>Add Unit</span></button>` : ""}<button type="button" class="jd-act jd-act-q" data-quote="${esc(vid)}">${QI.doc}<span>Quotation</span></button></div>
-      ${quoteBarHtml(x.quote)}
+      <div class="jd-actions"><button type="button" class="jd-act nj-open" data-vjobs="${esc(vid)}">${QI.plus}<span>Add Job</span></button>${st.user ? `<button type="button" class="jd-act" data-goadd="${esc(v.id)}">${QI.plus}<span>Add Unit</span></button>` : ""}<button type="button" class="jd-act jd-act-q" data-quote="${esc(vid)}">${QI.doc}<span>Quotation</span></button></div>
+      ${vjobsBarHtml(x)}${quoteBarHtml(x.quote)}
       ${stage === "returned" ? `<div class="jd-review-notes">↩ <b>Reviewer notes:</b><br>${esc(v.review_notes)}</div>` : ""}
       ${total > 0 ? `<div class="jd-units-hd jd-eqhd"><span>Equipment (${total})</span></div>${filterBar}<div class="jd-units">${equipRows || `<div class="notice">${emptyMsg}</div>`}</div>` : `<div class="notice">No equipment is linked to this visit yet.<br><button class="btn teal" style="margin-top:10px" data-addunits="${esc(v.id)}">Load this client's equipment</button><div class="sub" id="addunits-msg" style="margin-top:8px"></div></div>`}
       ${!canSubmit && !locked && total > 0 ? `<div class="sub" style="color:#6b7587;margin:8px 2px">Tap Mark Done on each unit to submit this visit (${done} of ${total} done).</div>` : ""}
@@ -720,10 +723,23 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   };
   const peso = (n) => window.QuoteCalc.peso(n);
   const QSTATUS = { saved: ["Quotation Saved", "ok"], submitted: ["Quotation Submitted", "ok"], approved: ["Quotation Approved", "ok"], returned: ["Quotation Returned. Tap to revise", "warn"] };
+  // "Name · 22 Dec, 4:10 PM": who made or last changed an entry, and when (saved on the phone at that moment, so it is right even when offline).
+  const stampOf = (iso) => (iso ? new Date(iso).toLocaleString("en", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
+  const whoWhen = (verb, name, iso) => `${verb} ${name || "Technician"}${iso ? " · " + stampOf(iso) : ""}`;
+  function quoteWho(q) {
+    if (!q) return "";
+    const made = whoWhen("Created by", q.created_by_name, q.created_at), upd = q.updated_by_name && q.updated_at && q.updated_at !== q.created_at ? " · " + whoWhen("Updated by", q.updated_by_name, q.saved_at || q.updated_at) : "";
+    return q.created_by_name || q.updated_by_name ? `<div class="sub" style="margin:-4px 2px 10px">${esc(made + upd)}</div>` : "";
+  }
+  function vjobsBarHtml(x) {
+    const list = x.vjobs || []; if (!list.length) return "";
+    const last = list[list.length - 1], pend = list.some((j) => j._pending);
+    return `<button type="button" class="jd-qbar" data-vjobs="${esc(x.visit.id)}"><span class="jd-qchk">${QI.check}</span><b>${list.length} job${list.length > 1 ? "s" : ""} added</b>${pend ? `<small class="pend-tag">● not sent</small>` : ""}<span class="jd-qtot">${esc(last.created_by_name || "")}</span><span class="jd-qgo">›</span></button>`;
+  }
   function quoteBarHtml(q) {
     if (!q) return "";
     const [label, tone] = QSTATUS[q.status] || QSTATUS.saved;
-    return `<button type="button" class="jd-qbar ${tone}" data-quote="${esc(q.visit_id)}"><span class="jd-qchk">${QI.check}</span><b>${esc(label)}</b>${q._pending ? `<small class="pend-tag">● not sent</small>` : ""}<span class="jd-qtot">Total: <b>${esc(peso(q.total))}</b></span><span class="jd-qgo">›</span></button>`;
+    return `<button type="button" class="jd-qbar ${tone}" data-quote="${esc(q.visit_id)}"><span class="jd-qchk">${QI.check}</span><b>${esc(label)}</b>${q._pending ? `<small class="pend-tag">● not sent</small>` : ""}<span class="jd-qtot">Total: <b>${esc(peso(q.total))}</b></span><span class="jd-qgo">›</span></button>` + quoteWho(q);
   }
   const quoteCfgOf = (setup) => { const c = setup.cfg || {}; return { bands: c.retainer_bands || [], retainer: c.retainer_terms || {}, one_time: c.one_time_terms || {} }; };
   const qNewLine = () => ({ id: null, item_id: "", name: "", qty: 1, unit_price: 0 });
@@ -1746,17 +1762,18 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   const eqLast4 = (e) => (e.serial_number ? String(e.serial_number).slice(-4) : "");
   const eqLabel = (e) => `${[eqBrand(e), e.model].filter(Boolean).join(" ") || e.name}${eqLast4(e) ? " · SN ending " + eqLast4(e) : ""}`;
   async function loadAddEq(x) {
-    const cid = x.visit.client_id;
-    const [eq, have, cats, brands] = await Promise.all([
-      sb.from("equipment").select("id,name,model,serial_number,install_year,equipment_brands(name),equipment_categories(name),sublocations(name)").eq("client_id", cid).eq("status", "active").order("name").limit(500),
-      sb.from("service_jobs").select("equipment_id").eq("visit_id", x.visit.id),
-      sb.from("equipment_categories").select("id,name").order("name"),
-      sb.from("equipment_brands").select("id,name").order("name"),
-    ]);
-    const bad = [eq, have, cats, brands].find((r) => r.error);
-    if (bad) throw new Error(bad.error.message);
-    const onJob = new Set((have.data || []).map((j) => j.equipment_id));
-    return { units: (eq.data || []).filter((e) => !onJob.has(e.id)), all: eq.data || [], cats: cats.data || [], brands: brands.data || [] };
+    const cid = x.visit.client_id, onJob = new Set(x.jobs.map((j) => j.equipment && j.equipment.id).filter(Boolean));
+    let eq = null, brands = [], cats = [];
+    if (navigator.onLine) {
+      try {
+        const [e, c, b] = await Promise.all([
+          sb.from("equipment").select("id,name,model,serial_number,install_year,equipment_brands(name),equipment_categories(name),sublocations(name)").eq("client_id", cid).eq("status", "active").order("name").limit(500),
+          sb.from("equipment_categories").select("id,name").order("name"), sb.from("equipment_brands").select("id,name").order("name")]);
+        if (!e.error && !c.error && !b.error) { eq = e.data || []; cats = c.data || []; brands = b.data || []; }
+      } catch (e) { /* offline or a bad connection: use the copy kept on the phone */ }
+    }
+    if (!eq) { const k = await air.unitCatalog(); eq = k.equip.filter((e) => e.client_id === cid); brands = k.brands; cats = k.cats; }
+    return { units: eq.filter((e) => !onJob.has(e.id)), all: eq, cats, brands };
   }
   function addEqView(x, d) {
     const c = x.visit.client_name || x.client?.name || x.visit.clients?.name || "";
@@ -1794,9 +1811,8 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     saveBar.hidden = true;
     const stale = () => !st.addEq;
     if (!st.addEq.data) {
-      page.innerHTML = `<button class="back" data-ae-back>← Back</button><div class="title">Add Equipment</div><div class="notice">${navigator.onLine ? "Loading…" : "Connect to the internet to add equipment."}</div>`;
+      page.innerHTML = `<button class="back" data-ae-back>← Back</button><div class="title">Add Equipment</div><div class="notice">Loading…</div>`;
       page.querySelector("[data-ae-back]").onclick = closeAddEq;
-      if (!navigator.onLine) return;
       try { const d = await loadAddEq(x); if (stale()) return; st.addEq.data = d; }
       catch (e) { if (!stale()) page.innerHTML = `<button class="back" data-ae-back>← Back</button><div class="notice">Could not load equipment. ${esc(e.message || "")}</div>`, page.querySelector("[data-ae-back]").onclick = closeAddEq; return; }
     }
@@ -1816,7 +1832,8 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const add = document.getElementById("ae-add");
     if (add) add.onclick = () => withBusy(add, "Adding…", async () => {
       if (!st.addEq.pick) return aeMsg("Choose the equipment.");
-      done(await air.addEquipmentToVisit(vid, st.addEq.pick), "Equipment added to the job.");
+      const u = d.units.find((e) => e.id === st.addEq.pick);
+      done(await air.addUnitToVisit(vid, { equipmentId: st.addEq.pick, display: u ? { name: u.name, model: u.model, serial_number: u.serial_number, install_year: u.install_year, sublocation: u.sublocations?.name || "", brand: eqBrand(u) } : {} }), "Unit added. It is saved on this phone and shows in the list.");
     });
     const save = document.getElementById("ae-save");
     if (save) save.onclick = () => withBusy(save, "Saving…", async () => {
@@ -1824,33 +1841,87 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       const brand = v("ae-brand"), model = v("ae-model"), last4 = v("ae-serial"), date = v("ae-date"), sub = v("ae-sub"), cid = x.visit.client_id;
       if (!brand || !model) return aeMsg("Enter the brand and model.");
       if (last4 && !/^\d{1,4}$/.test(last4)) return aeMsg("The serial number is the last 4 digits only.");
-      if (!navigator.onLine) return aeMsg("Connect to the internet to save equipment.");
       const same = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
       // No duplicates: the same brand + model (+ serial ending) already saved for this client is reused, not created again.
       const dup = d.all.find((e) => same(eqBrand(e), brand) && same(e.model, model) && (last4 ? eqLast4(e) === last4 : (!eqLast4(e) && same(e.sublocations?.name, sub))));
       if (dup) {
-        const r = await air.addEquipmentToVisit(vid, dup.id);
+        const r = await air.addUnitToVisit(vid, { equipmentId: dup.id, display: { name: dup.name, model: dup.model, serial_number: dup.serial_number, install_year: dup.install_year, sublocation: dup.sublocations?.name || "", brand: eqBrand(dup) } });
         if (!r.ok) return aeMsg(r.message);
         toast(r.already ? "That unit is already on this job." : "That unit was already saved, so it was added to the job."); st.addEq = null; st.jobId = vid; return render();
       }
-      let brandId = d.brands.find((b) => same(b.name, brand))?.id;
-      if (!brandId) { const r = await sb.from("equipment_brands").insert({ name: brand }).select("id").single(); if (r.error) return aeMsg(r.error.message); brandId = r.data.id; }
-      let subId = null;
-      if (sub) {
-        const f = await sb.from("sublocations").select("id").eq("client_id", cid).ilike("name", sub).limit(1);
-        if (f.error) return aeMsg(f.error.message);
-        subId = f.data?.[0]?.id;
-        if (!subId) { const r = await sb.from("sublocations").insert({ client_id: cid, name: sub }).select("id").single(); if (r.error) return aeMsg(r.error.message); subId = r.data.id; }
-      }
-      const row = { name: `${brand} ${model}`, client_id: cid, brand_id: brandId, category_id: v("ae-type") || null, model, serial_number: last4 || null, install_year: date ? Number(date.slice(0, 4)) : null, sublocation_id: subId };
-      const r = await sb.from("equipment").insert(row).select("id").single();
-      if (r.error) return aeMsg(r.error.code === "23505" ? "That sublocation already has a unit registered. Pick the unit from the saved list, or use a different sublocation." : r.error.message);
-      done(await air.addEquipmentToVisit(vid, r.data.id), "New equipment saved and added to the job.");
+      if (sub && d.all.some((e) => same(e.sublocations?.name, sub))) return aeMsg("That sublocation already has a unit registered. Pick the unit from the saved list, or use a different sublocation.");
+      const year = date ? Number(date.slice(0, 4)) : null;
+      done(await air.addUnitToVisit(vid, { newEq: { brand, model, last4, year, categoryId: v("ae-type") || null, sublocation: sub }, display: { name: `${brand} ${model}`, model, serial_number: last4 || null, install_year: year, sublocation: sub, brand } }), "New unit saved on this phone and added to the job.");
     });
   }
   async function refreshAdddel() {
     try { st.ad = await loadAdddel(); } catch (e) { return; }
     if (st.tab === "adddel") { page.innerHTML = adddelView(st.ad); wireAdddel(); }
+  }
+
+  // ---------- Add Job: the jobs added under this visit (list, add, edit). Saved on the phone first, sent when online. ----------
+  const closeVJobs = () => { const v = st.vjobs && st.vjobs.visitId; st.vjobs = null; st.jobId = v || st.jobId; render(); };
+  function vjMsg(t, ok) { const m = document.getElementById("vj-msg"); if (m) { m.style.color = ok ? "var(--ok)" : "var(--bad)"; m.textContent = t; } }
+  function renderVJobs(x) {
+    if (!x) { st.vjobs = null; return render(); }
+    saveBar.hidden = true;
+    const V = st.vjobs, list = x.vjobs || [], locked = isLocked(x.visit), c = x.visit.clients || {};
+    const head = `<button class="back" data-vj-back>← ${V.edit ? "Jobs on this visit" : "Back"}</button>`;
+    if (V.edit) {
+      const cur = V.edit === "new" ? null : list.find((j) => j.id === V.edit);
+      page.innerHTML = `${head}<div class="title">${cur ? "Edit job" : "Add Job"}</div><div class="msg" id="vj-msg"></div>
+        <div class="card"><div class="sec">${esc(c.name || "Visit")} · ${esc(x.visit.reference || "")}</div>
+          <div class="item"><label for="vj-title">Job</label><input id="vj-title" value="${esc(V.title ?? (cur ? cur.title : ""))}" placeholder="e.g. Replace capacitor, Clean drain line"></div>
+          <div class="item"><label for="vj-details">Details (optional)</label><textarea id="vj-details" rows="4" placeholder="What needs to be done, or what was found">${esc(V.details ?? (cur ? cur.details || "" : ""))}</textarea></div>
+          ${cur ? `<small class="ae-note">${esc(whoWhen("Added by", cur.created_by_name, cur.created_at))}${cur.updated_by_name ? " · " + esc(whoWhen("Last edited by", cur.updated_by_name, cur.updated_at)) : ""}</small>` : `<small class="ae-note">Saved on this phone right away. It is sent to the website when you are online.</small>`}
+          <div class="item"><button class="btn teal" id="vj-save" style="width:100%">${cur ? "Save changes" : "Save job"}</button></div></div>`;
+      page.querySelector("[data-vj-back]").onclick = () => { V.edit = null; V.title = V.details = undefined; render(); };
+      const sv = document.getElementById("vj-save");
+      sv.onclick = () => withBusy(sv, "Saving…", async () => {
+        try { await air.saveVisitJob(x.visit.id, { id: cur ? cur.id : null, title: document.getElementById("vj-title").value, details: document.getElementById("vj-details").value }); }
+        catch (e) { return vjMsg(e.message || "Could not save the job."); }
+        toast(cur ? "Job updated." : "Job saved."); V.edit = null; V.title = V.details = undefined; render();
+      });
+      return;
+    }
+    const rows = list.slice().reverse().map((j) => `<div class="card"><div class="item"><b>${esc(j.title)}</b>${j._pending ? ` <span class="pend-tag">● not sent</span>` : ""}${j.details ? `<div class="sub" style="margin-top:4px;white-space:pre-wrap">${esc(j.details)}</div>` : ""}
+        <div class="sub" style="margin-top:6px">${esc(whoWhen("Added by", j.created_by_name, j.created_at))}${j.updated_by_name && j.updated_at !== j.created_at ? "<br>" + esc(whoWhen("Edited by", j.updated_by_name, j.updated_at)) : ""}</div>
+        ${locked ? "" : `<button type="button" class="jd-reopen" style="margin-top:8px" data-vj-edit="${esc(j.id)}">Edit</button>`}</div></div>`).join("");
+    page.innerHTML = `${head}<div class="title">Jobs on this visit</div><div class="sub" style="margin:0 2px 10px">${esc(c.name || "")} · ${esc(x.visit.reference || "")}</div>
+      ${rows || `<div class="notice">No jobs added to this visit yet.</div>`}
+      ${locked ? `<div class="notice">This visit is locked, so jobs can't be added.</div>` : `<div class="item"><button class="btn teal" id="vj-add" style="width:100%">+ Add Job</button></div>`}
+      <div class="item"><button class="btn" id="vj-new" style="width:100%">Create a separate service visit instead</button></div>`;
+    page.querySelector("[data-vj-back]").onclick = closeVJobs;
+    const add = document.getElementById("vj-add"); if (add) add.onclick = () => { V.edit = "new"; render(); };
+    page.querySelectorAll("[data-vj-edit]").forEach((b) => b.onclick = () => { V.edit = b.dataset.vjEdit; render(); });
+    document.getElementById("vj-new").onclick = () => { const cid = x.visit.client_id || ""; st.vjobs = null; st.newJob = { data: null, client: cid, picks: [] }; render(); };
+  }
+
+  // ---------- Edit a unit that was added from the phone on this visit ----------
+  function renderUEdit(x) {
+    const U = st.uedit, j = x && x.jobs.find((q) => q.id === U.jobId);
+    if (!j) { st.uedit = null; return render(); }
+    saveBar.hidden = true;
+    const e = j.equipment || {};
+    page.innerHTML = `<button class="back" data-ue-back>← Back</button><div class="title">Edit unit</div><div class="msg" id="ue-msg"></div>
+      <div class="card"><div class="sec">${esc([e.equipment_brands && e.equipment_brands.name, e.model].filter(Boolean).join(" ") || e.name || "Unit")}</div>
+        <div class="item"><label for="ue-model">Model No.</label><input id="ue-model" value="${esc(e.model || "")}"></div>
+        <div class="item"><label for="ue-serial">Last 4 digits — Serial No.</label><input id="ue-serial" inputmode="numeric" maxlength="4" value="${esc(e.serial_number ? String(e.serial_number).slice(-4) : "")}"></div>
+        <div class="item"><label for="ue-year">Year purchased</label><input id="ue-year" inputmode="numeric" maxlength="4" value="${esc(e.install_year || "")}"></div>
+        <div class="item"><label for="ue-sub">Sublocation</label><input id="ue-sub" value="${esc(e.sublocations && e.sublocations.name || "")}"></div>
+        <small class="ae-note">${esc(whoWhen("Added by", j.added_by_name, j.added_at))}${j.updated_by_name && j.updated_by_name !== j.added_by_name ? " · " + esc("Last edited by " + j.updated_by_name) : ""}</small>
+        <div class="item"><button class="btn teal" id="ue-save" style="width:100%">Save changes</button></div></div>`;
+    const back = () => { st.uedit = null; st.jobId = x.visit.id; render(); };
+    page.querySelector("[data-ue-back]").onclick = back;
+    const sv = document.getElementById("ue-save"), msg = (t) => { const m = document.getElementById("ue-msg"); m.style.color = "var(--bad)"; m.textContent = t; };
+    sv.onclick = () => withBusy(sv, "Saving…", async () => {
+      const g = (id) => document.getElementById(id).value.trim(), model = g("ue-model"), serial = g("ue-serial"), year = g("ue-year");
+      if (!model) return msg("Enter the model.");
+      if (serial && !/^\d{1,4}$/.test(serial)) return msg("The serial number is the last 4 digits only.");
+      if (year && !/^\d{4}$/.test(year)) return msg("Enter the year as 4 digits, e.g. 2023.");
+      try { await air.editUnit(x.visit.id, j.id, { model, serial_number: serial, install_year: year, sublocation: g("ue-sub") }); } catch (er) { return msg(er.message || "Could not save the unit."); }
+      toast("Unit updated."); back();
+    });
   }
 
   // ---------- + New Service Job (create a visit for a client from the phone) ----------
@@ -1964,6 +2035,8 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     nav.hidden = false;
 
     if (st.newJob) { nav.hidden = true; renderNewJob(); return; }
+    if (st.vjobs) { nav.hidden = true; renderVJobs(byId(st.vjobs.visitId)); return; }
+    if (st.uedit) { nav.hidden = true; renderUEdit(byId(st.uedit.visitId)); return; }
     // "+ Add Equipment" screen (opens straight from a job)
     if (st.addEq) { nav.hidden = true; renderAddEquipment(byId(st.addEq.visitId)); return; }
     // Quotation page (single page, opens from Job Details)
@@ -2077,6 +2150,8 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
 
   function bindPage(visits) {
     page.querySelectorAll("[data-quote]").forEach((b) => b.onclick = () => openQuote(b.dataset.quote));
+    page.querySelectorAll("[data-vjobs]").forEach((b) => b.onclick = () => { st.vjobs = { visitId: b.dataset.vjobs, edit: null }; render(); });
+    page.querySelectorAll("[data-uedit]").forEach((b) => b.onclick = () => { const [vi, ji] = b.dataset.uedit.split(":"); st.uedit = { visitId: vi, jobId: ji }; render(); });
     page.querySelectorAll("[data-newjob]").forEach((nj) => nj.onclick = () => { st.newJob = { data: null, client: nj.dataset.newjob || "", picks: [] }; render(); });
     // Job card → job detail
     page.querySelectorAll("[data-job]").forEach((b) => b.onclick = () => openJobCard(b));
@@ -2102,6 +2177,8 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     // Equipment row in job detail / history → checklist entry or unit history
     page.querySelectorAll("[data-vunit]").forEach((b) => b.onclick = () => {
       const [vi, ji] = b.dataset.vunit.split(":");
+      const pj = (lastVisits.find((q) => q.visit.id === vi) || { jobs: [] }).jobs.find((q) => q.id === ji);
+      if (pj && pj._unitPending) { toast("This unit is waiting to be sent. Its readings open once it has synced."); return; }
       if (st.tab === "units" && b.dataset.equipId) {
         st.unitsScrollTop = page.scrollTop;
         st.equip = { id: b.dataset.equipId, name: b.dataset.equipName, serial: b.dataset.equipSerial, sub: b.dataset.equipSub };
