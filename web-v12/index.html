@@ -24,8 +24,7 @@
   body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 "Inter", "Segoe UI", system-ui, sans-serif; }
   a { color: inherit; }
   .topnav { background: var(--navy); color: #cfd8e8; height: 56px; display: flex; align-items: stretch; padding: 0 20px; gap: 4px; position: sticky; top: 0; z-index: 5; }
-  .wordmark { color: #fff; font-weight: 700; font-size: 17px; display: flex; align-items: center; margin-right: 22px; white-space: nowrap; }
-  .wordmark span { color: var(--amber); font-weight: 800; margin-left: 4px; }
+  .topnav .al-brand { margin-right: 22px; align-self: center; }
   .topnav .tab { color: #c9d3e6; font-size: 14px; }
   .topnav .tab.active { color: var(--amber); font-weight: 600; }
   .topnav .tab.active::after { background: var(--amber); }
@@ -646,7 +645,7 @@
   #app-view > main#page.fixed-page > .decom { flex: 0 0 auto; }
   @media (max-width: 1320px) {
     .topnav { padding: 0 12px; gap: 0; }
-    .wordmark { margin-right: 12px; }
+    .topnav .al-brand { margin-right: 12px; }
     .topnav .tab { padding: 0 9px; white-space: nowrap; }
     .who { flex: none; white-space: nowrap; }
   }
@@ -1255,7 +1254,7 @@
 <!-- APP -->
 <div id="app-view" class="hidden">
   <nav class="topnav">
-    <div class="wordmark"><img class="brand-logo" src="emblem.png" alt=""><div class="wm"><b>AirLogic</b> <span>v1.2</span><small>ADMIN</small></div></div>
+    <div class="al-brand"><img class="al-brand-logo" src="emblem.png" alt="AirLogic"><span class="al-brand-name">AirLogic <em class="al-brand-ver">v1.2</em></span></div>
     <button class="tab" data-group="sites">Sites</button>
     <button class="tab" data-group="equipment">Equipment</button>
     <button class="tab" data-group="invoice">Invoice</button>

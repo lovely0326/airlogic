@@ -31,6 +31,9 @@ esac
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
+# The brand lockup must be identical on the phone and the website.
+bash "$ROOT/scripts/sync-brand.sh" --check || exit 1
+
 # Checks the phone apps (app-v11, app-v12) and the admin sites (web-v11, web-v12); fails if any fails.
 rc=0
 for APP_DIR in app-v11 web-v11 app-v12 web-v12; do

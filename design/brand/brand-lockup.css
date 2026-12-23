@@ -1,0 +1,6 @@
+.al-brand { --al-ink: #ffffff; --al-accent: #C9A227;
+  display: inline-flex; align-items: center; gap: 10px; margin: 0; padding: 0; box-sizing: border-box; white-space: nowrap; text-decoration: none;
+  color: var(--al-ink); font-family: 'Noto Sans JP', 'Inter', sans-serif; font-size: 17px; font-weight: 700; font-style: normal; line-height: 36px; letter-spacing: -.01em; }
+.al-brand-logo { display: block; flex: none; box-sizing: border-box; width: 36px; height: 36px; margin: 0; padding: 0; border: 0; border-radius: 9px; object-fit: cover; }
+.al-brand-name { display: block; margin: 0; padding: 0; color: var(--al-ink); font: inherit; letter-spacing: inherit; }
+.al-brand-ver { margin: 0; padding: 0; color: var(--al-accent); font: inherit; font-style: normal; letter-spacing: inherit; }

@@ -30,9 +30,6 @@
 
   /* top app bar */
   header.top { flex: none; background: var(--brand); color: #fff; padding: calc(env(safe-area-inset-top) + 10px) 16px 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-  .brand { font-weight: 700; font-size: 17px; letter-spacing: -.01em; }
-  .brand span { color: var(--ds-navy-text); }
-  .brand small { display: block; font-size: 10px; font-weight: 600; letter-spacing: .12em; color: #a9bbd6; margin-top: 1px; }
   .top-right { display: flex; align-items: center; gap: 8px; }
   .sync { font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 999px; background: rgba(255,255,255,.14); color: #e6eef9; white-space: nowrap; }
   .sync { cursor: pointer; }
@@ -562,7 +559,7 @@
 <div class="app">
   <div id="boot-splash" class="boot"><img class="boot-logo" src="logo.png" alt="AirLogic Aircon Services"><div class="boot-name">AirLogic <span>v1.2</span></div><div class="boot-sub">Field entry</div><div class="boot-bar"><i></i></div></div>
   <header class="top">
-    <div class="brand-row"><img class="brand-logo" src="emblem.png" alt="AirLogic"><div class="brand">AirLogic <span>v1.2</span><small>FIELD ENTRY</small></div></div>
+    <div class="al-brand"><img class="al-brand-logo" src="emblem.png" alt="AirLogic"><span class="al-brand-name">AirLogic <em class="al-brand-ver">v1.2</em></span></div>
     <div class="top-right"><span class="sync" id="sync">…</span><button class="dl" id="dl" title="Send my changes and get the latest from the website">Sync</button></div>
   </header>
   <main id="page"><div class="notice">Loading…</div></main>
