@@ -31,16 +31,16 @@ esac
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
-# Checks the phone app (app-v11) and the admin website (web-v11); fails if either fails.
+# Checks the phone apps (app-v11, app-v12) and the admin sites (web-v11, web-v12); fails if any fails.
 rc=0
-for APP_DIR in app-v11 web-v11; do
+for APP_DIR in app-v11 web-v11 app-v12 web-v12; do
   [ -d "$APP_DIR" ] || continue
   DESIGN_APP="$APP_DIR" ${PYTHON:-$(command -v python3 2>/dev/null || command -v python)} -I - "$MODE" "$ROOT" <<'PY' || rc=1
 import re, sys, subprocess, os
 
 mode, root = sys.argv[1], sys.argv[2]
 APP = os.environ.get("DESIGN_APP", "app-v11")
-if APP == "web-v11":   # desktop admin: one page + the shared design-token stylesheet
+if APP.startswith("web-"):   # desktop admin: one page + the shared design-token stylesheet
     FILES = ["index.html", "airlogic-ds.css"]
     CSS_FILES = ["index.html", "airlogic-ds.css"]
 else:
