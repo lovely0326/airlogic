@@ -703,7 +703,6 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
         ${info ? `<div class="jd-info">${info}</div>` : ""}
         <div class="jd-status-row">${statusBadge(v)} <span class="jd-progress">${done} of ${total} units done · ${pct}%</span></div>
       </div>
-      <div class="jd-actions"><button type="button" class="jd-act nj-open" data-vjobs="${esc(vid)}">${QI.plus}<span>Add Job</span></button>${st.user ? `<button type="button" class="jd-act" data-goadd="${esc(v.id)}">${QI.plus}<span>Add Unit</span></button>` : ""}<button type="button" class="jd-act jd-act-q" data-quote="${esc(vid)}">${QI.doc}<span>Quotation</span></button></div>
       ${vjobsBarHtml(x)}${quoteBarHtml(x.quote)}
       ${stage === "returned" ? `<div class="jd-review-notes">↩ <b>Reviewer notes:</b><br>${esc(v.review_notes)}</div>` : ""}
       ${total > 0 ? `<div class="jd-units-hd jd-eqhd"><span>Equipment (${total})</span></div>${filterBar}<div class="jd-units">${equipRows || `<div class="notice">${emptyMsg}</div>`}</div>` : `<div class="notice">No equipment is linked to this visit yet.<br><button class="btn teal" style="margin-top:10px" data-addunits="${esc(v.id)}">Load this client's equipment</button><div class="sub" id="addunits-msg" style="margin-top:8px"></div></div>`}
@@ -905,13 +904,13 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   function pickJob(tool) {
     closeSheet();
     const title = { job: "Add job", unit: "Add unit", quote: "Quotation" }[tool];
-    const list = lastVisits.filter((x) => tool === "quote" || !isLocked(x.visit)).sort((a, b) => String(when(a.visit) || "").localeCompare(String(when(b.visit) || "")));
+    const list = lastVisits.filter((x) => tool !== "job" || !isLocked(x.visit)).sort((a, b) => (isLocked(a.visit) - isLocked(b.visit)) || String(when(a.visit) || "").localeCompare(String(when(b.visit) || "")));
     const wrap = document.createElement("div");
     wrap.id = "hist-sheet"; wrap.className = "sheet-wrap";
     wrap.innerHTML = `<div class="sheet-back" data-close-sheet></div><div class="sheet" role="dialog" aria-label="${title}: choose the client job"><div class="sheet-grip"></div>
       <div class="sheet-hd"><b>${title}</b><button class="sheet-x" data-close-sheet aria-label="Close">✕</button></div>
       <div class="sheet-meta">Choose the client job</div>
-      <div class="sheet-body">${list.map((x) => `<button type="button" class="st-pick" data-pick="${esc(x.visit.id)}"><b>${esc(x.visit.clients?.name || "Client")}</b><small>${esc(x.visit.reference || "")} · ${esc(fmtDate(when(x.visit)))}</small></button>`).join("") || `<div class="notice">No open jobs on this phone.</div>`}</div></div>`;
+      <div class="sheet-body">${list.map((x) => `<button type="button" class="st-pick" data-pick="${esc(x.visit.id)}"><b>${esc(x.visit.clients?.name || "Client")}</b><small>${esc(x.visit.reference || "")} · ${esc(fmtDate(when(x.visit)))}</small>${statusBadge(x.visit)}</button>`).join("") || `<div class="notice">No open jobs on this phone.</div>`}</div></div>`;
     document.querySelector(".app").appendChild(wrap);
     wireSheetSwipe(wrap);
     wrap.querySelectorAll("[data-close-sheet]").forEach((b) => b.onclick = () => closeSheet(true));
