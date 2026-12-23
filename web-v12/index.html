@@ -1247,7 +1247,7 @@
     <div class="al-brand"><img class="al-brand-logo" src="emblem.png" alt="AirLogic"><span class="al-brand-name">AirLogic <em class="al-brand-ver">v1.2</em></span></div>
     <button class="tab" data-group="sites">Sites</button>
     <button class="tab" data-group="equipment">Equipment</button>
-    <button class="tab" data-group="invoice">Invoice</button>
+    <button class="tab" data-group="invoice">Billing</button>
     <button class="tab" data-group="settings">Settings</button>
     <div class="spacer"></div>
     <div class="notif-wrap" id="notif-wrap" style="display:none">
@@ -1362,32 +1362,278 @@
     </div>`;
   };
 
-  // ---------- Invoices list: search and filters ----------
-  const invUi = { rows: [], q: "", st: "", cl: "", from: "", to: "" };
-  const invOverdue = (i) => i.status === "unpaid" && i.due_date && i.due_date < new Date().toISOString().slice(0, 10);
-  function invPaint() {
-    const tb = document.getElementById("inv-rows"); if (!tb) return;
-    const n = invUi.q.trim().toLowerCase();
-    const rows = invUi.rows.filter((i) => (!n || [i.number, i.clients?.name, i.service_visits?.reference].some((x) => String(x || "").toLowerCase().includes(n)))
-      && (!invUi.st || (invUi.st === "overdue" ? invOverdue(i) : i.status === invUi.st))
-      && (!invUi.cl || i.clients?.name === invUi.cl)
-      && (!invUi.from || (i.issue_date || "") >= invUi.from) && (!invUi.to || (i.issue_date || "") <= invUi.to));
-    tb.innerHTML = rows.length ? rows.map((i) => `<tr>
-      <td><b class="ref">${esc(i.number)}</b></td><td>${esc(i.clients?.name)}</td>
-      <td class="muted">${fmtDate(i.issue_date)}</td><td class="muted">${fmtDate(i.due_date)}</td>
-      <td><span class="pill ${i.status === "paid" ? "t-ok" : i.status === "unpaid" ? "t-sent" : "t-draft"}">${esc(invOverdue(i) ? "overdue" : i.status)}</span></td>
-      <td><button class="act" data-open-invoice="${i.id}">View →</button></td></tr>`).join("")
-      : `<tr><td colspan="6" class="muted" style="padding:24px;text-align:center">${invUi.rows.length ? "No invoices match your search or filters." : "No invoices yet."}</td></tr>`;
-    const c = document.getElementById("inv-n"); if (c) c.textContent = rows.length === invUi.rows.length ? `${rows.length} invoice${rows.length === 1 ? "" : "s"}` : `${rows.length} of ${invUi.rows.length}`;
-    tb.querySelectorAll("[data-open-invoice]").forEach((b) => b.addEventListener("click", () => { openInvoiceId = b.dataset.openInvoice; render("invoices"); }));
+  // ---------- Billing: Quotations and Invoices (one list each, same layout) ----------
+  // Quotations keep their own table (one per visit). Invoices keep theirs. An approved quotation converts into ONE draft invoice per visit.
+  const billUi = { tab: "quotations", q: "", st: "", cl: "", from: "", to: "", page: 1, size: 10, qs: [], inv: [], clients: new Map(), visits: new Map() };
+  const BILL_ICO = {
+    edit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>',
+    view: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+    pdf: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/></svg>',
+    more: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>',
+    search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>'
+  };
+  const BILL_QST = { saved: ["Draft", "warn"], submitted: ["Pending", "info"], approved: ["Approved", "ok"], returned: ["Rejected", "bad"] };
+  const BILL_IST = { draft: ["Draft", "warn"], unpaid: ["Unpaid", "info"], overdue: ["Overdue", "bad"], paid: ["Paid", "ok"], cancelled: ["Cancelled", "mute"], canceled: ["Cancelled", "mute"] };
+  const billMoney = (n) => "₱" + Number(n || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const billToday = () => new Date().toISOString().slice(0, 10);
+  const billQNo = (q) => "QT-" + String(billUi.visits.get(q.visit_id)?.reference || q.id).replace(/^SV-/, "");
+  const billInvStatus = (i) => (i.status === "unpaid" && i.due_date && i.due_date < billToday() ? "overdue" : i.status);
+  async function billLoad() {
+    const must = (r) => { if (r.error) throw r.error; return r.data || []; };
+    const [qs, iv, cl, vs, il] = await Promise.all([
+      db.from("quotations").select("*").order("created_at", { ascending: false }),
+      db.from("invoices").select("id,number,issue_date,due_date,status,visit_id,client_id").order("issue_date", { ascending: false }),
+      db.from("clients").select("id,name").order("name").limit(5000),
+      db.from("service_visits").select("id,reference,client_id,state,visit_date").limit(8000),
+      db.from("invoice_lines").select("invoice_id,amount").limit(60000)
+    ]);
+    billUi.clients = new Map(must(cl).map((c) => [c.id, c.name]));
+    billUi.visits = new Map(must(vs).map((v) => [v.id, v]));
+    const tot = new Map(); must(il).forEach((l) => tot.set(l.invoice_id, (tot.get(l.invoice_id) || 0) + Number(l.amount || 0)));
+    billUi.qs = must(qs);
+    billUi.inv = must(iv).map((i) => ({ ...i, total: tot.get(i.id) || 0 }));
   }
-  function wireInvoiceList() {
-    const bar = document.getElementById("inv-bar"); if (!bar) return;
+  const billVisitObj = (visitId) => { const v = billUi.visits.get(visitId) || {}; return { id: visitId, reference: v.reference || "", client_id: v.client_id, clients: { name: billUi.clients.get(v.client_id) || "" } }; };
+  function billPageHtml() {
+    const tab = billUi.tab, tabBtn = (k, t) => `<button type="button" role="tab" aria-selected="${tab === k}" class="${tab === k ? "on" : ""}" data-bill-tab="${k}">${t}</button>`;
+    const rows = tab === "quotations" ? billUi.qs : billUi.inv;
+    const names = [...new Set(rows.map((r) => r.client_id).filter(Boolean))].map((id) => [id, billUi.clients.get(id) || ""]).filter((x) => x[1]).sort((a, b) => a[1].localeCompare(b[1]));
+    const opt = (v, t, cur) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(t)}</option>`;
+    const sts = tab === "quotations" ? [["saved", "Draft"], ["submitted", "Pending"], ["approved", "Approved"], ["returned", "Rejected"]] : [["draft", "Draft"], ["unpaid", "Unpaid"], ["overdue", "Overdue"], ["paid", "Paid"]];
+    const head = tab === "quotations"
+      ? "<th>Quotation No.</th><th>Client</th><th>Visit / Job</th><th>Date</th><th class=\"r\">Total Amount</th><th>Status</th><th class=\"r\">Actions</th>"
+      : "<th>Invoice No.</th><th>Client</th><th>Visit / Job</th><th>Issued</th><th>Due</th><th class=\"r\">Total Amount</th><th>Status</th><th class=\"r\">Actions</th>";
+    return `
+      <div class="head"><div><h1>Billing</h1></div></div>
+      <div id="bill-root">
+        <div class="ds-toprow"><div class="ds-seg" role="tablist" aria-label="Billing">${tabBtn("quotations", "Quotations")}${tabBtn("invoices", "Invoices")}</div>
+          <button type="button" class="ds-btn primary" data-bill-new>+ New Quotation</button></div>
+        <div class="ds-filterbar" id="bill-bar">
+          <label class="ds-search">${BILL_ICO.search}<input class="ds-field" id="bill-q" type="search" placeholder="${tab === "quotations" ? "Search quotation no., client or visit" : "Search invoice no., client or visit"}" value="${esc(billUi.q)}" aria-label="Search"></label>
+          <select class="ds-field" id="bill-st" aria-label="Status">${opt("", "All statuses", billUi.st)}${sts.map(([v, t]) => opt(v, t, billUi.st)).join("")}</select>
+          <select class="ds-field" id="bill-cl" aria-label="Client">${opt("", "All clients", billUi.cl)}${names.map(([id, n]) => opt(id, n, billUi.cl)).join("")}</select>
+          <span class="ds-date"><input class="ds-field" id="bill-from" type="date" value="${esc(billUi.from)}" aria-label="From date"> to <input class="ds-field" id="bill-to" type="date" value="${esc(billUi.to)}" aria-label="To date"></span>
+          <button type="button" class="ds-btn" id="bill-clear">Clear</button>
+        </div>
+        <div class="card visits"><div style="overflow-x:auto"><table><thead><tr>${head}</tr></thead><tbody id="bill-rows"></tbody></table></div></div>
+        <div class="ds-pager" id="bill-pager"></div>
+      </div>`;
+  }
+  function billFiltered() {
+    const { tab, q, st, cl, from, to } = billUi, n = q.trim().toLowerCase();
+    const day = (x) => String(x || "").slice(0, 10);
+    if (tab === "quotations") return billUi.qs.filter((r) => (!n || [billQNo(r), billUi.clients.get(r.client_id), billUi.visits.get(r.visit_id)?.reference].some((x) => String(x || "").toLowerCase().includes(n)))
+      && (!st || r.status === st) && (!cl || r.client_id === cl) && (!from || day(r.created_at) >= from) && (!to || day(r.created_at) <= to));
+    return billUi.inv.filter((r) => (!n || [r.number, billUi.clients.get(r.client_id), billUi.visits.get(r.visit_id)?.reference].some((x) => String(x || "").toLowerCase().includes(n)))
+      && (!st || billInvStatus(r) === st) && (!cl || r.client_id === cl) && (!from || day(r.issue_date) >= from) && (!to || day(r.issue_date) <= to));
+  }
+  const billHasInvoice = (visitId) => billUi.inv.some((i) => i.visit_id === visitId);
+  const billIconBtn = (act, id, label, ico) => `<button type="button" class="ds-btn icon" data-bill-act="${act}" data-id="${esc(id)}" aria-label="${label}" title="${label}">${ico}</button>`;
+  function billRowHtml(r) {
+    const client = esc(billUi.clients.get(r.client_id) || ""), vref = esc(billUi.visits.get(r.visit_id)?.reference || "—");
+    if (billUi.tab === "quotations") {
+      const [lab, cls] = BILL_QST[r.status] || [r.status, "mute"], has = billHasInvoice(r.visit_id);
+      const acts = [r.status !== "approved" ? billIconBtn("edit", r.id, "Edit", BILL_ICO.edit) : "", billIconBtn("view", r.id, "View", BILL_ICO.view), billIconBtn("pdf", r.id, "Download or print PDF", BILL_ICO.pdf),
+        r.status === "approved" ? (has ? `<button type="button" class="ds-btn sm" data-bill-act="openinv" data-id="${esc(r.id)}">View Invoice</button>` : `<button type="button" class="ds-btn sm" data-bill-act="convert" data-id="${esc(r.id)}">Convert to Invoice</button>`) : "",
+        billIconBtn("more", r.id, "More options", BILL_ICO.more)].join("");
+      return `<tr><td><b class="ref">${esc(billQNo(r))}</b></td><td>${client}</td><td class="muted">${vref}</td><td class="muted">${esc(fmtDate(String(r.created_at || "").slice(0, 10)))}</td><td class="ds-chk-total">${esc(billMoney(r.total))}</td><td><span class="ds-badge ${cls}">${lab}</span></td><td><div class="ds-acts">${acts}</div></td></tr>`;
+    }
+    const sk = billInvStatus(r), [lab, cls] = BILL_IST[sk] || [sk, "mute"], draft = r.status === "draft";
+    const acts = [draft ? billIconBtn("edit", r.id, "Edit", BILL_ICO.edit) : "", billIconBtn("view", r.id, "View", BILL_ICO.view), billIconBtn("pdf", r.id, "Download or print PDF", BILL_ICO.pdf),
+      draft ? `<button type="button" class="ds-btn sm" data-bill-act="issue" data-id="${esc(r.id)}">Issue</button>` : "", billIconBtn("more", r.id, "More options", BILL_ICO.more)].join("");
+    return `<tr><td><b class="ref">${esc(r.number)}</b></td><td>${client}</td><td class="muted">${vref}</td><td class="muted">${esc(fmtDate(r.issue_date))}</td><td class="muted">${esc(fmtDate(r.due_date))}</td><td class="ds-chk-total">${esc(billMoney(r.total))}</td><td><span class="ds-badge ${cls}">${lab}</span></td><td><div class="ds-acts">${acts}</div></td></tr>`;
+  }
+  function billPaint() {
+    const tb = document.getElementById("bill-rows"); if (!tb) return;
+    const all = billFiltered(), pages = Math.max(1, Math.ceil(all.length / billUi.size));
+    billUi.page = Math.min(Math.max(1, billUi.page), pages);
+    const start = (billUi.page - 1) * billUi.size, part = all.slice(start, start + billUi.size), what = billUi.tab === "quotations" ? "quotations" : "invoices", cols = billUi.tab === "quotations" ? 7 : 8;
+    tb.innerHTML = part.length ? part.map(billRowHtml).join("") : `<tr><td colspan="${cols}" class="muted" style="padding:24px;text-align:center">${(billUi.tab === "quotations" ? billUi.qs : billUi.inv).length ? `No ${what} match your search or filters.` : `No ${what} yet.`}</td></tr>`;
+    const cur = billUi.page, show = new Set([1, pages, cur - 1, cur, cur + 1]), nums = [];
+    for (let i = 1; i <= pages; i++) { if (show.has(i)) nums.push(i); else if (nums[nums.length - 1] !== "…") nums.push("…"); }
+    const pg = document.getElementById("bill-pager");
+    pg.innerHTML = `<span>${all.length ? `Showing ${start + 1}–${start + part.length} of ${all.length} ${what}` : `0 ${what}`}</span>
+      <nav aria-label="Pages"><button type="button" class="ds-pg" data-bill-page="${cur - 1}" ${cur <= 1 ? "disabled" : ""} aria-label="Previous page">‹</button>${nums.map((n) => (n === "…" ? `<span class="ds-pg gap">…</span>` : `<button type="button" class="ds-pg ${n === cur ? "on" : ""}" data-bill-page="${n}" ${n === cur ? 'aria-current="page"' : ""}>${n}</button>`)).join("")}<button type="button" class="ds-pg" data-bill-page="${cur + 1}" ${cur >= pages ? "disabled" : ""} aria-label="Next page">›</button></nav>`;
+  }
+  const billAfter = async () => { closeDialog(); await render("invoices"); };
+  function billCloseMenu() { document.getElementById("bill-menu")?.remove(); }
+  function billMenu(btn, items, run) {
+    billCloseMenu();
+    const m = document.createElement("div"); m.id = "bill-menu"; m.className = "ds-menu-list";
+    const r = btn.getBoundingClientRect(); m.style.position = "fixed"; m.style.top = r.bottom + 4 + "px"; m.style.right = Math.max(8, window.innerWidth - r.right) + "px"; m.style.left = "auto";
+    m.innerHTML = items.map(([a, t, c]) => `<button type="button" class="${c || ""}" data-bill-menu="${a}">${esc(t)}</button>`).join("");
+    m.addEventListener("click", (e) => { const b = e.target.closest("[data-bill-menu]"); if (b) { billCloseMenu(); run(b.dataset.billMenu); } });
+    document.body.appendChild(m);
+    setTimeout(() => document.addEventListener("click", billCloseMenu, { once: true }), 0);
+  }
+  function wireBilling() {
+    const root = document.getElementById("bill-root"); if (!root) return;
     const g = (id) => document.getElementById(id);
-    const sync = () => { invUi.q = g("inv-q").value; invUi.st = g("inv-st").value; invUi.cl = g("inv-cl").value; invUi.from = g("inv-from").value; invUi.to = g("inv-to").value; if (invUi.from && invUi.to && invUi.from > invUi.to) [invUi.from, invUi.to] = [invUi.to, invUi.from]; invPaint(); };
-    bar.addEventListener("input", sync); bar.addEventListener("change", sync);
-    g("inv-clear").addEventListener("click", () => { Object.assign(invUi, { q: "", st: "", cl: "", from: "", to: "" }); ["inv-q", "inv-st", "inv-cl", "inv-from", "inv-to"].forEach((id) => { g(id).value = ""; }); invPaint(); });
-    invPaint();
+    const sync = () => { const was = [billUi.q, billUi.st, billUi.cl, billUi.from, billUi.to].join("|"); billUi.q = g("bill-q").value; billUi.st = g("bill-st").value; billUi.cl = g("bill-cl").value; billUi.from = g("bill-from").value; billUi.to = g("bill-to").value; if (billUi.from && billUi.to && billUi.from > billUi.to) [billUi.from, billUi.to] = [billUi.to, billUi.from]; if ([billUi.q, billUi.st, billUi.cl, billUi.from, billUi.to].join("|") === was) return; billUi.page = 1; billPaint(); };
+    g("bill-bar").addEventListener("input", sync); g("bill-bar").addEventListener("change", sync);
+    g("bill-clear").addEventListener("click", () => { Object.assign(billUi, { q: "", st: "", cl: "", from: "", to: "", page: 1 }); ["bill-q", "bill-st", "bill-cl", "bill-from", "bill-to"].forEach((id) => { g(id).value = ""; }); billPaint(); });
+    root.addEventListener("click", async (e) => {
+      const t = e.target.closest("[data-bill-tab],[data-bill-page],[data-bill-act],[data-bill-new]"); if (!t || t.disabled) return;
+      if (t.dataset.billTab) { if (t.dataset.billTab !== billUi.tab) { Object.assign(billUi, { tab: t.dataset.billTab, q: "", st: "", cl: "", from: "", to: "", page: 1 }); await render("invoices"); } return; }
+      if (t.dataset.billPage) { billUi.page = Number(t.dataset.billPage); billPaint(); return; }
+      if (t.hasAttribute("data-bill-new")) { billNewQuotation(); return; }
+      try { await billAct(t.dataset.billAct, t.dataset.id, t); } catch (err) { toast(err?.message || String(err), "error"); }
+    });
+    billPaint();
+  }
+  async function billAct(act, id, btn) {
+    const isQ = billUi.tab === "quotations", row = (isQ ? billUi.qs : billUi.inv).find((x) => x.id === id); if (!row) return;
+    if (isQ) {
+      const ref = billUi.visits.get(row.visit_id)?.reference || "";
+      if (act === "edit") { if (row.status === "approved") { toast("An approved quotation can't be edited. Reopen it first.", "error"); return; } await qxEditor(row.visit_id, billVisitObj(row.visit_id), billAfter); return; }
+      if (act === "view" || act === "pdf") { await billViewQuote(row, act === "pdf"); return; }
+      if (act === "openinv" || act === "convert") { await billConvert(row, ref, btn); return; }
+      if (act === "more") {
+        const items = row.status === "approved" ? [["reopen", "Reopen for editing"]] : [["approve", "Approve"], ...(row.status === "returned" ? [] : [["reject", "Reject", "danger"]])];
+        billMenu(btn, items, (a) => billQuoteMenu(a, row, ref)); return;
+      }
+      return;
+    }
+    if (act === "edit") { await billEditInvoice(row); return; }
+    if (act === "view" || act === "pdf") { await showInvoiceModal(row.id); if (act === "pdf") setTimeout(() => window.print(), 400); return; }
+    if (act === "issue") { billConfirm("Issue invoice", `Issue ${esc(row.number)} to ${esc(billUi.clients.get(row.client_id) || "the client")}? Once issued it can no longer be edited directly.`, "Issue invoice", () => billSetInvoice(row, "unpaid", "Invoice issued.")); return; }
+    if (act === "more") {
+      const items = row.status === "unpaid" ? [["paid", "Mark as paid"], ["reopen", "Reopen for correction"]] : row.status === "draft" ? [["issue", "Issue invoice"]] : [["view", "View"]];
+      billMenu(btn, items, (a) => { if (a === "paid") billSetInvoice(row, "paid", "Marked as paid."); else if (a === "issue") billAct("issue", id, btn); else if (a === "view") billAct("view", id, btn); else if (a === "reopen") billConfirm("Reopen for correction", `Return ${esc(row.number)} to Draft so it can be corrected? It must be issued again afterward.`, "Reopen", () => billSetInvoice(row, "draft", "Invoice reopened as Draft.", "unpaid")); });
+    }
+  }
+  function billConfirm(title, body, okLabel, run) {
+    openDialog(`<h1>${esc(title)}</h1><div class="muted" style="margin:6px 0 14px">${body}</div><div class="row" style="justify-content:flex-end"><button class="btn ghost" id="bc-c">Cancel</button><button class="btn primary" id="bc-o">${esc(okLabel)}</button></div>`);
+    $("#bc-c").onclick = closeDialog;
+    $("#bc-o").onclick = () => withBusy($("#bc-o"), "Working…", async () => { try { await run(); } catch (err) { toast(err?.message || String(err), "error"); } });
+  }
+  async function billSetInvoice(inv, to, okMsg, only) {
+    const q = db.from("invoices").update({ status: to }).eq("id", inv.id); if (only) q.eq("status", only); else if (to === "unpaid") q.eq("status", "draft");
+    const r = await q.select("id"); if (r.error) throw r.error;
+    if (!r.data?.length) throw new Error("This invoice changed meanwhile. Refreshing.");
+    if (to === "unpaid" && inv.visit_id) await db.from("service_visits").update({ state: "invoiced" }).eq("id", inv.visit_id).eq("state", "approved");
+    toast(okMsg, "ok"); await billAfter();
+  }
+  async function billConvert(q, ref, btn) {
+    const done = busy(btn, "Opening…");
+    try {
+      let id = await findVisitInvoice(q.visit_id, ref);   // never a second invoice for the same visit
+      if (id) { toast("This visit already has an invoice. Opening it.", "ok"); }
+      else {
+        const fresh = await qxLoadQuote(q.visit_id);
+        if (!fresh || fresh.status !== "approved") throw new Error("Only an approved quotation can be converted to an invoice.");
+        id = await createInvoiceForVisit(q.visit_id, ref);
+        toast("Draft invoice created from the approved quotation.", "ok");
+      }
+      Object.assign(billUi, { tab: "invoices", q: "", st: "", cl: "", from: "", to: "", page: 1 });
+      await render("invoices"); showInvoiceModal(id);
+    } finally { done(); }
+  }
+  async function billQuoteMenu(a, q, ref) {
+    const uid = async () => (await db.auth.getUser()).data?.user?.id || null;
+    try {
+      if (a === "approve") {
+        const r = await db.from("quotations").update({ status: "approved", approved_by: await uid(), approved_at: new Date().toISOString(), review_notes: null }).eq("id", q.id).in("status", ["saved", "submitted", "returned"]).select("id");
+        if (r.error) throw r.error; if (!r.data?.length) throw new Error("This quotation changed meanwhile. Refreshing.");
+        let note = ""; try { if ((await qxApplyToInvoice(q.visit_id, ref)) === "applied") note = " The draft invoice was filled from it."; } catch (e) { note = ""; }
+        toast("Quotation approved." + note, "ok"); await billAfter(); return;
+      }
+      if (a === "reject") {
+        openDialog(`<h1>Reject quotation</h1><div class="muted">${esc(billQNo(q))} · ${esc(billUi.clients.get(q.client_id) || "")}</div><label for="bq-why" style="margin-top:12px">What should be changed?</label><textarea id="bq-why" rows="4" style="width:100%;box-sizing:border-box"></textarea><div class="err" id="bq-err"></div><div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn ghost" id="bq-c">Cancel</button><button class="btn primary" id="bq-s">Reject</button></div>`);
+        $("#bq-c").onclick = closeDialog;
+        $("#bq-s").onclick = () => withBusy($("#bq-s"), "Saving…", async () => {
+          const why = $("#bq-why").value.trim(); if (!why) { $("#bq-err").textContent = "Please say what needs to change."; return; }
+          const r = await db.from("quotations").update({ status: "returned", review_notes: why }).eq("id", q.id).in("status", ["saved", "submitted"]).select("id");
+          if (r.error) { $("#bq-err").textContent = r.error.message; return; }
+          if (!r.data?.length) { $("#bq-err").textContent = "This quotation can no longer be rejected."; return; }
+          await db.from("service_visits").update({ state: "draft", dispatch_status: "in_progress", review_notes: "Quotation: " + why, reviewed_by: await uid(), reviewed_at: new Date().toISOString() }).eq("id", q.visit_id).eq("state", "review");
+          toast("Quotation sent back to the technician.", "ok"); await billAfter();
+        });
+        return;
+      }
+      if (a === "reopen") {
+        if (billHasInvoice(q.visit_id)) { toast("This visit already has an invoice. Correct it from the Invoices tab instead.", "error"); return; }
+        billConfirm("Reopen quotation", `Return ${esc(billQNo(q))} to Draft so it can be edited again? It will need approval again.`, "Reopen", async () => {
+          const r = await db.from("quotations").update({ status: "saved", approved_by: null, approved_at: null }).eq("id", q.id).eq("status", "approved").select("id");
+          if (r.error) throw r.error; if (!r.data?.length) throw new Error("This quotation changed meanwhile.");
+          toast("Quotation reopened as Draft.", "ok"); await billAfter();
+        });
+      }
+    } catch (err) { toast(err?.message || String(err), "error"); }
+  }
+  async function billViewQuote(q, print) {
+    const full = await qxLoadQuote(q.visit_id); if (!full) throw new Error("Quotation not found.");
+    const v = billUi.visits.get(q.visit_id) || {}, [lab] = BILL_QST[q.status] || [q.status];
+    const rows = full.lines.map((l) => `<tr><td>${esc(l.name)}</td><td class="r">${esc(l.qty)}</td><td class="r">${esc(billMoney(l.unit_price))}</td><td class="r">${esc(billMoney(l.amount))}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">No items.</td></tr>`;
+    const sum = [["Sub-total", billMoney(full.subtotal)], ...(Number(full.discount_amount) ? [[`Discount (${full.discount_pct}%${full.prepay ? " + prepay" : ""})`, "−" + billMoney(full.discount_amount)]] : []), ...(Number(full.minimum_adjust) ? [["Minimum charge adjustment", "+" + billMoney(full.minimum_adjust)]] : [])];
+    openDialog(`<a class="back" data-close-invoice>← Close</a>
+      <div class="actions ivd-actions"><button class="btn primary" id="bq-print">↓ Download PDF</button></div>
+      <div class="ivd inv-doc">
+        <div class="ivd-top"><div class="ivd-brand"><img src="emblem.png" width="40" height="40" alt=""><div><div class="ivd-co">Standard Airlogic Service Co.</div><div class="ivd-tag">HVAC Service • Maintenance • Repair</div></div></div>
+          <div class="ivd-id"><div class="ivd-h">QUOTATION</div><div class="ivd-no">Quotation No. <b>${esc(billQNo(q))}</b></div><span class="ivd-st">${esc(lab)}</span></div></div>
+        <div class="ivd-meta"><span>Date: <b>${esc(fmtDate(String(q.created_at || "").slice(0, 10)))}</b></span><span>Visit: <b>${esc(v.reference || "—")}</b></span><span>Type: <b>${esc(qxTypeLabel(full.quote_type))}${full.prepay ? " · quarterly prepay" : ""}</b></span></div>
+        <div class="ivd-parties"><div><span class="ivd-lbl">Prepared for</span><b>${esc(billUi.clients.get(q.client_id) || "")}</b></div></div>
+        <table class="ivd-t"><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Price (₱)</th><th class="r">Amount (₱)</th></tr></thead><tbody>${rows}</tbody></table>
+        <div class="ivd-tot"><table>${sum.map(([k, x]) => `<tr><td>${esc(k)}</td><td class="r"><b>${esc(x)}</b></td></tr>`).join("")}<tr class="grand"><td>Total</td><td class="r">${esc(billMoney(full.total))}</td></tr></table></div>
+        ${full.remarks ? `<div class="muted" style="margin-top:10px">Remarks: ${esc(full.remarks)}</div>` : ""}
+      </div>`, true);
+    const dlg = $("#dialog"); dlg.querySelectorAll("[data-close-invoice]").forEach((b) => b.addEventListener("click", closeDialog));
+    $("#bq-print").onclick = () => window.print();
+    if (print) setTimeout(() => window.print(), 400);
+  }
+  async function billNewQuotation() {
+    const [vr] = await Promise.all([db.from("service_visits").select("id,reference,client_id,state,visit_date").order("visit_date", { ascending: false }).limit(800), qxLoadSetup(false)]);
+    if (vr.error) { toast(vr.error.message, "error"); return; }
+    const taken = new Set(billUi.qs.map((q) => q.visit_id));
+    const free = (vr.data || []).filter((v) => !taken.has(v.id) && !/cancel/i.test(v.state || ""));
+    if (!free.length) { toast("Every visit already has a quotation.", "ok"); return; }
+    openDialog(`<h1>New quotation</h1><div class="muted" style="margin:4px 0 12px">Each visit has one quotation. Pick the visit it is for.</div>
+      <label for="bn-v">Visit</label><select class="ds-field" id="bn-v" style="width:100%">${free.map((v) => `<option value="${esc(v.id)}">${esc(v.reference || "")} · ${esc(billUi.clients.get(v.client_id) || "")} · ${esc(fmtDate(String(v.visit_date || "").slice(0, 10)))}</option>`).join("")}</select>
+      <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn ghost" id="bn-c">Cancel</button><button class="btn primary" id="bn-o">Continue</button></div>`);
+    $("#bn-c").onclick = closeDialog;
+    $("#bn-o").onclick = async () => { const v = free.find((x) => x.id === $("#bn-v").value); await qxEditor(v.id, { id: v.id, reference: v.reference, client_id: v.client_id, clients: { name: billUi.clients.get(v.client_id) || "" } }, billAfter, true); };
+  }
+  async function billEditInvoice(inv) {
+    const { data: lines, error } = await db.from("invoice_lines").select("*").eq("invoice_id", inv.id).order("id");
+    if (error) throw error;
+    const E = { due: inv.due_date || "", rows: (lines || []).map((l) => ({ id: l.id, name: l.service_type || "", qty: Number(l.quantity ?? l.visits ?? 1), rate: Number(l.unit_rate || 0) })) }, gone = [];
+    let drawing = false;
+    const draw = () => {
+      if (drawing) return; drawing = true;   // removing a focused field fires a change event: don't redraw while redrawing
+      setTimeout(() => { drawing = false; }, 0);
+      const total = E.rows.reduce((s, r) => s + r.qty * r.rate, 0);
+      openDialog(`<div class="qx-ed"><h1>Edit invoice</h1><div class="muted">${esc(inv.number)} · ${esc(billUi.clients.get(inv.client_id) || "")}</div>
+        <label for="bi-due" style="margin-top:10px">Due date</label><input class="ds-field" id="bi-due" type="date" value="${esc(E.due)}">
+        <table class="qx-tbl" style="margin-top:10px"><thead><tr><th>Service</th><th style="width:80px">Qty</th><th style="width:120px">Rate (₱)</th><th class="r" style="width:110px">Amount</th><th style="width:40px"></th></tr></thead><tbody>${E.rows.map((r, i) => `<tr><td><input class="ds-field" style="width:100%" data-i="${i}" data-f="name" value="${esc(r.name)}"></td><td><input class="ds-field" style="width:100%" type="number" min="0" step="1" data-i="${i}" data-f="qty" value="${r.qty}"></td><td><input class="ds-field" style="width:100%" type="number" step="0.01" data-i="${i}" data-f="rate" value="${r.rate}"></td><td class="r">${esc(billMoney(r.qty * r.rate))}</td><td><button type="button" class="ds-btn icon" data-i="${i}" data-f="del" aria-label="Remove line">×</button></td></tr>`).join("")}</tbody></table>
+        <button class="btn ghost" id="bi-add" style="margin-top:8px">+ Add line</button>
+        <div class="qx-sum"><div class="grand"><span>Total</span><span>${esc(billMoney(total))}</span></div></div>
+        <div class="err" id="bi-err" style="margin-top:6px"></div><div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn ghost" id="bi-c">Cancel</button><button class="btn primary" id="bi-s">Save invoice</button></div></div>`, true);
+      const keep = () => { E.due = $("#bi-due").value; };
+      document.querySelectorAll(".qx-ed [data-f]").forEach((el) => {
+        const r = E.rows[+el.dataset.i], f = el.dataset.f;
+        if (f === "name") el.onchange = () => { keep(); r.name = el.value; };
+        else if (f === "qty") el.onchange = () => { keep(); r.qty = Math.max(0, Number(el.value) || 0); draw(); };
+        else if (f === "rate") el.onchange = () => { keep(); r.rate = Number(el.value) || 0; draw(); };
+        else if (f === "del") el.onclick = () => { keep(); const x = E.rows.splice(+el.dataset.i, 1)[0]; if (x.id) gone.push(x.id); draw(); };
+      });
+      $("#bi-add").onclick = () => { keep(); E.rows.push({ id: null, name: "", qty: 1, rate: 0 }); draw(); };
+      $("#bi-c").onclick = closeDialog;
+      $("#bi-s").onclick = () => withBusy($("#bi-s"), "Saving…", async () => {
+        keep();
+        if (!E.rows.length || E.rows.some((r) => !r.name.trim())) { $("#bi-err").textContent = "Every line needs a service name."; return; }
+        const up = await db.from("invoices").update({ due_date: E.due || null }).eq("id", inv.id).eq("status", "draft").select("id");
+        if (up.error) { $("#bi-err").textContent = up.error.message; return; }
+        if (!up.data?.length) { $("#bi-err").textContent = "This invoice was issued meanwhile and is now locked."; return; }
+        for (const r of E.rows) {
+          const body = { service_type: r.name.trim(), quantity: r.qty, unit_rate: r.rate, amount: Math.round(r.qty * r.rate * 100) / 100 };
+          const w = r.id ? await db.from("invoice_lines").update(body).eq("id", r.id) : await db.from("invoice_lines").insert({ ...body, invoice_id: inv.id, visit_id: inv.visit_id, equipment_label: "", visits: 1 });
+          if (w.error) { $("#bi-err").textContent = w.error.message; return; }
+        }
+        if (gone.length) { const d = await db.from("invoice_lines").delete().in("id", gone); if (d.error) { $("#bi-err").textContent = d.error.message; return; } }
+        toast("Invoice saved.", "ok"); await billAfter();
+      });
+    };
+    draw();
   }
 
   const pages = {
@@ -1635,27 +1881,9 @@
     },
 
     async invoices() {
-      if (openInvoiceId) return invoiceDetail(openInvoiceId);
-      let r = await db.from("invoices").select("id,number,issue_date,due_date,status,visit_id,clients(name),service_visits(reference)").order("issue_date", { ascending: false });
-      if (r.error) r = await db.from("invoices").select("id,number,issue_date,due_date,status,clients(name)").order("issue_date", { ascending: false });
-      if (r.error) throw r.error;
-      invUi.rows = r.data || [];
-      const clients = [...new Set(invUi.rows.map((i) => i.clients?.name).filter(Boolean))].sort((x, y) => x.localeCompare(y));
-      const opt = (v, t, cur) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(t)}</option>`;
-      return `
-        <div class="head"><div><h1>Invoices</h1><div class="sub">Client billing for service periods</div></div></div>
-        <div class="ds-filterbar" id="inv-bar">
-          <label class="ds-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input class="ds-field" id="inv-q" type="search" placeholder="Search invoice no., client or visit" value="${esc(invUi.q)}" aria-label="Search invoices"></label>
-          <select class="ds-field" id="inv-st" aria-label="Status">${opt("", "All statuses", invUi.st)}${opt("draft", "Draft", invUi.st)}${opt("unpaid", "Unpaid", invUi.st)}${opt("overdue", "Overdue", invUi.st)}${opt("paid", "Paid", invUi.st)}</select>
-          <select class="ds-field" id="inv-cl" aria-label="Client">${opt("", "All clients", invUi.cl)}${clients.map((c) => opt(c, c, invUi.cl)).join("")}</select>
-          <span class="ds-date">Issued <input class="ds-field" id="inv-from" type="date" value="${esc(invUi.from)}" aria-label="Issued from"> to <input class="ds-field" id="inv-to" type="date" value="${esc(invUi.to)}" aria-label="Issued to"></span>
-          <button type="button" class="ds-btn" id="inv-clear">Clear</button>
-          <span class="ds-count" id="inv-n" role="status"></span>
-        </div>
-        <div class="card visits"><div style="overflow-x:auto"><table>
-          <thead><tr><th>Invoice</th><th>Client</th><th>Issued</th><th>Due</th><th>Status</th><th></th></tr></thead>
-          <tbody id="inv-rows"></tbody>
-        </table></div></div>`;
+      if (openInvoiceId) { billUi.tab = "invoices"; return invoiceDetail(openInvoiceId); }
+      await billLoad();
+      return billPageHtml();
     },
 
     async "soon-field"() { return comingSoon("Field Entry"); },
@@ -1672,7 +1900,7 @@
   const NAV_GROUPS = {
     sites: { label: "Sites", pages: [["visits", "Visits"], ["dispatch", "Dispatch"], ["report", "Service Reports"]] },
     equipment: { label: "Equipment", pages: [["equipment", "Equipment Registry"], ["eqhistory", "Historical Service Jobs"], ["eqcompare", "Comparative Readings"]] },
-    invoice: { label: "Invoice", pages: [["invoices", "Invoices"]] },
+    invoice: { label: "Billing", pages: [["invoices", "Billing"]] },
     settings: { label: "Settings", pages: [["settings", "Configuration"], ["masterlist", "Masterlists"]] }
   };
   const navGroupOf = (route) => Object.keys(NAV_GROUPS).find((g) => NAV_GROUPS[g].pages.some((p) => p[0] === route)) || "sites";
@@ -1732,7 +1960,7 @@
     const detailTotal = detail.reduce((s, d) => s + d.amt, 0);
     const totals = (rows, big) => `<div class="ivd-tot"><table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="r"><b>${esc(v)}</b></td></tr>`).join("")}<tr class="grand"><td>Total Due</td><td class="r">₱ ${money(total)}</td></tr></table></div>`;
     return `
-      ${inModal ? `<a class="back" data-close-invoice>← Back to service reports</a>` : `<a class="back" data-back-invoice>← Back to all invoices</a>`}
+      ${inModal ? `<a class="back" data-close-invoice>← Close</a>` : `<a class="back" data-back-invoice>← Back to Billing</a>`}
       <div class="actions ivd-actions"><button class="btn ghost" data-inv-print>↓ Download PDF</button> <button class="btn primary" data-inv-send data-inv-id="${esc(inv.id)}" data-inv-token="${esc(inv.view_token)}" data-inv-number="${esc(inv.number)}" data-inv-email="${esc(inv.clients?.email)}" data-inv-client="${esc(inv.clients?.name)}" data-inv-due="${esc(fmtDate(inv.due_date))}">✉ Send to client</button> <button class="btn ghost" data-inv-paid="${esc(inv.id)}" ${st === "paid" || st === "cancelled" ? "disabled" : ""}>✔ Mark as paid</button></div>
       <div class="ivd inv-doc">
         <div class="ivd-top">
@@ -2822,9 +3050,9 @@
     }
     if (act === "q-edit") { await qxEditor(id, v); }
   }
-  async function qxEditor(visitId, v) {
+  async function qxEditor(visitId, v, after, create) {
     await qxLoadSetup(false);
-    const q = await qxLoadQuote(visitId); if (!q) { toast("No quotation found.", "error"); return; }
+    const q = create ? { id: null, quote_type: "one_time", prepay: false, remarks: "", lines: [], status: "saved" } : await qxLoadQuote(visitId); if (!q) { toast("No quotation found.", "error"); return; }
     if (q.status === "approved") { toast("An approved quotation can't be edited.", "error"); return; }
     const E = { type: q.quote_type, prepay: Boolean(q.prepay), remarks: q.remarks || "", sets: { one_time: [], retainer: [] } };
     E.sets[q.quote_type] = q.lines.map((l) => ({ item_id: l.item_id || "", name: l.name, qty: l.qty, unit_price: Number(l.unit_price) }));
@@ -2857,6 +3085,16 @@
         const rr = window.QuoteCalc.calc(E.type, ls.map((l) => ({ qty: l.qty, unit_price: l.unit_price })), E.type === "retainer" && E.prepay, qxCfg());
         const upBody = { quote_type: E.type, prepay: E.type === "retainer" && E.prepay, remarks: E.remarks.trim() || null, subtotal: rr.subtotal, discount_pct: rr.discount_pct, discount_amount: rr.discount_amount, minimum_adjust: rr.minimum_adjust, total: rr.total };
         const myName = (typeof me !== "undefined" && me && (me.full_name || me.email)) || null;
+        if (create) {
+          const body = { ...upBody, visit_id: visitId, client_id: v.client_id || null, status: "saved" };
+          let ins = await db.from("quotations").insert({ ...body, created_by_name: myName, updated_by_name: myName }).select("id");
+          if (ins.error && /_by_name|column/i.test(ins.error.message || "")) ins = await db.from("quotations").insert(body).select("id");
+          if (ins.error) { $("#qxerr").textContent = /duplicate|unique/i.test(ins.error.message || "") ? "This visit already has a quotation." : ins.error.message; return; }
+          q.id = ins.data?.[0]?.id;
+          const il = await db.from("quotation_lines").insert(ls.map((l, i) => ({ quotation_id: q.id, item_id: l.item_id || null, name: l.name, qty: l.qty, unit_price: l.unit_price, amount: Math.round(l.qty * l.unit_price * 100) / 100, sort_order: i })));
+          if (il.error) { $("#qxerr").textContent = il.error.message; return; }
+          closeDialog(); toast("Quotation created.", "ok"); if (after) await after(); else await vsRefresh(true); return;
+        }
         let up = await db.from("quotations").update({ ...upBody, updated_by_name: myName }).eq("id", q.id).neq("status", "approved").select("id");
         if (up.error && /updated_by_name|column/i.test(up.error.message || "")) up = await db.from("quotations").update(upBody).eq("id", q.id).neq("status", "approved").select("id");
         if (up.error) { $("#qxerr").textContent = up.error.message; return; }
@@ -2864,7 +3102,7 @@
         const del = await db.from("quotation_lines").delete().eq("quotation_id", q.id); if (del.error) { $("#qxerr").textContent = del.error.message; return; }
         const ins = await db.from("quotation_lines").insert(ls.map((l, i) => ({ quotation_id: q.id, item_id: l.item_id || null, name: l.name, qty: l.qty, unit_price: l.unit_price, amount: Math.round(l.qty * l.unit_price * 100) / 100, sort_order: i })));
         if (ins.error) { $("#qxerr").textContent = ins.error.message; return; }
-        closeDialog(); toast("Quotation saved.", "ok"); await vsRefresh(true);
+        closeDialog(); toast("Quotation saved.", "ok"); if (after) await after(); else await vsRefresh(true);
       });
     };
     draw();
@@ -3072,7 +3310,7 @@
   }
 
   function wirePage() {
-    wireInvoiceList();
+    wireBilling();
     if (current === "eqcompare") { cmpWire(); return; }
     if (current === "eqhistory") { ehWire(); return; }
     if (current === "masterlist") { wireMasterlist(); return; }

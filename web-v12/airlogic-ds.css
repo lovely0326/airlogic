@@ -221,3 +221,26 @@
 .ds-chip:hover { background: var(--ds-strip); }
 .ds-chip.on { background: var(--ds-teal-soft); border-color: var(--ds-teal-line); color: var(--ds-teal); }
 .ds-chip.on b { background: var(--ds-teal); color: var(--ds-white); }
+
+/* ---- Billing: segmented tabs, info badge, pager, action row ---- */
+:root { --ds-info: #1d4ed8; --ds-info-soft: #e8eefc; }
+.ds-badge.info { background: var(--ds-info-soft); color: var(--ds-info); }
+.ds-badge.mute { background: var(--ds-line-soft); color: var(--ds-sub); }
+.ds-seg { display: inline-flex; border: 1px solid var(--ds-line); border-radius: var(--ds-radius-sm); background: var(--ds-card); overflow: hidden; }
+.ds-seg button { height: 38px; min-width: 130px; padding: 0 20px; border: 0; background: var(--ds-card); color: var(--ds-text); font: inherit; font-size: var(--ds-fs); font-weight: 700; cursor: pointer; }
+.ds-seg button + button { border-left: 1px solid var(--ds-line); }
+.ds-seg button:hover { background: var(--ds-strip); }
+.ds-seg button.on { background: var(--ds-teal); color: var(--ds-white); }
+.ds-toprow { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-gap); flex-wrap: wrap; margin: 0 0 12px; }
+.ds-acts { display: flex; align-items: center; gap: 6px; justify-content: flex-end; white-space: nowrap; }
+.ds-acts .ds-btn.icon { width: 30px; height: 30px; }
+.ds-acts .ds-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ds-btn.sm { height: 30px; padding: 0 10px; }
+.ds-pager { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-gap); flex-wrap: wrap; margin: 12px 0 0; font-size: var(--ds-fs-sm); color: var(--ds-sub); }
+.ds-pager nav { display: flex; align-items: center; gap: 4px; }
+.ds-pg { min-width: 30px; height: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: var(--ds-radius-sm); background: none; color: var(--ds-text); font: inherit; font-size: var(--ds-fs); font-weight: 600; cursor: pointer; }
+.ds-pg:hover:not(:disabled) { background: var(--ds-strip); border-color: var(--ds-line); }
+.ds-pg.on { background: var(--ds-teal); color: var(--ds-white); }
+.ds-pg:disabled { color: var(--ds-hint); cursor: default; }
+.ds-pg.gap { cursor: default; }
+.ds-chk-total { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }

@@ -14,3 +14,6 @@ Change `design/VERSION`, add a line here, in the same commit as the change.
 - Removed purple (`--ds-purple`, `#5b3fd0`): not an AirLogic colour. Quotation button is navy.
 - Hooks: pre-push blocks new violations by default; `scripts/setup-hooks.sh` enables hooks; commit-msg hook made executable; GitHub workflow `Design check` runs the same test.
 - Known old code (reported, not blocked): 320 raw colours in the phone app, 984 in the admin site, 5 + 9 off-palette variables (job-card stripe colours, admin dark header tints).
+
+## 2026-12-23: blue added to the status palette
+- `info` #1d4ed8 and `info-soft` #e8eefc, for the Pending quotation badge and Unpaid invoice badge (Billing). Both values were already used by older admin pills; now they are named and shared (`.ds-badge.info`).
