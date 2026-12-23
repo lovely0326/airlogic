@@ -2,13 +2,18 @@
 
 ## 🔗 Live Apps
 
-NEW VERSION 1.1
+VERSION 1.2
+📱 Mobile Field Entry: https://lovely0326.github.io/airlogic/v1.2/mobile.html
+
+🖥️ Desktop Website : https://lovely0326.github.io/airlogic/admin-v12/
+
+VERSION 1.1
 
 📱 Mobile Field Entry: https://lovely0326.github.io/airlogic/v1.1/mobile.html
 
 🖥️ Desktop Website : https://lovely0326.github.io/airlogic/admin-v11/
 
- OLD VERSION
+VERSION
 | App | URL |
 |---|---|
 | 📱 Mobile Field Entry | [lovely0326.github.io/airlogic/mobile.html](https://lovely0326.github.io/airlogic/mobile.html) |
