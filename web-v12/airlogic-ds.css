@@ -8,7 +8,7 @@
   --ds-ok: #1a7f4b; --ds-ok-soft: #dcfce7; --ds-warn: #b45309; --ds-warn-soft: #fef3c7; --ds-bad: #b91c1c; --ds-bad-soft: #fee2e2;
   --ds-bg: #f2f4f8; --ds-card: #ffffff; --ds-line: #e3e8ef; --ds-line-soft: #eef2f7; --ds-strip: #f8fafc;
   --ds-text: #1b2435; --ds-sub: #64748b; --ds-hint: #94a3b8; --ds-white: #ffffff; --ds-amber: #f5b50a;
-  --ds-shadow: rgba(15, 23, 42, .08); --ds-scrim: rgba(15, 23, 42, .55);
+  --gold: #C9A227; --ds-shadow: rgba(15, 23, 42, .08); --ds-scrim: rgba(15, 23, 42, .55);
   /* shape and size */
   --ds-radius: 12px; --ds-radius-sm: 8px; --ds-pill: 999px;
   --ds-ctl: 34px;            /* height of a compact button, field or dropdown */
@@ -199,3 +199,11 @@
 .brand-logo { width: 30px; height: 30px; border-radius: 8px; display: block; margin-right: 10px; flex: none; }
 .boot-logo { width: 120px; height: 120px; border-radius: 26px; display: block; margin: 0 auto 14px; }
 .login-logo { width: 110px; height: 110px; border-radius: 24px; display: block; margin: 0 0 10px; }
+
+/* ---- Header name block: same look as the phone app (emblem, Noto Sans JP/Inter, gold version, small caption) ---- */
+.topnav .wordmark { font-family: 'Noto Sans JP', 'Inter', sans-serif; font-style: normal; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
+.topnav .wordmark .wm { line-height: 1.15; }
+.topnav .wordmark .wm b { font-style: normal; font-weight: 700; color: var(--ds-white); }
+.topnav .wordmark .wm span { color: var(--gold); font-weight: 700; margin-left: 0; }
+.topnav .wordmark .wm small { display: block; font-size: 10px; font-weight: 600; letter-spacing: .12em; color: var(--ds-navy-text); margin-top: 1px; }
+.topnav .brand-logo { width: 36px; height: 36px; border-radius: 9px; margin-right: 10px; }
