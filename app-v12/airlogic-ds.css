@@ -276,3 +276,4 @@ nav.bottom button.on { color: var(--brand); }
 /* Units: the search bar stays at the top while the list scrolls */
 .u-stick { position: sticky; top: -14px; z-index: 3; margin: -10px -16px 0; padding: 10px 16px; background: var(--bg); }
 .u-stick .u-search { margin: 0; }
+.boot-bar { background: var(--ds-navy-2); }  /* loading bar track: no blue */
