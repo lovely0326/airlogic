@@ -1829,7 +1829,6 @@
       if (!vsUi.from) { const t = dspYmd(new Date()); vsUi.from = dspAddDays(t, -7); vsUi.to = dspAddDays(t, 7); }
       return `<div class="vs" id="vs-root">
         <div class="vs-head"><div><h1>Visits</h1><div class="vs-sub">Schedule, track, and complete every client visit.</div></div></div>
-        <div class="ds-chips" id="vs-cards" role="group" aria-label="Filter by status"></div>
         <div class="vs-bar">
           <div class="vs-f vs-fs"><label for="vs-q">Search</label><div class="vs-field"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="vs-q" type="search" placeholder="Search client, visit, or concern" autocomplete="off" value="${esc(vsUi.q)}"></div></div>
           <div class="vs-f"><label for="vs-tech">Viewing</label><select id="vs-tech"><option value="">All</option><option value="all-clients">All Clients</option><optgroup label="Technicians">${vsUi.techs.map((t) => `<option value="t:${esc(t.id)}">${esc(t.full_name)}</option>`).join("")}</optgroup><optgroup label="Clients">${vsUi.clientList.map((c) => `<option value="c:${esc(c.id)}">${esc(c.name)}</option>`).join("")}</optgroup></select></div>
@@ -2556,11 +2555,6 @@
     return out.join("");
   }
   function vsPaintTop() {
-    const base = vsFiltered(true), by = {};
-    base.forEach((v) => { const s = vsStage(v); by[s] = (by[s] || 0) + 1; });
-    const n = (k) => by[k] || 0;
-    const chip = (key, label, val) => `<button type="button" class="ds-chip${vsUi.status === key ? " on" : ""}" data-vs-stat="${key}" aria-pressed="${vsUi.status === key}">${label}<b>${val}</b></button>`;
-    document.getElementById("vs-cards").innerHTML = chip("scheduled", "Scheduled", n("scheduled")) + chip("review", "For Review", n("review")) + chip("in_progress", "In Progress", n("in_progress")) + chip("completed", "Completed", n("completed"));
     const st = document.getElementById("vs-status"); if (st) st.value = vsUi.status;
     document.getElementById("vs-rlabel").textContent = vsUi.from && vsUi.to ? (vsUi.from === vsUi.to ? dspFmtDay(vsUi.to) : `${dspFmtDay(vsUi.from).replace(/, \d{4}$/, "")} – ${dspFmtDay(vsUi.to)}`) : "All dates";
   }
