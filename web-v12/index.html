@@ -3851,6 +3851,56 @@
     </section>`;
   }
 
+  // ---------- Visit Readings: this visit's inspection, read-only, beside the report ----------
+  const VR_UNITS = { k09: "V", k10: "A", k11: "A", k12: "A", k13: "CFM", k22: "°C", k23: "°C", k24: "°C", k25: "°C", k26: "°C", k27: "%", k28: "%", k29: "°C", k30: "°C", k31: "BTU/lb", k32: "BTU/lb",
+    k33: "CFM", k34: "BTU/h", k35: "CFM", k36: "BTU/h", k37: "°C", k39: "°C", k40: "psi", k41: "psi", k42: "°C", k43: "°C", k44: "°C", k45: "°C", k46: "K", k47: "K", k48: "K", k49: "K", k50: "psi", k51: "psi", k52: "psi", k56: "MΩ", k57: "MΩ", k58: "MΩ", k59: "CFM" };
+  let vrUnit = null;
+  const vrNo = (c) => Number(String(c.key || "").replace(/\D/g, "")) || 0;
+  const vrOrder = (c) => { const n = vrNo(c); return (c.phase ?? 0) * 1000 + (n === 53 ? 15.1 : n === 54 ? 15.2 : n === 55 ? 15.3 : n); };
+  // One recorded line split into result and remarks. Condition checks are saved as "Result — note".
+  function vrParts(c) {
+    const raw = String(c.value ?? "").trim(), unit = VR_UNITS[c.key] || "";
+    if (!raw) return { result: "", unit, note: "" };
+    if (vrNo(c) === 20 || /^(normal|clean)$/i.test(String(c.standard || "").trim())) {
+      const [head, ...rest] = raw.split(" — ");
+      if (/^(normal|clean|needs cleaning|needs repair|not checked|no leak|leak found)$/i.test(head.trim())) return { result: head.trim(), unit, note: rest.join(" — ") };
+    }
+    return { result: unit && raw.toLowerCase().endsWith(unit.toLowerCase()) ? raw.slice(0, raw.length - unit.length).trim() : raw, unit, note: "" };
+  }
+  function vrGroups(j) {
+    const info = rdUnitInfo(j.equipment, j.checklist_lines), groups = new Map();
+    const add = (sec, row) => { if (!groups.has(sec)) groups.set(sec, []); groups.get(sec).push(row); };
+    (j.checklist_lines || []).forEach((c) => { const sec = rdSection(c); if (!rdApplies(c, info, sec)) return; add(sec, { label: c.label || c.key, std: c.standard, order: vrOrder(c), ...vrParts(c) }); });
+    (j.reading_lines || []).forEach((r) => { const f = r.measurement_fields; if (!f) return; add(rdSectionName(f.section), { label: f.name, std: f.standard, order: 100000 + (f.sequence || 0), result: r.value == null ? "" : String(r.value), unit: f.unit || "", note: r.is_out_of_range ? "Out of range" : "" }); });
+    const at = (n) => { const i = RD_SECTIONS.indexOf(n); return i < 0 ? 99 : i; };
+    return [...groups].sort((a, b) => at(a[0]) - at(b[0])).map(([name, rows]) => ({ name, rows: rows.sort((a, b) => a.order - b.order) }));
+  }
+  function vrPanelHtml() {
+    const head = (extra) => `<div class="vr-hd"><h2>Visit Readings <span>this visit only</span></h2>${extra || ""}</div>`;
+    if (!rpt.jobs || rpt.jobs.id !== rpt.sel) return head() + `<div class="rpt2-empty">Loading readings…</div>`;
+    const list = rpt.jobs.list;
+    if (!list.length) return head() + `<div class="rpt2-empty">No equipment is linked to this visit.</div>`;
+    const j = list.find((x) => x.id === vrUnit) || list[0]; vrUnit = j.id;
+    const eq = j.equipment || {}, model = [eq.equipment_brands?.name, eq.model].filter(Boolean).join(" ");
+    const picks = `<div class="vr-units" role="group" aria-label="Unit">${list.map((x) => `<button type="button" class="vr-unit ${x.id === j.id ? "on" : ""}" aria-pressed="${x.id === j.id}" data-vr-unit="${esc(x.id)}">${esc(x.equipment?.name || "AC unit")}</button>`).join("")}</div>`;
+    const sub = `<div class="vr-sub">${[eq.name, model, eq.serial_number && "SN " + eq.serial_number].filter(Boolean).map(esc).join(" · ")}</div>`;
+    const groups = vrGroups(j);
+    if (!groups.length) return head(picks) + sub + `<div class="rpt2-empty">No inspection readings recorded for this unit.</div>`;
+    const body = groups.map((g) => `<tr class="vr-grp"><th colspan="4" scope="colgroup">${esc(g.name)}</th></tr>${g.rows.map((r) => {
+      const std = String(r.std || "").trim();
+      return `<tr><th scope="row">${esc(r.label)}${std && std !== "—" ? `<small>Standard: ${esc(std)}</small>` : ""}</th><td class="vr-res${r.result === "" ? " none" : RS_FLAG.test(r.result) || r.note === "Out of range" ? " bad" : ""}">${r.result === "" ? "Not recorded" : esc(r.result)}</td><td>${esc(r.unit) || "—"}</td><td>${esc(r.note) || "—"}</td></tr>`;
+    }).join("")}`).join("");
+    return head(picks) + sub + `<div class="vr-wrap" id="vr-wrap" data-unit="${esc(j.id)}"><table class="vr-tbl"><thead><tr><th>Parameter / Inspection Reading</th><th>Recorded Result</th><th>Unit</th><th>Remarks</th></tr></thead><tbody>${body}</tbody></table></div>`;
+  }
+  // Repaints only the readings, so anything being typed in the report is never touched.
+  function vrPaint() {
+    const el = document.getElementById("vr-panel"); if (!el) return;
+    const w = document.getElementById("vr-wrap"), unit = w?.dataset.unit, top = w?.scrollTop || 0, left = w?.scrollLeft || 0;
+    el.innerHTML = vrPanelHtml();
+    const w2 = document.getElementById("vr-wrap"); if (w2 && w2.dataset.unit === unit) { w2.scrollTop = top; w2.scrollLeft = left; }
+    el.querySelectorAll("[data-vr-unit]").forEach((b) => b.onclick = () => { vrUnit = b.dataset.vrUnit; vrPaint(); });
+  }
+
   function rptMainHtml() {
     const v = rptCur(), d = rpt.draft;
     if (!v) return `<div class="rpt2-empty"><h1>Service Reports</h1>${rpt.visits.length ? "Choose a report from the summary." : "No service reports yet. Reports appear once a technician submits a visit."}</div>`;
@@ -3910,7 +3960,7 @@
     const sig = JSON.stringify(list);
     if (quiet && rpt.jobs && rpt.jobs.id === id && rpt.jobs.sig === sig) return;   // nothing new from the phone
     rpt.jobs = { id, list, sig };
-    if (rpt.tab === "equip") rptRender();
+    if (rpt.tab === "equip") rptRender(); else vrPaint();
   }
 
   // Looks for changes made elsewhere (the technician's phone) and shows them without touching what you are typing.
@@ -3936,7 +3986,7 @@
       }
       if (rpt.editing || rpt.sel !== sel) return;
       if (changed && cur) { await rptSelectFresh(sel); if (tab === "equip") { rpt.tab = "equip"; rptRender(); rptLoadJobs(sel); } }
-      else { if (listSig() !== sigBefore) rptRender(); if (tab === "equip" && sel) rptLoadJobs(sel, true); }
+      else { if (listSig() !== sigBefore) rptRender(); if (sel) rptLoadJobs(sel, true); }
     } catch (e) { /* try again at the next check */ } finally { rptBusy = false; }
   }
 
@@ -3953,8 +4003,15 @@
     }
     const sc = document.getElementById("rpt-scroll")?.scrollTop || 0;
     const cur = rptCur();
+    const split = rpt.tab === "info" && Boolean(rpt.draft) && !rpt.loading;
+    const vrOld = document.getElementById("vr-wrap"), vrAt = vrOld ? [vrOld.dataset.unit, vrOld.scrollTop, vrOld.scrollLeft] : null;
     root.innerHTML = `${rptHead(cur, rpt.editing && rptCanEdit(cur))}
-      <div class="rpt2-body wide"><section class="rpt2-main" id="rpt-main">${rptMainHtml()}</section></div>`;
+      <div class="rpt2-body ${split ? "split" : "wide"}">${split ? `<aside class="vr-panel" id="vr-panel" aria-label="Visit Readings"></aside>` : ""}<section class="rpt2-main" id="rpt-main">${rptMainHtml()}</section></div>`;
+    if (split) {
+      vrPaint();
+      const vrNew = document.getElementById("vr-wrap"); if (vrNew && vrAt && vrNew.dataset.unit === vrAt[0]) { vrNew.scrollTop = vrAt[1]; vrNew.scrollLeft = vrAt[2]; }
+      if (rpt.jobs?.id !== rpt.sel) rptLoadJobs(rpt.sel);
+    }
     const s2 = document.getElementById("rpt-scroll"); if (s2) s2.scrollTop = sc;
     if (rpt.tab === "equip" && rpt.jobs?.id === rpt.sel) bindEquip(document.getElementById("rpt-main"), rpt.sel, null, () => { rpt.jobs = null; rptRender(); rptLoadJobs(rpt.sel); });
   }
