@@ -854,15 +854,28 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       </div>` : ""}`;
   }
 
-  // Sync panel: the honest state of the phone, plus any change that needs the technician's decision.
-  function lineInfo(visits, lineId) {
-    for (const x of visits) for (const j of x.jobs) for (const c of j.checklist_lines || []) if (c.id === lineId) return `${j.equipment?.name || "Unit"} · ${c.label}`;
-    return "Inspection reading";
-  }
-  const shown = (v) => (v == null || v === "" || (Array.isArray(v) && !v.length) ? "empty" : Array.isArray(v) ? v.join("; ") : typeof v === "object" ? Object.entries(v).map(([k, t]) => `${k.replace(/_/g, " ")}: ${shown(t)}`).join(" · ") : String(v));
-  function syncPanel(visits) {
-    const s = air.status(), cs = air.conflicts();
+  // Settings (More tab): a simple list, one row per thing.
+  const setSvg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const SET_IC = {
+    job: '<path d="M12 5v14M5 12h14"/>',
+    unit: '<rect x="3" y="6" width="18" height="9" rx="2"/><path d="M7 11h10M8 19v-1M12 20v-2M16 19v-1"/>',
+    quote: '<path d="M14 3H6v18h12V7zM14 3v4h4M9 12h6M9 16h6"/>',
+    sync: '<path d="M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8M18 2v4h-4M6 22v-4h4"/>',
+    auto: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+    lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    about: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+    out: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+  };
+  const setText = (title, sub) => `<span class="st-tx"><b>${title}</b><small>${sub}</small></span>`;
+  const setRow = (attrs, icon, title, sub, end = "") => `<button type="button" class="st-row" ${attrs}><span class="st-ic">${setSvg(SET_IC[icon])}</span>${setText(title, sub)}${end}</button>`;
+  const GO = '<span class="st-go" aria-hidden="true">›</span>';
+  function moreView(visits) {
+    const roleLabel = { tech: "Technician", senior_tech: "Senior Technician", manager: "Manager" }[st.user?.role] || "Technician";
+    const name = st.user?.name || "—";
+    const initials = name.split(/\s+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join("").toUpperCase();
+    const s = air.status(), cs = air.conflicts(), on = st.auto !== false;
     const last = s.lastSyncedAt ? new Date(s.lastSyncedAt).toLocaleString("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Not yet";
+    const note = s.detail || (s.code === "synced" ? "" : s.label);
     const confl = cs.map((c) => {
       const what = c.type === "line" ? lineInfo(visits, c.lineId) : c.type === "visit" ? "Visit findings" : c.type === "photo" ? "Photo" : c.type === "job" ? "Unit findings" + (c.name ? " — " + c.name : "") : c.type === "jobdone" ? "Unit marked done" : "Visit status";
       const both = c.kind === "changed";
@@ -871,31 +884,45 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
         <div class="cf-b">${both ? `<button class="btn" data-resolve="${esc(c.opId)}" data-choice="mine">Keep mine</button><button class="btn" data-resolve="${esc(c.opId)}" data-choice="theirs">Use website's</button>`
           : `<button class="btn" data-resolve="${esc(c.opId)}" data-choice="theirs">Discard my change</button>`}</div></div>`;
     }).join("");
-    return `<div class="card sync-card"><div class="more-item">
-        <div class="more-name">Sync <span class="sync ${SYNC_CLS[s.code] || "wait"}" style="margin-left:6px">${esc(s.label)}</span></div>
-        <div class="more-email">${esc(s.detail || (s.code === "synced" ? "Everything on this phone matches the website." : ""))}</div>
-        <div class="more-email">Last confirmed by the server: ${esc(last)}${s.pending ? ` · ${s.pending} waiting` : ""}</div>
-      </div>
-      <div class="pg-sub" style="margin:0 16px 10px">AirLogic v1.2</div>
-      <button class="btn teal" id="sync-now" style="margin:0 16px 16px;width:calc(100% - 32px)">Sync now</button>
-      ${confl ? `<div class="cf-list"><div class="cf-hd">Needs your decision</div>${confl}</div>` : ""}</div>`;
-  }
-  function settingsCard() {
-    const on = st.auto !== false;
-    return `<div class="card more-card"><div class="more-item"><div class="more-name">Settings</div></div>
-      <label class="set-row"><span><b>Automatic sync</b><small>${on ? "Changes are sent and new visits arrive by themselves." : "Off — nothing is sent or received until you tap Sync."}</small></span><input type="checkbox" id="set-auto" ${on ? "checked" : ""}></label>
-      <div class="set-pw"><b>Change password</b><input type="password" id="set-pw" autocomplete="new-password" placeholder="New password (8+ characters)"><button class="btn" id="set-pw-go">Update password</button><div class="msg" id="set-msg"></div></div></div>`;
-  }
-  function moreView(visits) {
-    const roleLabel = { tech: "Technician", senior_tech: "Senior Technician", manager: "Manager" }[st.user?.role] || "Technician";
-    return pageHd("More", "Sync, settings and your account") + syncPanel(visits) + settingsCard() + `<div class="card more-card">
-      <div class="more-item">
-        <div class="more-name">${esc(st.user?.name || "—")}</div>
-        <div class="more-role">${esc(roleLabel)}</div>
-        <div class="more-email">${esc(st.user?.email || "")}</div>
-      </div>
-      <button class="btn" id="logout-btn" style="margin:0 16px 16px;width:calc(100% - 32px)">Sign out</button>
+    return `<div class="st-page"><div class="st-head">Settings</div>
+      <div class="st-me"><span class="st-av">${esc(initials)}</span>${setText(esc(name), esc([roleLabel, st.user?.email].filter(Boolean).join(" · ")))}</div>
+      ${confl ? `<div class="cf-list"><div class="cf-hd">Needs your decision</div>${confl}</div>` : ""}
+      <div class="st-sec">Job tools</div>
+      ${setRow('data-tool="job"', "job", "Add job", "Choose the client job first", GO)}
+      ${st.user ? setRow('data-tool="unit"', "unit", "Add unit", "Choose the client job first", GO) : ""}
+      ${setRow('data-tool="quote"', "quote", "Quotation", "Choose the client job first", GO)}
+      <div class="st-sec">App</div>
+      ${setRow('id="sync-now"', "sync", "Sync now", `${esc(s.label)} · ${esc(last)}${s.pending ? ` · ${s.pending} waiting` : ""}${note && note !== s.label ? `<br>${esc(note)}` : ""}`, GO)}
+      <label class="st-row"><span class="st-ic">${setSvg(SET_IC.auto)}</span>${setText("Automatic sync", on ? "Send changes and get new visits" : "Off. Tap Sync now to send changes.")}<input type="checkbox" class="st-sw" id="set-auto" ${on ? "checked" : ""}></label>
+      ${setRow('id="set-pw-open" aria-expanded="false"', "lock", "Change password", "Update your sign-in password", GO)}
+      <div class="set-pw" id="set-pw-box" hidden><input type="password" id="set-pw" autocomplete="new-password" placeholder="New password (8+ characters)" aria-label="New password"><button class="btn" id="set-pw-go">Update password</button><div class="msg" id="set-msg"></div></div>
+      <div class="st-row"><span class="st-ic">${setSvg(SET_IC.about)}</span>${setText("About", "AirLogic v1.2")}</div>
+      ${setRow('id="logout-btn"', "out", "Sign out", "You will need to sign in again").replace('class="st-row"', 'class="st-row st-out"')}
     </div>`;
+  }
+
+  // Job tools on Settings: pick the client job, then open the same screen the job page opens.
+  function pickJob(tool) {
+    closeSheet();
+    const title = { job: "Add job", unit: "Add unit", quote: "Quotation" }[tool];
+    const list = lastVisits.filter((x) => tool === "quote" || !isLocked(x.visit)).sort((a, b) => String(when(a.visit) || "").localeCompare(String(when(b.visit) || "")));
+    const wrap = document.createElement("div");
+    wrap.id = "hist-sheet"; wrap.className = "sheet-wrap";
+    wrap.innerHTML = `<div class="sheet-back" data-close-sheet></div><div class="sheet" role="dialog" aria-label="${title}: choose the client job"><div class="sheet-grip"></div>
+      <div class="sheet-hd"><b>${title}</b><button class="sheet-x" data-close-sheet aria-label="Close">✕</button></div>
+      <div class="sheet-meta">Choose the client job</div>
+      <div class="sheet-body">${list.map((x) => `<button type="button" class="st-pick" data-pick="${esc(x.visit.id)}"><b>${esc(x.visit.clients?.name || "Client")}</b><small>${esc(x.visit.reference || "")} · ${esc(fmtDate(when(x.visit)))}</small></button>`).join("") || `<div class="notice">No open jobs on this phone.</div>`}</div></div>`;
+    document.querySelector(".app").appendChild(wrap);
+    wireSheetSwipe(wrap);
+    wrap.querySelectorAll("[data-close-sheet]").forEach((b) => b.onclick = () => closeSheet(true));
+    wrap.querySelectorAll("[data-pick]").forEach((b) => b.onclick = () => {
+      const id = b.dataset.pick;
+      closeSheet(); st.tab = "jobs"; st.jobId = id; st.reviewId = null;
+      if (tool === "quote") { openQuote(id); return; }
+      if (tool === "job") st.vjobs = { visitId: id, edit: null };
+      else st.addEq = { visitId: id, mode: "saved", data: null };
+      render();
+    });
   }
 
   function unitsView(visits) {
@@ -2209,6 +2236,9 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       const notes = document.getElementById("rv-notes")?.value?.trim() || "";
       return withBusy(b, "Returning…", () => returnJob(b.dataset.returnJob, notes));
     });
+    page.querySelectorAll("[data-tool]").forEach((b) => b.onclick = () => pickJob(b.dataset.tool));
+    const pwOpen = document.getElementById("set-pw-open");
+    if (pwOpen) pwOpen.onclick = () => { const box = document.getElementById("set-pw-box"); box.hidden = !box.hidden; pwOpen.setAttribute("aria-expanded", String(!box.hidden)); if (!box.hidden) { document.getElementById("set-pw").focus(); box.scrollIntoView({ block: "center" }); } };
     const auto = document.getElementById("set-auto");
     if (auto) auto.onchange = async () => { st.auto = auto.checked; await kvSet("autoSync", st.auto); air.setAuto(st.auto); toast(st.auto ? "Automatic sync is on." : "Automatic sync is off. Tap Sync to send changes."); render(); };
     const pwGo = document.getElementById("set-pw-go");

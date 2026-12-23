@@ -248,3 +248,21 @@ nav.bottom button.on { color: var(--gold); }
 .al-brand-name { display: block; margin: 0; padding: 0; color: var(--al-ink); font: inherit; letter-spacing: inherit; }
 .al-brand-ver { margin: 0; padding: 0; color: var(--al-accent); font: inherit; font-style: normal; letter-spacing: inherit; }
 /* BRAND-LOCKUP:END */
+
+  /* ---- Settings list (More tab) ---- */
+  .st-page { background: var(--card); margin: -14px -16px 0; min-height: calc(100% + 14px); padding-bottom: 16px; }
+  .st-head { background: var(--brand); color: #fff; font-size: 22px; font-weight: 700; padding: 18px 20px 16px; }
+  .st-me { display: flex; align-items: center; gap: 16px; padding: 14px 20px; }
+  .st-av { width: 60px; height: 60px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #e4efe9; color: var(--brand); font-size: 20px; font-weight: 700; }
+  .st-sec { border-top: 8px solid #f1f4f3; padding: 10px 20px 2px; font-size: 13px; font-weight: 600; color: var(--sub); }
+  .st-row { display: flex; align-items: center; gap: 20px; width: 100%; box-sizing: border-box; min-height: 60px; margin: 0; padding: 8px 20px; border: 0; background: none; text-align: left; font: inherit; color: var(--text); }
+  .st-ic { width: 24px; height: 24px; flex: none; color: var(--sub); } .st-ic svg { display: block; width: 24px; height: 24px; }
+  .st-tx { flex: 1; min-width: 0; overflow-wrap: anywhere; } .st-tx b { display: block; font-size: 16px; font-weight: 600; } .st-tx small { display: block; margin-top: 2px; font-size: 13px; color: var(--sub); }
+  .st-go { color: var(--sub); font-size: 22px; }
+  .st-out, .st-out .st-ic, .st-out .st-tx small { color: #b42318; }
+  .st-sw { appearance: none; -webkit-appearance: none; width: 46px; height: 28px; flex: none; margin: 0; border-radius: 14px; background: #cbd5d1; position: relative; }
+  .st-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: left .15s; }
+  .st-sw:checked { background: var(--brand); } .st-sw:checked::after { left: 21px; }
+  .st-page .set-pw { border-top: 0; padding: 0 20px 12px 64px; } .st-page .set-pw[hidden] { display: none; }
+  .st-pick { display: block; width: 100%; min-height: 56px; padding: 10px 0; border: 0; border-top: 1px solid var(--sep); background: none; text-align: left; font: inherit; color: var(--text); }
+  .st-pick small { display: block; margin-top: 2px; font-size: 13px; color: var(--sub); }
