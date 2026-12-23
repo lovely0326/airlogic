@@ -268,3 +268,4 @@
 .vr-res { font-weight: 700; } .vr-res.none { font-weight: 400; color: var(--ds-sub); } .vr-res.bad { color: var(--ds-bad); }
 @media (max-width: 900px) { .rpt2-body.split { display: flex; flex-direction: column; } .vr-panel { flex: none; height: 60vh; } .rpt2-body.split > .rpt2-main { flex: none; min-height: 0; overflow: visible; } .rpt2-body.split #rpt-scroll { flex: none; overflow: visible; } .rpt2-body.split { flex: none; } }
 @media (min-width: 901px) { .rpt2-body.split .rc-info { grid-template-columns: minmax(0, 1fr) minmax(0, .8fr) minmax(0, 1.35fr); } .rpt2-body.split .rc-info > div { padding: 0 8px; } }
+.boot .boot-logo { margin: 0; }  /* loading screen: logo only */

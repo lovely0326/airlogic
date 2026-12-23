@@ -283,3 +283,4 @@ nav.bottom button.on { color: var(--brand); }
 .st-pick[hidden] { display: none; }
 .st-none { flex: none; padding: 10px 0; color: var(--sub); font-size: 14px; }
 .st-list { min-height: 40vh; }
+.boot .boot-logo { margin: 0; }  /* loading screen: logo only */
