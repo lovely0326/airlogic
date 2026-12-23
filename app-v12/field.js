@@ -640,70 +640,60 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     return `<div class="jd-concern"><b>Earlier notes for the whole visit</b><br>${v.diagnosis ? esc(v.diagnosis) + "<br>" : ""}${work.map((t) => "• " + esc(t)).join("<br>")}${work.length && recs.length ? "<br>" : ""}${recs.map((t) => "• " + esc(t)).join("<br>")}${legacyPhotos.length ? `<br><small>${legacyPhotos.length} photo${legacyPhotos.length > 1 ? "s" : ""} saved on the website</small>` : ""}</div>`;
   }
 
+  // Chat-app style job page: centred header, then the units as a list (To do, Done) and Close job at the end.
+  const JC = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const JC_IC = {
+    back: JC('<path d="M19 12H5M11 6l-6 6 6 6"/>'),
+    more: JC('<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>'),
+    site: JC('<path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 9h4a1 1 0 0 1 1 1v11M3 21h18M8 8h3M8 12h3M8 16h3"/>'),
+    unit: JC('<rect x="3" y="6" width="18" height="9" rx="2"/><path d="M7 11h10M8 19v-1M12 20v-2M16 19v-1"/>'),
+    check: JC('<path d="M5 12l5 5 9-10"/>'),
+  };
   function jobDetailView(x) {
     const v = x.visit, vid = v.id;
-    const done = doneCount(x), total = x.jobs.length, pct = total ? Math.round(done / total * 100) : 0;
+    const done = doneCount(x), total = x.jobs.length;
     const stage = stageOf(v), locked = isLocked(v);
-    // Group units by exact location (sublocation) so the tech sees Lobby, Gym, etc. separately.
-    const locGroups = new Map();
-    x.jobs.forEach((j) => {
+    const row = (j) => {
+      const eq = j.equipment, isDone = jobDone(j), pend = (j.checklist_lines || []).some((c) => c._pending);
+      const doneAt = j.completed_at ? new Date(j.completed_at).toLocaleString("en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+      const notSent = pend || j._pending || (isDone && j._donePending) ? ` <span class="pend-tag">● not sent</span>` : "";
+      const conflict = isDone && j._doneConflict ? ` <span class="pend-tag bad">⚠ check</span>` : "";
+      const meta = isDone ? [j.completed_by_name || "Technician", doneAt] : [eq?.model, "···" + String(eq?.serial_number || "").slice(-4)];
+      // A submitted visit can still have units marked done by a reviewer (manager / senior technician).
+      const mark = !isDone && !j._unitPending && (!locked || (stage === "review" && canManageEquip())) ? `<button type="button" class="jchat-pill" data-markdone="${esc(vid)}:${esc(j.id)}" aria-label="Mark ${esc(eq?.name || "unit")} done">Mark done</button>` : "";
+      const reopen = isDone && !locked ? `<button type="button" class="jchat-pill quiet" data-reopen="${esc(vid)}:${esc(j.id)}">Reopen</button>` : "";
+      const edit = j.added_at && !locked ? `<button type="button" class="jchat-pill quiet" data-uedit="${esc(vid)}:${esc(j.id)}">Edit</button>` : "";
+      return `<div class="jchat-row${isDone ? " done" : ""}"><button type="button" class="jchat-main" data-vunit="${esc(vid)}:${esc(j.id)}" data-equip-id="${esc(eq?.id || "")}" data-equip-name="${esc(eq?.name || "")}" data-equip-serial="${esc(eq?.serial_number || "")}" data-equip-sub="${esc(eq?.sublocations?.name || "")}">
+          <span class="jchat-av">${JC_IC.unit}</span><span class="jchat-tx"><b>${esc(eq?.name)}</b><small>${esc(meta.filter(Boolean).join(" · "))}${notSent}${conflict}</small>${j.added_at ? `<small>${esc(whoWhen("Added by", j.added_by_name, j.added_at))}${j.updated_by_name && j.updated_by_name !== j.added_by_name ? " · " + esc("Edited by " + j.updated_by_name) : ""}</small>` : ""}</span></button>${edit}${mark}${reopen}</div>`;
+    };
+    // Units still to do are grouped by exact location, so the tech sees Lobby, Gym, etc. separately.
+    const groups = new Map();
+    x.jobs.filter((j) => !jobDone(j)).forEach((j) => {
       const loc = j.equipment?.sublocations?.name || "Unassigned";
-      if (!locGroups.has(loc)) locGroups.set(loc, []);
-      locGroups.get(loc).push(j);
+      if (!groups.has(loc)) groups.set(loc, []);
+      groups.get(loc).push(j);
     });
-    const flt = st.eqFilter === "pending" || st.eqFilter === "done" ? st.eqFilter : "all";
-    const keep = (j) => flt === "all" || (flt === "done") === jobDone(j);
-    const equipRows = [...locGroups].map(([loc, all]) => {
-      const locDone = all.filter((j) => jobDone(j)).length, items = all.filter(keep);
-      if (!items.length) return "";
-      const rows = items.map((j) => {
-        const eq = j.equipment;
-        const isDone = jobDone(j), pend = (j.checklist_lines || []).some((c) => c._pending);
-        const doneAt = j.completed_at ? new Date(j.completed_at).toLocaleString("en", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : "";
-        // Done: a thin line with who and when (and Reopen). Pending: the compact Mark Done pill sits under the status label instead.
-        const foot = isDone
-          ? `<div class="jd-ufoot is-done"><div class="jd-done-info"><b>Done</b> · ${esc(j.completed_by_name || "Technician")}${doneAt ? " · " + esc(doneAt) : ""}${j._donePending ? ` <span class="pend-tag">● not sent</span>` : ""}${j._doneConflict ? ` <span class="pend-tag bad">⚠ check</span>` : ""}</div>${locked ? "" : `<button type="button" class="jd-reopen" data-reopen="${esc(vid)}:${esc(j.id)}">Reopen</button>`}</div>`
-          : "";
-        // A submitted visit can still have units marked done by a reviewer (manager / senior technician).
-        const mark = !isDone && !j._unitPending && (!locked || (stage === "review" && canManageEquip())) ? `<button type="button" class="jd-markdone" data-markdone="${esc(vid)}:${esc(j.id)}" aria-label="Mark ${esc(eq?.name || "unit")} done">✓ Mark Done</button>` : "";
-        return `<div class="jd-ucard ${isDone ? "jd-unit-done" : ""}"><div class="jd-urow"><button class="jd-unit-row" data-vunit="${esc(vid)}:${esc(j.id)}"
-          data-equip-id="${esc(eq?.id || "")}"
-          data-equip-name="${esc(eq?.name || "")}"
-          data-equip-serial="${esc(eq?.serial_number || "")}"
-          data-equip-sub="${esc(eq?.sublocations?.name || "")}">
-          <div>
-            <div class="jd-unit-name">${esc(eq?.name)}</div>
-            <div class="jd-unit-sub">${esc(eq?.model || "")} · ···${esc(String(eq?.serial_number || "").slice(-4))}${pend || j._pending ? ` · <span class="pend-tag">● not sent</span>` : ""}</div>
-            ${j.added_at ? `<div class="jd-unit-sub">${esc(whoWhen("Added by", j.added_by_name, j.added_at))}${j.updated_by_name && j.updated_by_name !== j.added_by_name ? " · " + esc("Edited by " + j.updated_by_name) : ""}</div>` : ""}
-          </div>
-        </button>${isDone ? `<div class="jd-uside"><span class="jd-state is-done">Done</span></div>` : ""}</div>${j.added_at && !locked ? `<div class="jd-ufoot"><button type="button" class="jd-reopen" data-uedit="${esc(vid)}:${esc(j.id)}">Edit unit</button></div>` : ""}${foot}${isDone ? "" : `<div class="jd-ufoot is-pend"><span class="jd-state is-pending">Pending</span>${mark}</div>`}</div>`;
-      }).join("");
-      return `<div class="unit-sub-hd">${esc(loc.toUpperCase())} · ${locDone}/${all.length} done</div>${rows}`;
-    }).join("");
+    const todo = [...groups].map(([loc, list]) => `<div class="jchat-sec">To do · ${esc(loc)}</div>${list.map(row).join("")}`).join("");
+    const doneList = x.jobs.filter((j) => jobDone(j));
+    const doneRows = doneList.length ? `<div class="jchat-sec">Done</div>${doneList.map(row).join("")}` : "";
     const canSubmit = !locked && done === total && total > 0;
-    const filterBar = total > 0 ? `<div class="jd-filters" role="tablist" aria-label="Show equipment">${[["all", "All", total], ["pending", "Pending", total - done], ["done", "Completed", done]].map(([k, l, n]) => `<button type="button" role="tab" aria-selected="${flt === k}" class="jd-filter ${flt === k ? "on" : ""}" data-jfilter="${k}">${l} <span>${n}</span></button>`).join("")}</div>` : "";
-    const emptyMsg = flt === "pending" ? "All equipment on this visit is done. ✅" : flt === "done" ? "No equipment marked done yet." : "";
     const c = v.clients || {};
-    const concern = v.customer_concern || v.request_details || v.service_details || "";
     const end = v.scheduled_end_at ? ` – ${esc(fmtTime(v.scheduled_end_at))}` : "";
-    const info = [
-      c.address ? `<div>📍 ${esc(c.address)}</div>` : "",
-      c.contact_person ? `<div>👤 ${esc(c.contact_person)}</div>` : "",
-      c.phone ? `<div>📞 <a href="tel:${esc(String(c.phone).replace(/[^+\d]/g, ""))}">${esc(c.phone)}</a></div>` : "",
-    ].join("");
-    return `<button class="back" data-back-job>← Jobs</button>
-      <div class="jd-hd">
-        <div class="jd-client">${esc(c.name)}</div>
-        <div class="jd-ref">${esc(v.reference)} · ${esc(v.sublocation || "—")}</div>
-        <div class="jd-time">📅 ${esc(fmtDate(when(v)))}${end}${v.priority && v.priority !== "normal" ? ` <span class="prio">${esc(v.priority)}</span>` : ""}</div>
-        ${info ? `<div class="jd-info">${info}</div>` : ""}
-        <div class="jd-status-row">${statusBadge(v)} <span class="jd-progress">${done} of ${total} units done · ${pct}%</span></div>
-      </div>
-      ${vjobsBarHtml(x)}${quoteBarHtml(x.quote)}
-      ${stage === "returned" ? `<div class="jd-review-notes">↩ <b>Reviewer notes:</b><br>${esc(v.review_notes)}</div>` : ""}
-      ${total > 0 ? `<div class="jd-units-hd jd-eqhd"><span>Equipment (${total})</span></div>${filterBar}<div class="jd-units">${equipRows || `<div class="notice">${emptyMsg}</div>`}</div>` : `<div class="notice">No equipment is linked to this visit yet.<br>To add one, open <b>More</b> › <b>Add unit</b>.</div>`}
-      ${!canSubmit && !locked && total > 0 ? `<div class="sub" style="color:#6b7587;margin:8px 2px">Tap Mark Done on each unit to submit this visit (${done} of ${total} done).</div>` : ""}
-      ${st.user || canSubmit ? `<div class="jd-bar">${locked ? "" : canSubmit ? `<button class="btn teal jd-bar-main" data-submitjob="${esc(vid)}">Close out</button>` : `<button type="button" class="btn jd-bar-main jd-co-off" data-closeout-left="${total - done}">Close out</button>`}</div>` : ""}`;
+    const tel = c.phone ? `<a href="tel:${esc(String(c.phone).replace(/[^+\d]/g, ""))}">${esc(c.phone)}</a>` : "";
+    const where = [c.address ? esc(c.address) : "", c.contact_person ? esc(c.contact_person) : "", tel].filter(Boolean).join(" · ");
+    const finish = locked ? "" : `<div class="jchat-sec">Finish</div>${canSubmit
+      ? `<button type="button" class="jchat-finish" data-submitjob="${esc(vid)}"><span class="jchat-av">${JC_IC.check}</span><b>Close job</b></button>`
+      : `<button type="button" class="jchat-finish off" data-closeout-left="${total - done}"><span class="jchat-av">${JC_IC.check}</span><b>Close job</b></button>`}`;
+    return `<div class="jchat"><div class="jchat-bar"><button type="button" class="jchat-ib" data-back-job aria-label="Back to Jobs">${JC_IC.back}</button><button type="button" class="jchat-ib" data-jmore aria-label="More options">${JC_IC.more}</button></div>
+      <div class="jchat-hero"><div class="jchat-pic">${JC_IC.site}</div><h1>${esc(c.name)}</h1>
+        <p>${esc(v.reference)}${v.sublocation ? " · " + esc(v.sublocation) : ""} · ${total} unit${total === 1 ? "" : "s"}</p>
+        <p>${esc(fmtDate(when(v)))}${end}${v.priority && v.priority !== "normal" ? ` <span class="prio">${esc(v.priority)}</span>` : ""}</p>
+        ${where ? `<p>${where}</p>` : ""}
+        <span class="jchat-st">${esc(STAGES[stage][1])} · ${done} of ${total} done</span>${v._pending || v._pendingStatus ? ` <span class="pend-tag">● not sent</span>` : ""}${v._conflict ? ` <span class="pend-tag bad">⚠ check</span>` : ""}</div>
+      <div class="jchat-notes">${vjobsBarHtml(x)}${quoteBarHtml(x.quote)}
+      ${stage === "returned" ? `<div class="jd-review-notes">↩ <b>Reviewer notes:</b><br>${esc(v.review_notes)}</div>` : ""}</div>
+      ${total > 0 ? todo + doneRows : `<div class="notice">No equipment is linked to this visit yet.<br>To add one, open <b>More</b> › <b>Add unit</b>.</div>`}
+      ${finish}</div>`;
   }
 
 
@@ -2185,6 +2175,8 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     // Back from job detail → always return to jobs list
     const backJob = page.querySelector("[data-back-job]");
     if (backJob) backJob.onclick = async () => { st.jobId = null; st.formVisit = null; st.tab = "jobs"; render(); };
+    const jmore = page.querySelector("[data-jmore]");
+    if (jmore) jmore.onclick = () => { st.jobId = null; st.formVisit = null; st.tab = "more"; render(); };
     // Start job: records the start time (sent to the website when online)
     page.querySelectorAll("[data-markdone]").forEach((b) => b.onclick = () => withBusy(b, "Saving…", () => markUnitDone(b.dataset.markdone, true)));
     page.querySelectorAll("[data-reopen]").forEach((b) => b.onclick = () => markUnitDone(b.dataset.reopen, false));
