@@ -14,6 +14,8 @@ Each template file shows the exact markup; the CSS already exists in the file na
 | A1 toolbar | admin | Search + filters + one primary button above a table | `admin-toolbar.html` | `web-v11/airlogic-ds.css` `.eqr-tools` `.ds-btn` |
 | A2 status-badge | admin | Status in tables and cards | `admin-status-badge.html` | `.ds-badge` |
 | A3 row-menu | admin | "..." actions menu for secondary actions | `admin-row-menu.html` | `.ds-menu` `.ds-menu-list` |
+| A4 filter-bar | admin | Search + filters above any list (Invoices, Assigned Jobs) | `admin-filter-bar.html` | `web-v12/airlogic-ds.css` `.ds-filterbar` `.ds-search` `.ds-field` `.ds-count` |
+| A5 status-chips | admin | Status counts that filter a list (Visits). Replaces summary cards | `admin-status-chips.html` | `.ds-chips` `.ds-chip` |
 | B1 brand-lockup | phone + admin | The AirLogic name block in every header: logo + AirLogic + version, nothing else | `brand-lockup.html` | `design/brand/brand-lockup.css`, copied into every `airlogic-ds.css` by `scripts/sync-brand.sh` |
 
 How to choose: find the row whose "Use it for" matches. If none does, stop and ask; do not improvise a look.

@@ -210,11 +210,6 @@
   .vs-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
   .vs-head h1 { margin: 0; font-size: 30px; letter-spacing: -.02em; } .vs-sub { color: #64748b; margin-top: 2px; font-size: 15px; }
   .vs-head .btn.primary { padding: 11px 18px; font-size: 14px; }
-  .vs-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
-  .vs-card { display: flex; align-items: center; gap: 14px; text-align: left; background: #fff; border: 1px solid #e3e8ef; border-radius: 14px; padding: 16px 18px; cursor: pointer; font: inherit; }
-  .vs-card:hover { border-color: #b7d9d3; } .vs-card small { display: block; color: #475569; font-size: 14px; } .vs-card b { font-size: 30px; line-height: 1.1; color: #0f172a; }
-  .vs-ico { width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center; flex: none; }
-  .i-sched { background: #e0f2fe; color: #0369a1; } .i-rev { background: #fff1d6; color: #b45309; } .i-wip { background: #dbeafe; color: #1d4ed8; } .i-done { background: #dcfce7; color: #15803d; }
   .vs-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
   .vs-chip { display: inline-flex; align-items: center; gap: 8px; border: 1px solid #dbe3ec; background: #fff; border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; color: #1f2937; cursor: pointer; }
   .vs-chip span { background: #eef2f7; border-radius: 999px; padding: 1px 8px; font-size: 13px; color: #475569; }
@@ -483,13 +478,6 @@
   .rs-tabs { margin-left: auto; display: flex; gap: 4px; background: #eef2f7; padding: 4px; border-radius: 11px; }
   .rs-tab { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; padding: 8px 16px; border-radius: 8px; font-size: 14px; font-weight: 600; color: #64748b; }
   .rs-tab.on { background: var(--ds-white); color: var(--teal); box-shadow: 0 1px 3px rgba(15,23,42,.12); } .rs-tab:hover { color: var(--teal); } .rs-tab:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
-  .rs-cards { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 10px; }
-  .rs-card { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 12px; border: 2px solid transparent; min-width: 0; }
-  .rs-card:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; } .rs-card.on { border-color: currentColor; } .rs-card:hover { filter: brightness(.98); }
-  .rs-card small { display: block; font-size: 13px; font-weight: 600; color: #475569; } .rs-card b { font-size: 24px; line-height: 1.1; font-weight: 700; color: #0f172a; }
-  .rs-cico { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; flex: none; background: #fff; }
-  .rs-cico svg { width: 22px; height: 22px; }
-  .rs-card.c-all { background: #e6f2fb; color: #2b7bb9; } .rs-card.c-rev { background: #fdf0d9; color: #c77a0a; } .rs-card.c-ok { background: #e1f5e7; color: #2f9e55; } .rs-card.c-pend { background: #fde7e7; color: #d64545; }
   .rs-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
   .rs-field { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; background: #fff; border: 1px solid #d5dce6; border-radius: 10px; font-size: 14px; color: #1e293b; }
   .rs-field:focus-within, .rs-datebtn:focus-visible { border-color: var(--teal); box-shadow: 0 0 0 2px rgba(4,67,50,.15); }
@@ -539,8 +527,8 @@
   .rs-hist { margin-top: 12px; } .rs-hist h3 { margin: 0 0 6px; font-size: 14px; } .rs-hist ul { margin: 0; padding-left: 18px; font-size: 13px; } .rs-hist li { margin-bottom: 6px; }
   .rs-back { height: 36px; } .rs-refno { color: var(--teal); font-weight: 700; }
   @media (max-width: 1280px) { .rs-bld { display: none; } .rs-table td, .rs-table thead th { padding-left: 6px; padding-right: 6px; } }
-  @media (max-width: 1100px) { .rs-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rs-tabs { margin-left: 0; } .rs-hd { flex-wrap: wrap; } }
-  @media (max-width: 700px) { .rs-cards { grid-template-columns: 1fr; } .rs-foot { flex-direction: column; } }
+  @media (max-width: 1100px) { .rs-tabs { margin-left: 0; } .rs-hd { flex-wrap: wrap; } }
+  @media (max-width: 700px) { .rs-foot { flex-direction: column; } }
   .eqt-filters select { min-width: 120px; }
   .eqt-filters { gap: 10px 14px; }
   .rc-sum { display: grid; grid-template-columns: 1.6fr 1fr 1fr 1fr; gap: 0; padding: 10px 4px; align-items: center; }
@@ -1127,6 +1115,9 @@
   .dsp-panel-hd .muted { font-size: 12.5px; }
   .dsp-count { font-size: 12px; font-weight: 600; background: #eef2f7; color: #374151; border-radius: 999px; padding: 1px 9px; }
   .dsp-tools { flex: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 16px 10px; border-bottom: 1px solid #eef1f6; }
+  .dsp-tools-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .dsp-tools-grid .dsp-msearch { grid-column: 1 / -1; }
+  .dsp-tools.dsp-tools-grid select.dsp-sel, .dsp-tools.dsp-tools-grid .dsp-msearch { width: 100%; min-width: 0; box-sizing: border-box; }
   .dsp-tools .dsp-msearch { flex: 1 1 170px; min-width: 150px; height: 38px; }
   .dsp-tools select.dsp-sel { width: 128px; height: 38px; padding: 0 26px 0 10px; font-size: 13px; border: 1px solid #d5dce6; border-radius: 10px; appearance: none; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 9px center; }
   .dsp-scroll { flex: 1 1 auto; min-height: 0; overflow-y: scroll; overscroll-behavior: contain; padding: 10px 12px 12px; scrollbar-width: auto; scrollbar-color: #9aa6b8 #eef2f7; }
@@ -1372,6 +1363,34 @@
     </div>`;
   };
 
+  // ---------- Invoices list: search and filters ----------
+  const invUi = { rows: [], q: "", st: "", cl: "", from: "", to: "" };
+  const invOverdue = (i) => i.status === "unpaid" && i.due_date && i.due_date < new Date().toISOString().slice(0, 10);
+  function invPaint() {
+    const tb = document.getElementById("inv-rows"); if (!tb) return;
+    const n = invUi.q.trim().toLowerCase();
+    const rows = invUi.rows.filter((i) => (!n || [i.number, i.clients?.name, i.service_visits?.reference].some((x) => String(x || "").toLowerCase().includes(n)))
+      && (!invUi.st || (invUi.st === "overdue" ? invOverdue(i) : i.status === invUi.st))
+      && (!invUi.cl || i.clients?.name === invUi.cl)
+      && (!invUi.from || (i.issue_date || "") >= invUi.from) && (!invUi.to || (i.issue_date || "") <= invUi.to));
+    tb.innerHTML = rows.length ? rows.map((i) => `<tr>
+      <td><b class="ref">${esc(i.number)}</b></td><td>${esc(i.clients?.name)}</td>
+      <td class="muted">${fmtDate(i.issue_date)}</td><td class="muted">${fmtDate(i.due_date)}</td>
+      <td><span class="pill ${i.status === "paid" ? "t-ok" : i.status === "unpaid" ? "t-sent" : "t-draft"}">${esc(invOverdue(i) ? "overdue" : i.status)}</span></td>
+      <td><button class="act" data-open-invoice="${i.id}">View →</button></td></tr>`).join("")
+      : `<tr><td colspan="6" class="muted" style="padding:24px;text-align:center">${invUi.rows.length ? "No invoices match your search or filters." : "No invoices yet."}</td></tr>`;
+    const c = document.getElementById("inv-n"); if (c) c.textContent = rows.length === invUi.rows.length ? `${rows.length} invoice${rows.length === 1 ? "" : "s"}` : `${rows.length} of ${invUi.rows.length}`;
+    tb.querySelectorAll("[data-open-invoice]").forEach((b) => b.addEventListener("click", () => { openInvoiceId = b.dataset.openInvoice; render("invoices"); }));
+  }
+  function wireInvoiceList() {
+    const bar = document.getElementById("inv-bar"); if (!bar) return;
+    const g = (id) => document.getElementById(id);
+    const sync = () => { invUi.q = g("inv-q").value; invUi.st = g("inv-st").value; invUi.cl = g("inv-cl").value; invUi.from = g("inv-from").value; invUi.to = g("inv-to").value; if (invUi.from && invUi.to && invUi.from > invUi.to) [invUi.from, invUi.to] = [invUi.to, invUi.from]; invPaint(); };
+    bar.addEventListener("input", sync); bar.addEventListener("change", sync);
+    g("inv-clear").addEventListener("click", () => { Object.assign(invUi, { q: "", st: "", cl: "", from: "", to: "" }); ["inv-q", "inv-st", "inv-cl", "inv-from", "inv-to"].forEach((id) => { g(id).value = ""; }); invPaint(); });
+    invPaint();
+  }
+
   const pages = {
     async report() {
       if (!rpt.pendingSel) { rpt.sel = null; rpt.draft = rpt.saved = null; rpt.editing = false; rpt.jobs = null; }
@@ -1565,7 +1584,7 @@
       if (!vsUi.from) { const t = dspYmd(new Date()); vsUi.from = dspAddDays(t, -7); vsUi.to = dspAddDays(t, 7); }
       return `<div class="vs" id="vs-root">
         <div class="vs-head"><div><h1>Visits</h1><div class="vs-sub">Schedule, track, and complete every client visit.</div></div></div>
-        <div class="vs-cards" id="vs-cards"></div>
+        <div class="ds-chips" id="vs-cards" role="group" aria-label="Filter by status"></div>
         <div class="vs-flow">After technician submission: manager review → service report → invoice → completion.</div>
         <div class="vs-bar">
           <div class="vs-f vs-fs"><label for="vs-q">Search</label><div class="vs-field"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="vs-q" type="search" placeholder="Search client, visit, or concern" autocomplete="off" value="${esc(vsUi.q)}"></div></div>
@@ -1619,21 +1638,25 @@
 
     async invoices() {
       if (openInvoiceId) return invoiceDetail(openInvoiceId);
-      const { data, error } = await db.from("invoices")
-        .select("id,number,issue_date,due_date,status,clients(name)")
-        .order("issue_date", { ascending: false });
-      if (error) throw error;
-      const rows = data || [];
+      let r = await db.from("invoices").select("id,number,issue_date,due_date,status,visit_id,clients(name),service_visits(reference)").order("issue_date", { ascending: false });
+      if (r.error) r = await db.from("invoices").select("id,number,issue_date,due_date,status,clients(name)").order("issue_date", { ascending: false });
+      if (r.error) throw r.error;
+      invUi.rows = r.data || [];
+      const clients = [...new Set(invUi.rows.map((i) => i.clients?.name).filter(Boolean))].sort((x, y) => x.localeCompare(y));
+      const opt = (v, t, cur) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(t)}</option>`;
       return `
         <div class="head"><div><h1>Invoices</h1><div class="sub">Client billing for service periods</div></div></div>
+        <div class="ds-filterbar" id="inv-bar">
+          <label class="ds-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input class="ds-field" id="inv-q" type="search" placeholder="Search invoice no., client or visit" value="${esc(invUi.q)}" aria-label="Search invoices"></label>
+          <select class="ds-field" id="inv-st" aria-label="Status">${opt("", "All statuses", invUi.st)}${opt("draft", "Draft", invUi.st)}${opt("unpaid", "Unpaid", invUi.st)}${opt("overdue", "Overdue", invUi.st)}${opt("paid", "Paid", invUi.st)}</select>
+          <select class="ds-field" id="inv-cl" aria-label="Client">${opt("", "All clients", invUi.cl)}${clients.map((c) => opt(c, c, invUi.cl)).join("")}</select>
+          <span class="ds-date">Issued <input class="ds-field" id="inv-from" type="date" value="${esc(invUi.from)}" aria-label="Issued from"> to <input class="ds-field" id="inv-to" type="date" value="${esc(invUi.to)}" aria-label="Issued to"></span>
+          <button type="button" class="ds-btn" id="inv-clear">Clear</button>
+          <span class="ds-count" id="inv-n" role="status"></span>
+        </div>
         <div class="card visits"><div style="overflow-x:auto"><table>
           <thead><tr><th>Invoice</th><th>Client</th><th>Issued</th><th>Due</th><th>Status</th><th></th></tr></thead>
-          <tbody>${rows.length ? rows.map((i) => `<tr>
-            <td><b class="ref">${esc(i.number)}</b></td><td>${esc(i.clients?.name)}</td>
-            <td class="muted">${fmtDate(i.issue_date)}</td><td class="muted">${fmtDate(i.due_date)}</td>
-            <td><span class="pill ${i.status === "paid" ? "t-ok" : i.status === "unpaid" ? "t-sent" : "t-draft"}">${esc(i.status)}</span></td>
-            <td><button class="act" data-open-invoice="${i.id}">View →</button></td></tr>`).join("")
-            : `<tr><td colspan="6" class="muted" style="padding:24px;text-align:center">No invoices yet.</td></tr>`}</tbody>
+          <tbody id="inv-rows"></tbody>
         </table></div></div>`;
     },
 
@@ -2310,9 +2333,8 @@
     const base = vsFiltered(true), by = {};
     base.forEach((v) => { const s = vsStage(v); by[s] = (by[s] || 0) + 1; });
     const n = (k) => by[k] || 0;
-    const card = (ico, cls, label, val) => `<button type="button" class="vs-card" data-vs-stat="${label.toLowerCase().replace(/ /g, "_")}"><span class="vs-ico ${cls}">${ico}</span><span><small>${label}</small><b>${val}</b></span></button>`;
-    const I = { cal: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>`, rev: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><circle cx="11" cy="14" r="3"/><path d="M13.5 16.5L16 19"/></svg>`, play: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 5l11 7-11 7z"/></svg>`, ok: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12l5 5L20 7"/></svg>` };
-    document.getElementById("vs-cards").innerHTML = card(I.cal, "i-sched", "Scheduled", n("scheduled")) + card(I.rev, "i-rev", "For Review", n("review")) + card(I.play, "i-wip", "In Progress", n("in_progress")) + card(I.ok, "i-done", "Completed", n("completed"));
+    const chip = (key, label, val) => `<button type="button" class="ds-chip${vsUi.status === key ? " on" : ""}" data-vs-stat="${key}" aria-pressed="${vsUi.status === key}">${label}<b>${val}</b></button>`;
+    document.getElementById("vs-cards").innerHTML = chip("scheduled", "Scheduled", n("scheduled")) + chip("review", "For Review", n("review")) + chip("in_progress", "In Progress", n("in_progress")) + chip("completed", "Completed", n("completed"));
     const st = document.getElementById("vs-status"); if (st) st.value = vsUi.status;
     document.getElementById("vs-rlabel").textContent = vsUi.from && vsUi.to ? (vsUi.from === vsUi.to ? dspFmtDay(vsUi.to) : `${dspFmtDay(vsUi.from).replace(/, \d{4}$/, "")} – ${dspFmtDay(vsUi.to)}`) : "All dates";
   }
@@ -2477,7 +2499,7 @@
       document.getElementById("vs-from").value = vsUi.from; document.getElementById("vs-to").value = vsUi.to; vsPaintTop(); vsPaintTable();
     });
     root.addEventListener("click", (e) => {
-      const stat = e.target.closest("[data-vs-stat]"); if (stat) { vsUi.status = { scheduled: "scheduled", for_review: "review", in_progress: "in_progress", completed: "completed" }[stat.dataset.vsStat] || ""; vsPaintTop(); vsPaintTable(); return; }
+      const stat = e.target.closest("[data-vs-stat]"); if (stat) { const k = stat.dataset.vsStat; vsUi.status = vsUi.status === k ? "" : k; vsPaintTop(); vsPaintTable(); return; }
       const sort = e.target.closest("[data-vs-sort]"); if (sort) { const k = sort.dataset.vsSort; vsUi.sort = { key: k, dir: vsUi.sort.key === k ? -vsUi.sort.dir : (k === "when" ? -1 : 1) }; vsPaintTable(); return; }
       const act = e.target.closest("[data-vs-act]"); if (act) { e.stopPropagation(); vsAct(act.dataset.vsAct, act.dataset.vid, act); return; }
       const grp = e.target.closest("[data-vs-grp]"); if (grp) { const id = grp.dataset.vsGrp; vsUi.open.has(id) ? vsUi.open.delete(id) : vsUi.open.add(id); vsPaintTable(); return; }
@@ -3052,6 +3074,7 @@
   }
 
   function wirePage() {
+    wireInvoiceList();
     if (current === "eqcompare") { cmpWire(); return; }
     if (current === "eqhistory") { ehWire(); return; }
     if (current === "masterlist") { wireMasterlist(); return; }
@@ -3320,14 +3343,6 @@
   const rsPill = (v) => { const st = rsStatus(v), tip = st === "rejected" ? (v.report_reject_reason || "Rejected") : st === "approved" && v.report_approved_at ? "Approved " + rsWhen(v.report_approved_at) : "Waiting for report approval"; const ic = (k) => rsIco[k].replace(/width="24" height="24"/, 'width="13" height="13"'); return `<span class="rs-pill ${st === "review" ? "rev" : st === "rejected" ? "rej" : "ok"}" title="${esc(tip)}">${st === "review" ? ic("clock") + "For Review" : st === "rejected" ? "&#10005; Rejected" : ic("check") + "Approved"}</span>`; };
   const rsPendBadge = (n) => `<span class="rs-pend ${n ? "has" : "none"}" title="${n ? n + " unit" + (n === 1 ? "" : "s") + " with unresolved concerns" : "No unresolved concerns"}">${n}</span>`;
 
-  function rsPaintCards() {
-    const base = rsFiltered(true), n = (f) => base.filter(f).length;
-    const cur = rs.pend ? "pending" : rs.status || "all";
-    const card = (key, ico, cls, label, val) => `<button type="button" class="rs-card ${cls}${cur === key ? " on" : ""}" data-rs-card="${key}" aria-pressed="${cur === key}"><span class="rs-cico">${ico}</span><span><small>${label}</small><b>${val}</b></span></button>`;
-    document.getElementById("rs-cards").innerHTML =
-      card("all", rsIco.doc, "c-all", "Total Reports", base.length) + card("review", rsIco.clock, "c-rev", "For Review", n((v) => rsStatus(v) === "review")) +
-      card("approved", rsIco.check, "c-ok", "Approved", n((v) => rsStatus(v) === "approved")) + card("pending", rsIco.wrench, "c-pend", "With Pending Works", n((v) => rsPend(v) > 0));
-  }
   function rsPager(total, pages) {
     const p = rs.page, nums = new Set([1, pages, p - 1, p, p + 1].filter((x) => x >= 1 && x <= pages));
     const list = [...nums].sort((a, b) => a - b); let out = "", last = 0;
@@ -3359,7 +3374,7 @@
     document.getElementById("rs-table").innerHTML = `${body}<div class="rs-foot"><span>${total ? `Showing ${from + 1}–${from + slice.length} of ${total} report${total === 1 ? "" : "s"}` : "No reports"}</span><span class="rs-pager">${total > rs.size ? rsPager(total, pages) : ""}</span></div>`;
     document.querySelectorAll("[data-rs-vw]").forEach((b) => b.classList.toggle("on", b.dataset.rsVw === rs.view));
   }
-  const rsPaint = () => { if (!document.getElementById("rs-table")) return false; rsPaintCards(); rsPaintTable(); return true; };
+  const rsPaint = () => { if (!document.getElementById("rs-table")) return false; rsPaintTable(); return true; };
   const rsRangeLabel = () => rs.from && rs.to ? (rs.from === rs.to ? dspFmtDay(rs.to) : `${dspFmtDay(rs.from).replace(/, \d{4}$/, "")} – ${dspFmtDay(rs.to)}`) : "All dates";
 
   function rsHeadHtml() {
@@ -3371,13 +3386,13 @@
   function rsPageHtml() {
     const eq = rpt.tab === "equip", head = rsHeadHtml();
     if (eq) return `${head}<div class="rs-pick"><h2>Equipment Data</h2><p>No service reports yet. Equipment readings appear here once a report is generated.</p></div>`;
-    return `${head}<div class="rs-cards" id="rs-cards"></div>
+    return `${head}
       <div class="rs-bar">
         <div class="rs-field rs-fs">${rsIco.search}<input id="rs-q" type="search" placeholder="Search report no., client, or site…" value="${esc(rs.q)}" aria-label="Search reports"></div>
         <div class="rs-datewrap dsp-datewrap"><button type="button" class="rs-field rs-datebtn" id="rs-datebtn">${rsIco.cal}<span id="rs-rlabel">${esc(rsRangeLabel())}</span><span class="rs-caret">⌄</span></button>
           <div class="dsp-datepop hidden" id="rs-datepop"><label>From</label><input id="rs-from" type="date" value="${esc(rs.from)}"><label>To</label><input id="rs-to" type="date" value="${esc(rs.to)}"><div class="dsp-pop-act"><button type="button" class="btn ghost small" id="rs-alldates">All dates</button><button type="button" class="btn primary small" id="rs-dateok">Done</button></div></div></div>
         <label class="rs-field rs-sel">${rsIco.user}<select id="rs-tech" aria-label="Technician"><option value="">All Technicians</option>${rpt.techs.map((t) => `<option value="${esc(t.id)}" ${rs.tech === t.id ? "selected" : ""}>${esc(t.full_name)}</option>`).join("")}</select></label>
-        <label class="rs-field rs-sel"><select id="rs-status" aria-label="Status"><option value="">All Status</option><option value="review" ${rs.status === "review" ? "selected" : ""}>For Review</option><option value="approved" ${rs.status === "approved" ? "selected" : ""}>Approved</option><option value="rejected" ${rs.status === "rejected" ? "selected" : ""}>Rejected</option></select></label>
+        <label class="rs-field rs-sel"><select id="rs-status" aria-label="Status"><option value="">All Status</option><option value="review" ${rs.status === "review" ? "selected" : ""}>For Review</option><option value="approved" ${rs.status === "approved" ? "selected" : ""}>Approved</option><option value="rejected" ${rs.status === "rejected" ? "selected" : ""}>Rejected</option><option value="pending" ${rs.pend ? "selected" : ""}>With Pending Works</option></select></label>
         <div class="rs-vw"><button type="button" data-rs-vw="table" class="${rs.view === "table" ? "on" : ""}" title="Table view" aria-label="Table view">${rsIco.list}</button><button type="button" data-rs-vw="grid" class="${rs.view === "grid" ? "on" : ""}" title="Grid view" aria-label="Grid view">${rsIco.grid}</button></div>
       </div>
       <div class="rs-main" id="rs-table"></div>`;
@@ -3876,7 +3891,7 @@
     root.addEventListener("change", async (e) => {
       const el = e.target;
       if (el.id === "rs-tech") { rs.tech = el.value; rs.page = 1; rsPaint(); return; }
-      if (el.id === "rs-status") { rs.status = el.value; rs.pend = false; rs.page = 1; rsPaint(); return; }
+      if (el.id === "rs-status") { rs.pend = el.value === "pending"; rs.status = rs.pend ? "" : el.value; rs.page = 1; rsPaint(); return; }
       if (el.id === "rs-from" || el.id === "rs-to") {
         let f = document.getElementById("rs-from").value, t = document.getElementById("rs-to").value; if (!f || !t) return; if (f > t) [f, t] = [t, f];
         rs.from = f; rs.to = t; rs.page = 1; document.getElementById("rs-rlabel").textContent = rsRangeLabel(); rsPaint(); return;
@@ -3910,8 +3925,6 @@
       if (t.closest("#rs-datebtn")) { pop.classList.toggle("hidden"); return; }
       if (t.closest("#rs-dateok")) { pop.classList.add("hidden"); return; }
       if (t.closest("#rs-alldates")) { rs.from = rs.to = ""; document.getElementById("rs-from").value = document.getElementById("rs-to").value = ""; document.getElementById("rs-rlabel").textContent = rsRangeLabel(); rs.page = 1; rsPaint(); return; }
-      const card = t.closest("[data-rs-card]");
-      if (card) { const k = card.dataset.rsCard; rs.pend = k === "pending"; rs.status = k === "review" || k === "approved" ? k : ""; if (k === "all") { rs.q = ""; rs.tech = ""; rs.from = rs.to = ""; const g = (i) => document.getElementById(i); g("rs-q").value = ""; g("rs-tech").value = ""; g("rs-from").value = g("rs-to").value = ""; g("rs-rlabel").textContent = rsRangeLabel(); } document.getElementById("rs-status").value = rs.status; rs.page = 1; rsPaint(); return; }
       const so = t.closest("[data-rs-sort]"); if (so) { const k = so.dataset.rsSort; rs.sort = { key: k, dir: rs.sort.key === k ? -rs.sort.dir : (k === "date" || k === "pend" || k === "units" ? -1 : 1) }; rsPaint(); return; }
       const pg = t.closest("[data-rs-page]"); if (pg && !pg.disabled) { rs.page = Number(pg.dataset.rsPage); rsPaint(); document.querySelector(".rs-tablewrap")?.scrollTo(0, 0); return; }
       const vw = t.closest("[data-rs-vw]"); if (vw) { rs.view = vw.dataset.rsVw; rsPaint(); return; }
@@ -4605,13 +4618,14 @@
   // priority is a real column from migration 029. Until a job has one, it is read from the concern.
   const dspPriority = (v) => v.priority || (/cool|leak|water|electric/i.test(v.service_details || "") ? "high" : "medium");
   const dspPriLabel = (p) => (DSP_PRIORITIES.find(([k]) => k === p) || [0, "Medium"])[1];
-  const dspMgmt = { jobs: [], q: "", concern: "", priority: "", status: "" };
+  const dspMgmt = { jobs: [], q: "", concern: "", priority: "", status: "", aq: "", atech: "", ast: "", aconcern: "", adate: "" };
   const dspIsAssigned = (v) => Boolean(v.technician_id || v.senior_technician_id);
   // Waiting to Schedule = no date yet. Needs Technician = date set, nobody assigned.
   const dspWaiting = (v) => (v.scheduled_at ? "needs" : "wait");
   const dspWaitLabel = (k) => (k === "needs" ? "Needs Technician" : "Waiting to Schedule");
   const dspJobStatus = (v) => (v.dispatch_status === "in_progress" ? ["in_progress", "In Progress"] : v.dispatch_status === "scheduled" && v.scheduled_at ? ["scheduled", "Scheduled"] : ["assigned", "Not Scheduled"]);
   const DSP_ICON = {
+    search: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" style="stroke:var(--ds-sub)" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>`,
     pin: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" aria-hidden="true"><path d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>`,
     cal: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" style="stroke:var(--teal)" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>`,
     clock: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`,
@@ -4643,19 +4657,31 @@
     }).join("");
   }
 
-  function dspAssignedHtml() {
-    const rows = dspMgmt.jobs.filter((j) => dspIsAssigned(j.v))
+  // Assigned jobs: filter by search, technician, status, concern and date.
+  const dspAssignedAll = () => dspMgmt.jobs.filter((j) => dspIsAssigned(j.v));
+  function dspAssignedRows() {
+    const { aq, atech, ast, aconcern, adate } = dspMgmt, n = aq.trim().toLowerCase();
+    const day = (iso) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
+    const week = new Date(Date.now() + 7 * 864e5).toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
+    return dspAssignedAll().filter(({ v, c }) => (!n || [c.name, c.address, v.service_details, v.tech?.full_name, v.senior?.full_name, v.reference].some((x) => (x || "").toLowerCase().includes(n)))
+      && (!atech || v.tech?.full_name === atech || v.senior?.full_name === atech)
+      && (!ast || dspJobStatus(v)[0] === ast)
+      && (!aconcern || v.service_details === aconcern)
+      && (!adate || (adate === "none" ? !v.scheduled_at : adate === "today" ? v.scheduled_at && day(v.scheduled_at) === today : adate === "week" ? v.scheduled_at && day(v.scheduled_at) >= today && day(v.scheduled_at) <= week : v.scheduled_at && day(v.scheduled_at) < today)))
       .sort((a, b) => (a.v.scheduled_at ? new Date(a.v.scheduled_at).getTime() : Infinity) - (b.v.scheduled_at ? new Date(b.v.scheduled_at).getTime() : Infinity));
-    if (!rows.length) return `<div class="empty">No jobs have a technician assigned yet.</div>`;
+  }
+  function dspAssignedHtml() {
+    const rows = dspAssignedRows();
+    if (!rows.length) return `<div class="empty">${dspAssignedAll().length ? "No assigned jobs match your search or filters." : "No jobs have a technician assigned yet."}</div>`;
     return rows.map(({ v, c }) => {
       const [st, stText] = dspJobStatus(v);
-      const day = v.scheduled_at ? new Date(v.scheduled_at).toLocaleDateString("en-US", { timeZone: "Asia/Manila", month: "short", day: "numeric", year: "numeric" }) : "No date yet";
+      const day = v.scheduled_at ? new Date(v.scheduled_at).toLocaleDateString("en-US", { timeZone: "Asia/Manila", month: "short", day: "numeric", year: "numeric" }) : "Not scheduled";
       return `<div class="dsp-aj" tabindex="0" data-dsp-job="${v.id}" data-dsp-kind="assigned">
         <div class="dsp-aj-when"><div>${DSP_ICON.cal}<b>${esc(day)}</b></div>${v.scheduled_at ? `<div class="muted">${DSP_ICON.clock}${esc(dspRange(v))}</div>` : ""}</div>
         <div class="dsp-aj-main"><b>${esc(c.name)}</b>
           ${v.service_details ? `<div><span class="dsp-badge ${dspBadgeCls(v.service_details)}">${esc(v.service_details)}</span></div>` : ""}
-          <div class="dsp-aj-who">${DSP_ICON.person}Senior: ${esc(v.senior?.full_name || "—")}</div>
-          <div class="dsp-aj-who">${DSP_ICON.person}Field: ${esc(v.tech?.full_name || "—")}</div></div>
+          <div class="dsp-aj-who">${DSP_ICON.person}${[v.senior?.full_name && `${esc(v.senior.full_name)} <span class="muted">(senior)</span>`, v.tech?.full_name && `${esc(v.tech.full_name)} <span class="muted">(field)</span>`].filter(Boolean).join(" · ")}</div></div>
         <span class="dsp-js ${st}">${stText}</span>
       </div>`;
     }).join("");
@@ -4667,15 +4693,16 @@
     dspMgmt.jobs = visits.filter(dspIsOpen).map((v) => ({ v, c: byId.get(v.client_id) })).filter((j) => j.c);
     const concerns = [...new Set([...DSP_CONCERNS, ...dspMgmt.jobs.map((j) => j.v.service_details).filter(Boolean)])];
     const nConcern = dspMgmt.jobs.filter((j) => !dspIsAssigned(j.v)).length, nAssigned = dspMgmt.jobs.length - nConcern;
+    const techNames = [...new Set(dspAssignedAll().flatMap((j) => [j.v.tech?.full_name, j.v.senior?.full_name]).filter(Boolean))].sort((x, y) => x.localeCompare(y));
     const sel = (id, label, opts, cur) => `<select id="${id}" class="dsp-sel" aria-label="${label}"><option value="">${label}</option>${opts.map(([v, t]) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
     return `
       <div class="dsp-mgmt" id="dsp-mgmt">
         <section class="dsp-panel">
-          <div class="dsp-panel-hd dsp-panel-hd-row"><div><h2>Existing Client Concerns <span class="dsp-count">${nConcern}</span></h2></div>
+          <div class="dsp-panel-hd dsp-panel-hd-row"><div><h2>Client Concerns <span class="dsp-count">${nConcern}</span></h2></div>
             <button class="btn primary small" data-dsp-concern>+ New Concern</button></div>
           <div class="dsp-tools">
             <label class="dsp-field dsp-msearch"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
-              <input id="dsp-mq" type="search" placeholder="Search client, site, address, or concern" value="${esc(dspMgmt.q)}"></label>
+              <input id="dsp-mq" type="search" placeholder="Search client, site or concern" value="${esc(dspMgmt.q)}"></label>
             ${sel("dsp-mconcern", "All Concerns", concerns.map((x) => [x, x]), dspMgmt.concern)}
             ${sel("dsp-mpri", "All Priority", DSP_PRIORITIES, dspMgmt.priority)}
             ${sel("dsp-mstat", "All Status", [["wait", "Waiting to Schedule"], ["needs", "Needs Technician"]], dspMgmt.status)}
@@ -4684,6 +4711,13 @@
         </section>
         <section class="dsp-panel">
           <div class="dsp-panel-hd"><h2>Assigned Jobs <span class="dsp-count">${nAssigned}</span></h2></div>
+          <div class="dsp-tools dsp-tools-grid">
+            <label class="dsp-field dsp-msearch">${DSP_ICON.search}<input id="dsp-aq" type="search" placeholder="Search client, technician or concern" value="${esc(dspMgmt.aq)}" aria-label="Search assigned jobs"></label>
+            ${sel("dsp-atech", "All Technicians", techNames.map((x) => [x, x]), dspMgmt.atech)}
+            ${sel("dsp-ast", "All Status", [["scheduled", "Scheduled"], ["in_progress", "In Progress"], ["assigned", "Not Scheduled"]], dspMgmt.ast)}
+            ${sel("dsp-aconcern", "All Concerns", concerns.map((x) => [x, x]), dspMgmt.aconcern)}
+            ${sel("dsp-adate", "All Dates", [["today", "Today"], ["week", "Next 7 days"], ["past", "Past"], ["none", "Not scheduled"]], dspMgmt.adate)}
+          </div>
           <div class="dsp-scroll" id="dsp-alist">${dspAssignedHtml()}</div>
         </section>
       </div>`;
@@ -4730,6 +4764,9 @@
     const relist = () => { document.getElementById("dsp-clist").innerHTML = dspConcernListHtml(); };
     const bind = (id, key) => document.getElementById(id).addEventListener(key === "q" ? "input" : "change", (e) => { dspMgmt[key] = e.target.value; relist(); });
     bind("dsp-mq", "q"); bind("dsp-mconcern", "concern"); bind("dsp-mpri", "priority"); bind("dsp-mstat", "status");
+    const arelist = () => { document.getElementById("dsp-alist").innerHTML = dspAssignedHtml(); };
+    const abind = (id, key) => document.getElementById(id).addEventListener(key === "aq" ? "input" : "change", (e) => { dspMgmt[key] = e.target.value; arelist(); });
+    abind("dsp-aq", "aq"); abind("dsp-atech", "atech"); abind("dsp-ast", "ast"); abind("dsp-aconcern", "aconcern"); abind("dsp-adate", "adate");
     root.addEventListener("click", async (e) => {
       const del = e.target.closest("[data-dsp-del]");
       if (del) {

@@ -205,3 +205,19 @@
 .al-brand-name { display: block; margin: 0; padding: 0; color: var(--al-ink); font: inherit; letter-spacing: inherit; }
 .al-brand-ver { margin: 0; padding: 0; color: var(--al-accent); font: inherit; font-style: normal; letter-spacing: inherit; }
 /* BRAND-LOCKUP:END */
+
+/* ---- Shared list controls: search + filter bar and status chips (Invoices, Job Management, Visits, Service Report) ---- */
+.ds-filterbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-gap); margin: 0 0 10px; }
+.ds-search { position: relative; flex: 1 1 220px; min-width: 180px; display: flex; align-items: center; }
+.ds-search svg { position: absolute; left: 10px; width: 15px; height: 15px; fill: none; stroke: var(--ds-sub); stroke-width: 2; pointer-events: none; }
+.ds-search .ds-field { width: 100%; padding-left: 32px; }
+.ds-filterbar select.ds-field { width: auto; min-width: 120px; max-width: 200px; }
+.ds-filterbar .ds-date { display: flex; align-items: center; gap: 4px; font-size: var(--ds-fs-sm); color: var(--ds-sub); }
+.ds-filterbar .ds-date .ds-field { width: 132px; }
+.ds-count { margin-left: auto; font-size: var(--ds-fs-sm); color: var(--ds-sub); white-space: nowrap; }
+.ds-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.ds-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid var(--ds-line); border-radius: var(--ds-pill); background: var(--ds-card); color: var(--ds-text); font: inherit; font-size: var(--ds-fs); font-weight: 600; cursor: pointer; }
+.ds-chip b { min-width: 20px; padding: 0 7px; border-radius: var(--ds-pill); background: var(--ds-line-soft); color: var(--ds-sub); font-size: var(--ds-fs-sm); text-align: center; }
+.ds-chip:hover { background: var(--ds-strip); }
+.ds-chip.on { background: var(--ds-teal-soft); border-color: var(--ds-teal-line); color: var(--ds-teal); }
+.ds-chip.on b { background: var(--ds-teal); color: var(--ds-white); }
