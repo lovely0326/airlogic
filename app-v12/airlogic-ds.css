@@ -277,3 +277,9 @@ nav.bottom button.on { color: var(--brand); }
 .u-stick { position: sticky; top: -14px; z-index: 3; margin: -10px -16px 0; padding: 10px 16px; background: var(--bg); }
 .u-stick .u-search { margin: 0; }
 .boot-bar { background: var(--ds-navy-2); }  /* loading bar track: no blue */
+
+/* search inside the Add job / Add unit / Quotation job list; the sheet keeps its height while filtering */
+.st-find { flex: none; }
+.st-pick[hidden] { display: none; }
+.st-none { flex: none; padding: 10px 0; color: var(--sub); font-size: 14px; }
+.st-list { min-height: 40vh; }

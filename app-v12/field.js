@@ -906,9 +906,16 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     wrap.innerHTML = `<div class="sheet-back" data-close-sheet></div><div class="sheet" role="dialog" aria-label="${title}: choose the client job"><div class="sheet-grip"></div>
       <div class="sheet-hd"><b>${title}</b><button class="sheet-x" data-close-sheet aria-label="Close">✕</button></div>
       <div class="sheet-meta">Choose the client job</div>
-      <div class="sheet-body">${list.map((x) => `<button type="button" class="st-pick" data-pick="${esc(x.visit.id)}"><b>${esc(x.visit.clients?.name || "Client")}</b><small>${esc(x.visit.reference || "")} · ${esc(fmtDate(when(x.visit)))}</small>${statusBadge(x.visit)}</button>`).join("") || `<div class="notice">No open jobs on this phone.</div>`}</div></div>`;
+      <input class="u-search st-find" type="search" placeholder="Search client or job number" aria-label="Search client or job number" autocomplete="off" enterkeyhint="search">
+      <div class="st-none" hidden>No matching job.</div>
+      <div class="sheet-body st-list">${list.map((x) => `<button type="button" class="st-pick" data-pick="${esc(x.visit.id)}" data-find="${esc([x.visit.clients?.name, x.visit.reference, x.visit.clients?.address, fmtDate(when(x.visit))].filter(Boolean).join(" ").toLowerCase())}"><b>${esc(x.visit.clients?.name || "Client")}</b><small>${esc(x.visit.reference || "")} · ${esc(fmtDate(when(x.visit)))}</small>${statusBadge(x.visit)}</button>`).join("") || `<div class="notice">No open jobs on this phone.</div>`}</div></div>`;
     document.querySelector(".app").appendChild(wrap);
     wireSheetSwipe(wrap);
+    wrap.querySelector(".st-find").oninput = (e) => {
+      const t = e.target.value.trim().toLowerCase(); let n = 0;
+      wrap.querySelectorAll("[data-pick]").forEach((b) => { b.hidden = !b.dataset.find.includes(t); if (!b.hidden) n++; });
+      wrap.querySelector(".st-none").hidden = n > 0;
+    };
     wrap.querySelectorAll("[data-close-sheet]").forEach((b) => b.onclick = () => closeSheet(true));
     wrap.querySelectorAll("[data-pick]").forEach((b) => b.onclick = () => {
       const id = b.dataset.pick;
