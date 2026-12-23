@@ -119,9 +119,16 @@ unknown = {c: loc for c, loc in used.items() if c not in defined}
 # ---- --new-only: keep only problems on lines changed vs origin/main -----------
 if mode == "newonly":
     try:
-        diff = subprocess.run(
-            ["git", "diff", "-U0", os.environ.get("DESIGN_BASE", "origin/main"), "--", APP],
-            capture_output=True, text=True, cwd=root, check=True).stdout
+        if APP.endswith("-v12"):
+            # v1.2 started as a copy of v1.1: judge only what v1.2 changed compared with v1.1.
+            old_dir = APP[:-3] + "v11"
+            diff = subprocess.run(
+                ["git", "diff", "--no-index", "-U0", old_dir, APP],
+                capture_output=True, text=True, cwd=root).stdout
+        else:
+            diff = subprocess.run(
+                ["git", "diff", "-U0", os.environ.get("DESIGN_BASE", "origin/main"), "--", APP],
+                capture_output=True, text=True, cwd=root, check=True).stdout
     except Exception:
         diff = ""
     changed = {}
