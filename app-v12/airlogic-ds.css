@@ -302,3 +302,7 @@ nav.bottom button.on { color: var(--brand); }
 .jd-units .jd-done-info { font-size: 13px; color: var(--sub); }
 .jd-units .jd-done-info b { color: var(--ds-ok); }
 .jd-units .jd-reopen { min-height: var(--ds-tap); border: 1px solid var(--sep); border-radius: 12px; background: var(--bg); color: var(--text); font-size: 13px; }
+/* pending units: status and Mark Done sit below the unit, like the Done line */
+.jd-units .jd-ufoot.is-pend { justify-content: space-between; }
+.jd-units .is-pend .jd-state { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--radius); font-size: 12px; font-weight: 700; }
+.jd-units .is-pend .jd-markdone { min-height: var(--ds-tap); padding: 0 16px; border: 0; border-radius: 12px; background: var(--brand); color: var(--card); font-size: 14px; }

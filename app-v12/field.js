@@ -676,7 +676,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
             <div class="jd-unit-sub">${esc(eq?.model || "")} · ···${esc(String(eq?.serial_number || "").slice(-4))}${pend || j._pending ? ` · <span class="pend-tag">● not sent</span>` : ""}</div>
             ${j.added_at ? `<div class="jd-unit-sub">${esc(whoWhen("Added by", j.added_by_name, j.added_at))}${j.updated_by_name && j.updated_by_name !== j.added_by_name ? " · " + esc("Edited by " + j.updated_by_name) : ""}</div>` : ""}
           </div>
-        </button><div class="jd-uside"><span class="jd-state ${isDone ? "is-done" : "is-pending"}">${isDone ? "Done" : "Pending"}</span>${mark}</div></div>${j.added_at && !locked ? `<div class="jd-ufoot"><button type="button" class="jd-reopen" data-uedit="${esc(vid)}:${esc(j.id)}">Edit unit</button></div>` : ""}${foot}</div>`;
+        </button>${isDone ? `<div class="jd-uside"><span class="jd-state is-done">Done</span></div>` : ""}</div>${j.added_at && !locked ? `<div class="jd-ufoot"><button type="button" class="jd-reopen" data-uedit="${esc(vid)}:${esc(j.id)}">Edit unit</button></div>` : ""}${foot}${isDone ? "" : `<div class="jd-ufoot is-pend"><span class="jd-state is-pending">Pending</span>${mark}</div>`}</div>`;
       }).join("");
       return `<div class="unit-sub-hd">${esc(loc.toUpperCase())} · ${locDone}/${all.length} done</div>${rows}`;
     }).join("");
