@@ -1,5 +1,5 @@
 // Service worker: network-first for shell files so updates reach every device automatically.
-const CACHE = "airlogic-field-v1.2m";
+const CACHE = "airlogic-field-v1.2n";
 const SHELL = ["./mobile.html", "./airlogic-ds.css", "./field.html", "./quote-calc.js", "./sync.js", "./field.js", "./manifest.webmanifest", "./icon.svg", "./logo.png", "./emblem.png", "./icon-192.png", "./config.js"];
 const CDN = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js";
 
