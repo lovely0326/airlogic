@@ -5,11 +5,7 @@
   /* ===== Template C (approved 21 Dec 2026): navy headers, status pills, progress bars, one action bar per screen ===== */
   .c-hero { margin: -14px -16px 12px; padding: calc(10px + env(safe-area-inset-top)) 18px 16px; background: var(--brand); color: #fff; }
   .c-hero-date { font-size: 13px; color: var(--ds-navy-text); }
-  .c-hero-hi { font-size: 24px; font-weight: 800; letter-spacing: -.01em; margin: 2px 0 12px; }
-  .c-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .c-stats > div { background: var(--ds-navy-2); border-radius: 12px; padding: 10px 12px; }
-  .c-stats b { display: block; font-size: 24px; font-weight: 800; line-height: 1.1; }
-  .c-stats span { display: block; font-size: 12px; color: var(--ds-navy-text); margin-top: 2px; }
+  .c-hero-hi { font-size: 24px; font-weight: 800; letter-spacing: -.01em; margin: 2px 0 0; }
   .jobs-top { background: transparent; border-bottom: 0; top: 0; }
   .job-card { border-left-width: 1px; border-radius: 16px; padding: 14px; }
   .job-card .jc-client { font-size: 17px; }
@@ -113,11 +109,7 @@
   /* Today summary: slim version */
   .c-hero { padding: calc(6px + env(safe-area-inset-top)) 14px 10px; margin-bottom: 8px; }
   .c-hero-date { font-size: 11px; }
-  .c-hero-hi { font-size: 17px; margin: 0 0 8px; }
-  .c-stats { gap: 6px; }
-  .c-stats > div { display: flex; align-items: baseline; gap: 6px; padding: 6px 10px; border-radius: 10px; }
-  .c-stats b { font-size: 18px; display: inline; }
-  .c-stats span { font-size: 11px; margin: 0; line-height: 1.15; }
+  .c-hero-hi { font-size: 17px; margin: 0; }
 
   /* ===== Job Details actions + Quotation (v1.1, 21 Dec 2026) ===== */
   .jd-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 10px; }

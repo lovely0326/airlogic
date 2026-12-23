@@ -588,14 +588,10 @@
         <label>From<input type="date" id="job-from" value="${esc(st.jobFrom)}" max="${esc(st.jobTo)}"></label>
         <label>To<input type="date" id="job-to" value="${esc(st.jobTo)}" min="${esc(st.jobFrom)}"></label>
       </div>` : "";
-    const tdy = visits.filter((x) => isToday(when(x.visit)));
-    const wipN = visits.filter((x) => stageOf(x.visit) === "wip").length;
-    const pendU = tdy.reduce((n, x) => n + Math.max(0, x.jobs.length - doneCount(x)), 0);
     const hr = new Date().getHours(), greet = hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
     const first = String(st.user?.name || "").split(" ")[0];
     const hero = `<div class="c-hero"><div class="c-hero-date">${esc(new Date().toLocaleDateString("en", { weekday: "long", day: "numeric", month: "long" }))}</div>
-      <div class="c-hero-hi">${greet}${first ? ", " + esc(first) : ""}</div>
-      <div class="c-stats"><div><b>${tdy.length}</b><span>Jobs today</span></div><div><b>${wipN}</b><span>In progress</span></div><div><b>${pendU}</b><span>To do</span></div></div></div>`;
+      <div class="c-hero-hi">${greet}${first ? ", " + esc(first) : ""}</div></div>`;
     return hero + `<div class="jobs-top${st.jobFilter === "custom" ? " tall" : ""}">
       <div class="jsearch">${JIC.search}<input id="job-q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Client, job no., location, issue" aria-label="Search jobs by client, job number, location or issue" value="${esc(st.jobQuery)}"><button type="button" class="jclear" id="job-qx" aria-label="Clear search"${st.jobQuery ? "" : " hidden"}>${JIC.x}</button></div>
       <div class="job-filters" role="group" aria-label="Date filter">${chip("today", "Today")}${chip("upcoming", "Upcoming")}${chip("all", "All")}${chip("custom", "Custom", JIC.cal)}</div>
