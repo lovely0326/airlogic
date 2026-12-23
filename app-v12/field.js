@@ -1047,7 +1047,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const s = histState(d);
     return pageHd("History", "Past service visits for each unit") + `<div class="h-hd"><div class="h-hd-l"><div class="h-name">${esc(s.cur)}</div><div class="h-count" id="h-count">${s.mineAll.length} ${s.mineAll.length === 1 ? "device" : "devices"}</div></div>
       ${s.clients.length > 1 ? `<div class="hc"><input type="text" class="hc-in" id="hc-in" role="combobox" aria-expanded="false" aria-controls="hc-list" autocomplete="off" placeholder="Search client or company" value="${esc(s.cur)}" aria-label="Client or company"><div class="hc-list" id="hc-list" role="listbox" hidden></div></div>` : ""}</div>
-      <input id="h-search" class="u-search" type="search" placeholder="Search equipment or serial number" aria-label="Search equipment, model or serial number" autocomplete="off" enterkeyhint="search" value="${esc(st.histQ || "")}">
+      <div class="u-stick"><input id="h-search" class="u-search" type="search" placeholder="Search equipment or serial number" aria-label="Search equipment, model or serial number" autocomplete="off" enterkeyhint="search" value="${esc(st.histQ || "")}"></div>
       <div class="ur-chips h-chips" id="h-chips">${histChipsHtml(s)}</div>
       <div id="h-list">${histListHtml(d, s)}</div>`;
   }
