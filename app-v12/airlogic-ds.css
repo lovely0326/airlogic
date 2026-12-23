@@ -272,3 +272,7 @@ nav.bottom button.on { color: var(--gold); }
 .mk .ph-title { background: var(--card) !important; color: var(--brand); border-bottom: 1px solid var(--sep); font-size: 13px; }
 .mk .ph-zone { background: var(--card); color: var(--brand); border-bottom: 1px solid var(--sep); }
 nav.bottom button.on { color: var(--brand); }
+
+/* Units: the search bar stays at the top while the list scrolls */
+.u-stick { position: sticky; top: -14px; z-index: 3; margin: -10px -16px 0; padding: 10px 16px; background: var(--bg); }
+.u-stick .u-search { margin: 0; }

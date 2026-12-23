@@ -469,7 +469,7 @@
     if (client) {                                                  // screen 2: the client's equipment
       page.innerHTML = `<button class="back" data-ubackl>← All Locations</button>
         <div class="jd-hd"><div class="jd-client">${esc(client.name)}</div><div class="jd-ref">${client.addr ? "📍 " + esc(client.addr) + " · " : ""}${client.units.length} unit${client.units.length === 1 ? "" : "s"}</div></div>
-        <input class="u-search" id="u-search" type="search" placeholder="Search units (name, model, serial)…" value="${esc(st.usearch2 || "")}" aria-label="Search units">
+        <div class="u-stick"><input class="u-search" id="u-search" type="search" placeholder="Search units (name, model, serial)…" value="${esc(st.usearch2 || "")}" aria-label="Search units"></div>
         <div id="u-chips"></div><div id="u-rows" class="unit-list"></div>`;
       page.querySelector("[data-ubackl]").onclick = () => { st.uc = null; st.usub = null; st.usearch2 = ""; render(); };
       const counts = withLocalCounts(await kvGet("readCounts"));
@@ -486,7 +486,7 @@
     }
 
     page.innerHTML = pageHd("Units", "Clients, locations, and their equipment units") + `
-      <input class="u-search" id="u-search" type="search" placeholder="Search client, location, or unit…" value="${esc(st.usearch || "")}" aria-label="Search locations">
+      <div class="u-stick"><input class="u-search" id="u-search" type="search" placeholder="Search client, location, or unit…" value="${esc(st.usearch || "")}" aria-label="Search locations"></div>
       <div id="u-list"></div>`;
     const paint = () => { document.getElementById("u-list").innerHTML = locationsHtml(clients, st.usearch); page.querySelectorAll("[data-uc]").forEach((b) => b.onclick = () => { st.uc = b.dataset.uc; st.usub = null; st.usearch2 = ""; render(); }); };
     paint(); document.getElementById("u-search").oninput = (e) => { st.usearch = e.target.value; paint(); };
