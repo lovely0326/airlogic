@@ -1398,7 +1398,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       const chunks = []; g.rows.forEach((c) => { const z = rdZone(c, g.name), l = chunks[chunks.length - 1]; if (l && l.z === z) l.rows.push(c); else chunks.push({ z, rows: [c] }); });
       const isLine = g.name === "Line Set & Submit", mq = () => `<div class="ph-zone">MeasureQuick Report</div><div class="rd-card">${mqBlock(x, j, locked)}</div>`;
       let did = false;
-      const out = chunks.map((ch) => { let pre = ""; if (isLine && ch.z === "Technician Notes") { pre = mq(); did = true; } return pre + `<div class="ph-zone">${esc(ch.z)}</div><div class="rd-card">${ch.rows.map((c) => lineHtml(c, locked)).join("")}</div>`; });
+      const out = chunks.map((ch) => { let pre = ""; if (isLine && ch.z === "Technician Notes") { pre = mq(); did = true; } return pre + (ch.z === g.name ? "" : `<div class="ph-zone">${esc(ch.z)}</div>`) + `<div class="rd-card">${ch.rows.map((c) => lineHtml(c, locked)).join("")}</div>`; });
       if (isLine && !did) out.push(mq());
       return out.join("");
     };
@@ -1406,11 +1406,9 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const OUT = SV('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="12" cy="12" r="4"/><path d="M12 8v8M8 12h8"/>'), INN = SV('<rect x="3" y="5" width="18" height="8" rx="2"/><path d="M6 17l1 3M12 17v3M18 17l-1 3"/>'), LIN = SV('<path d="M4 8h10a4 4 0 010 8H8a3 3 0 000 6"/>');
     const ICONS = [OUT, OUT, INN, LIN, OUT, OUT, OUT];
     const main = live.map((p, i) => `<div class="rd-pane" role="group" data-step="${i}" ${i === cur ? "" : "hidden"}><div class="ph-title"><span class="ph-ic">${ICONS[i] || "•"}</span>${esc(p.t)}</div>${p.gs.map((g) => gHtml(g)).join("")}</div>`).join("");
-    const nm = [eq.name, serial ? "···" + serial : ""].filter(Boolean).join(" ");
     return `<div class="mk"><div class="mk-clock" id="mk-clock">—</div>
       <div class="mk-hd"><div class="mk-row"><button class="mk-back" data-back-unit>‹ Back to Visit Summary</button><span class="msg mk-st" id="msg" role="status" aria-live="polite"></span></div>
-        <button type="button" class="mk-dev" data-unit-hist="${esc(eq.id || j.equipment_id || "")}">${esc(nm)} <span class="mk-hint">↗ History</span></button>
-        <div class="mk-sub">${esc(eq.sublocations?.name || "")}</div></div>
+        <button type="button" class="mk-dev" data-unit-hist="${esc(eq.id || j.equipment_id || "")}"><span class="mk-id"><span class="mk-name">${esc(eq.name || "AC unit")}</span><span class="mk-meta">${esc([serial ? "···" + serial : "", eq.sublocations?.name].filter(Boolean).join(" · "))}</span></span><span class="mk-hint">History ↗</span></button></div>
       ${locked ? `<div class="notice" style="margin:8px 12px">This visit is ${esc(STAGES[stageOf(x.visit)][1].toLowerCase())}, so it can't be edited.</div>` : ""}
       ${(j.checklist_lines || []).length ? "" : `<div class="notice" style="margin:8px 12px">This unit has no inspection form yet. Tap <b>Sync</b> while online.</div>`}
       ${main}</div>` + unitFindingsCard(x, j);

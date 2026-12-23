@@ -258,3 +258,17 @@ nav.bottom button.on { color: var(--gold); }
   .st-page .set-pw { border-top: 0; padding: 0 20px 12px 64px; } .st-page .set-pw[hidden] { display: none; }
   .st-pick { display: block; width: 100%; min-height: 56px; padding: 10px 0; border: 0; border-top: 1px solid var(--sep); background: none; text-align: left; font: inherit; color: var(--text); }
   .st-pick small { display: block; margin-top: 2px; font-size: 13px; color: var(--sub); }
+
+/* modern unit readings header: light page, unit name on a card, History as a pill */
+.mk .mk-clock { background: var(--bg); color: var(--sub); font-weight: 500; padding: 10px 16px 0; border: 0; }
+.mk .mk-hd { background: var(--bg); color: var(--text); padding: 4px 12px 12px; border: 0; box-shadow: none; }
+.mk .mk-back { color: var(--brand); min-height: var(--ds-tap); padding: 0 4px; font-size: 14px; font-weight: 600; }
+.mk .mk-st { color: var(--sub) !important; }
+.mk .mk-dev { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; box-sizing: border-box; background: var(--card); border: 1px solid var(--sep); border-radius: 16px; box-shadow: 0 2px 10px rgba(4, 67, 50, .08); padding: 14px 16px; margin: 0; color: var(--text); }
+.mk .mk-id { min-width: 0; }
+.mk .mk-name { display: block; font-size: 20px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.mk .mk-meta { display: block; margin-top: 4px; font-size: 13px; font-weight: 500; color: var(--sub); }
+.mk .mk-hint { flex: none; background: var(--accent-soft); color: var(--brand); border-radius: var(--radius); padding: 8px 12px; font-size: 13px; font-weight: 600; }
+.mk .ph-title { background: var(--card) !important; color: var(--brand); border-bottom: 1px solid var(--sep); font-size: 13px; }
+.mk .ph-zone { background: var(--card); color: var(--brand); border-bottom: 1px solid var(--sep); }
+nav.bottom button.on { color: var(--brand); }
