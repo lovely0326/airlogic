@@ -845,6 +845,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     job: '<path d="M12 5v14M5 12h14"/>',
     unit: '<rect x="3" y="6" width="18" height="9" rx="2"/><path d="M7 11h10M8 19v-1M12 20v-2M16 19v-1"/>',
     quote: '<path d="M14 3H6v18h12V7zM14 3v4h4M9 12h6M9 16h6"/>',
+    visit: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/>',
     sync: '<path d="M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8M18 2v4h-4M6 22v-4h4"/>',
     auto: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
     lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
@@ -1906,8 +1907,8 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
         ${locked ? "" : `<button type="button" class="jd-reopen" style="margin-top:8px" data-vj-edit="${esc(j.id)}">Edit</button>`}</div></div>`).join("");
     page.innerHTML = `${head}<div class="title">Jobs on this visit</div><div class="sub" style="margin:0 2px 10px">${esc(c.name || "")} · ${esc(x.visit.reference || "")}</div>
       ${rows || `<div class="notice">No jobs added to this visit yet.</div>`}
-      ${locked ? `<div class="notice">This visit is locked, so jobs can't be added.</div>` : `<div class="item"><button class="btn teal" id="vj-add" style="width:100%">+ Add Job</button></div>`}
-      <div class="item"><button class="btn" id="vj-new" style="width:100%">Create a separate service visit instead</button></div>`;
+      ${locked ? `<div class="notice">This visit is locked, so jobs can't be added.</div>` : ""}
+      <div class="card st-group">${locked ? "" : setRow('id="vj-add"', "job", "Add job", "Add a job to this visit", GO)}${setRow('id="vj-new"', "visit", "New service visit", "Create a separate visit instead", GO)}</div>`;
     page.querySelector("[data-vj-back]").onclick = closeVJobs;
     const add = document.getElementById("vj-add"); if (add) add.onclick = () => { V.edit = "new"; render(); };
     page.querySelectorAll("[data-vj-edit]").forEach((b) => b.onclick = () => { V.edit = b.dataset.vjEdit; render(); });

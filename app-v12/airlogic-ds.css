@@ -248,6 +248,7 @@ nav.bottom button.on { color: var(--gold); }
   .st-av { width: 60px; height: 60px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--brand); font-size: 20px; font-weight: 700; }
   .st-sec { border-top: 8px solid var(--bg); padding: 10px 20px 2px; font-size: 13px; font-weight: 600; color: var(--sub); }
   .st-row { display: flex; align-items: center; gap: 20px; width: 100%; box-sizing: border-box; min-height: 60px; margin: 0; padding: 8px 20px; border: 0; background: none; text-align: left; font: inherit; color: var(--text); }
+  .st-group { margin-top: 10px; padding: 0; overflow: hidden; } .st-group .st-row + .st-row { border-top: 1px solid var(--line); }
   .st-ic { width: 24px; height: 24px; flex: none; color: var(--sub); } .st-ic svg { display: block; width: 24px; height: 24px; }
   .st-tx { flex: 1; min-width: 0; overflow-wrap: anywhere; } .st-tx b { display: block; font-size: 16px; font-weight: 600; } .st-tx small { display: block; margin-top: 2px; font-size: 13px; color: var(--sub); }
   .st-go { color: var(--sub); font-size: 22px; }
