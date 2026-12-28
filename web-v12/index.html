@@ -771,8 +771,8 @@
   @media (max-width: 640px) { .od-info, .od-status, .od-parts { grid-template-columns: 1fr 1fr; } .owner-doc { padding: 18px; } }
   @media print {
     html, body, #app-view, #app-view > main#page { height: auto !important; overflow: visible !important; }
-    body * { visibility: hidden; }
-    .owner-doc, .owner-doc * { visibility: visible; }
+    body:has(.owner-doc):not(.rpt-printing) * { visibility: hidden; }   /* only when the owner document is on screen */
+    body:has(.owner-doc):not(.rpt-printing) .owner-doc, body:has(.owner-doc):not(.rpt-printing) .owner-doc * { visibility: visible; }
     .owner-doc { position: absolute; left: 0; top: 0; width: 100%; border: 0; box-shadow: none; padding: 0; }
     .owner-bar { display: none; }
   }
