@@ -1,14 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  ODOO 19 API NOTE (verified against this build's traceback, see
-  kiroku_microapp/security/kiroku_microapp_groups.xml for the original
-  discovery): res.groups.category_id no longer exists. The module
+  ODOO 19 API NOTE (verified against this build's traceback): res.groups.category_id no longer exists. The module
   category is reached through an intermediate model:
       res.groups.privilege_id           points to res.groups.privilege
       res.groups.privilege.category_id  points to ir.module.category
-  Also: res.groups.users was renamed to res.groups.user_ids (mirrors the
-  res.users.groups_id -> group_ids rename documented in
-  kiroku_microapp/migrations/19.0.1.13.0/post-migration.py).
+  Also: res.groups.users was renamed to res.groups.user_ids.
 -->
 <odoo>
 

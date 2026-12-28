@@ -7,8 +7,7 @@
 # Rejects the CI job if any commit is malformed. Local hook + this CI check
 # together mean malformed commits can't reach shared branches.
 #
-# Spec: kiroku-workspace/docs/COMMIT-CONVENTIONS.md
-# ADR:  kiroku-workspace/docs/DECISIONS.md — ADR-14
+# Rules: see README.md
 # =============================================================================
 name: KCC commit-lint
 
@@ -151,7 +150,7 @@ jobs:
           if [ "$FAIL" -gt 0 ]; then
             echo ""
             echo "❌ $FAIL commit(s) violated KCC-1.0."
-            echo "See kiroku-workspace/docs/COMMIT-CONVENTIONS.md for the grammar."
+            echo "See README.md for the grammar."
             exit 1
           fi
           echo ""

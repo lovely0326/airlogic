@@ -218,8 +218,7 @@ class AirlogicDispatchRequest(models.Model):
     def _find_least_loaded_technician(self, target_date):
         self.ensure_one()
         # group_ids, not groups_id: this build renamed res.users.groups_id
-        # -> group_ids (see kiroku_microapp's own migration note from
-        # early in this project).
+        # -> group_ids.
         technicians = self.env['res.users'].search(
             [('group_ids', 'in', self.env.ref('airlogic_core.group_airlogic_technician').id)])
         if not technicians:

@@ -1,6 +1,6 @@
 #!/bin/sh
 # =============================================================================
-# Kiroku Conventional Commits — KCC-1.0 — commit-msg hook
+# AirLogic Conventional Commits — KCC-1.0 — commit-msg hook
 # =============================================================================
 # Enforces the KCC-1.0 commit-message standard on every `git commit`.
 # Rejects malformed subjects with a clear explanation.
@@ -8,8 +8,7 @@
 # Enable once per clone:
 #     git config core.hooksPath .githooks
 #
-# Spec: kiroku-workspace/docs/COMMIT-CONVENTIONS.md
-# ADR:  kiroku-workspace/docs/DECISIONS.md — ADR-14
+# Rules: see README.md
 #
 # Grammar:
 #   <type>[!](<scope>): <subject>[ (<task-id>)]
@@ -85,7 +84,7 @@ if [ "$TYPE" = "feat" ] || [ "$TYPE" = "fix" ]; then
         printf >&2 '  Got:      %s\n' "$FIRST_LINE"
         printf >&2 '\n  Add the task ID in parens at the very end of the subject.\n'
         printf >&2 '  Example:  %s(launcher): restyle the /odoo apps grid (PK3.2-T9)\n' "$TYPE"
-        printf >&2 '  Task IDs live in kiroku-workspace/docs/PARKED-TASKS.md.\n\n'
+        printf >&2 '  See README.md for the task-id format.\n\n'
         exit 1
     fi
 fi

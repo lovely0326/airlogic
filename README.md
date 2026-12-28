@@ -14,11 +14,7 @@ Odoo modules for **Standard Airlogic** (aircon service management):
 field service, dispatch, parts/consumables purchasing, and subscription
 billing. Odoo 19.0, Enterprise.
 
-Extracted from `kinjoheika/philjapagency` (which now serves the unrelated
-Kiroku/KTC platform only) with full commit history for the 3 modules below
-preserved via `git filter-repo`. Anything Kiroku-specific was deliberately
-left behind, including its own commit history for shared infra files prior
-to this split.
+The history of the 3 modules below comes from an earlier shared repository.
 
 ## Modules
 
@@ -41,8 +37,7 @@ git config core.hooksPath .githooks
 ```
 
 This activates [`.githooks/commit-msg`](.githooks/commit-msg), which
-enforces the KCC-1.0 commit-message standard (carried over unchanged from
-`philjapagency`, already proven against this project's own commits).
+enforces the KCC-1.0 commit-message standard (already proven against this project's own commits).
 
 **Standard grammar:**
 

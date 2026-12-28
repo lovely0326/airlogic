@@ -1,8 +1,8 @@
 # Python bytecode.
 #
-# philjapagency shipped without a .gitignore, so `git add <dir>` has repeatedly
+# The earlier repository shipped without a .gitignore, so `git add <dir>` has repeatedly
 # committed .pyc files - twice in the 2026-07-21/22 sessions alone, and 12 were
-# found tracked in kiroku_core dating back to migration 19.0.31.0.0.
+# found tracked in one module dating back to migration 19.0.31.0.0.
 #
 # Odoo regenerates bytecode on load, so none of it belongs in the repo. Staging
 # explicit source paths is still the rule; this is the backstop.
