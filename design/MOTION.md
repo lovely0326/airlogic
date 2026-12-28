@@ -59,10 +59,10 @@ PDF attach has three visible stages: **Uploading PDF…** (button), **Extracting
 Shown on first launch, a full reload, signing in and signing out. Never on tab changes or small actions.
 | Part | Timing |
 |---|---|
-| Logo fade + scale .94 to 1 | 500 ms |
-| Logo wipe reveal (left to right; the logo is a PNG, so no stroke drawing) | 700 ms, starting at 200 ms |
-| Name and version rise in | 400 ms, starting at 700 ms |
-| Thin loading bar (gold on green) | appears at 600 ms, then keeps moving until the app is really ready |
+| Logo fade + slight scale (.96 to 1) | 500 ms |
+| Logo sweep reveal: a clockwise reveal from the left of the gauge arc, like its own needle (the logo is a PNG, so no stroke drawing) | 800 ms, starting at 100 ms |
+| Name and version fade in while the letters settle from wide to normal spacing | 600 ms, starting at 750 ms |
+| Thin gold bar grows from the centre, then keeps moving until the app is really ready | 450 ms, starting at 700 ms |
 | Minimum on screen | 1.5 s (`SPLASH_MIN`) |
 | Fade out to the page | 300 ms |
-`showSplash()` / `hideSplash()` in `field.js` and `index.html`. Reduced motion: no animation, the bar is a static line.
+`showSplash()` / `hideSplash()` in `field.js` and `index.html`. Reduced motion: no animation, the logo is shown whole and the bar is a static line.
