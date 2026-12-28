@@ -3046,37 +3046,135 @@
     }
     if (act === "q-edit") { await qxEditor(id, v); }
   }
+  const QE_IC = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const qeDay = (d) => (d ? new Date(d) : new Date()).toLocaleDateString("en", { month: "short", day: "numeric", year: "numeric" });
   async function qxEditor(visitId, v, after, create) {
     await qxLoadSetup(false);
     const q = create ? { id: null, quote_type: "one_time", prepay: false, remarks: "", lines: [], status: "saved" } : await qxLoadQuote(visitId); if (!q) { toast("No quotation found.", "error"); return; }
     if (q.status === "approved") { toast("An approved quotation can't be edited.", "error"); return; }
     const E = { type: q.quote_type, prepay: Boolean(q.prepay), remarks: q.remarks || "", sets: { one_time: [], retainer: [] } };
     E.sets[q.quote_type] = q.lines.map((l) => ({ item_id: l.item_id || "", name: l.name, qty: l.qty, unit_price: Number(l.unit_price) }));
-    const draw = () => {
-      if (!E.sets[E.type].length) E.sets[E.type] = [{ item_id: "", name: "", qty: 1, unit_price: 0 }];
-      const items = qx.prices.filter((x) => x.kind === E.type && x.active), lines = E.sets[E.type].filter((l) => l.item_id || l.name);
-      const r = window.QuoteCalc.calc(E.type, lines.map((l) => ({ qty: l.qty, unit_price: l.unit_price })), E.type === "retainer" && E.prepay, qxCfg());
-      openDialog(`<div class="qx-ed"><h1>Edit quotation</h1><div class="muted">${esc(v.clients?.name || "")} · ${esc(v.reference || "")}</div>
-        <div class="qx-row-act"><label><input type="radio" name="qxt" value="one_time" ${E.type === "one_time" ? "checked" : ""}> One-time Service</label><label style="margin-left:14px"><input type="radio" name="qxt" value="retainer" ${E.type === "retainer" ? "checked" : ""}> Retainer</label>${E.type === "retainer" ? `<label style="margin-left:14px"><input type="checkbox" id="qxp" ${E.prepay ? "checked" : ""}> Quarterly prepay</label>` : ""}</div>
-        <table class="qx-tbl"><thead><tr><th>Item</th><th style="width:80px">Qty</th><th style="width:120px">Price (₱)</th><th class="r" style="width:110px">Amount</th><th style="width:40px"></th></tr></thead><tbody>${E.sets[E.type].map((l, i) => `<tr><td><select data-i="${i}" data-f="item"><option value="">Select…</option>${items.map((x) => `<option value="${esc(x.id)}" ${l.item_id === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}${l.item_id && !items.some((x) => x.id === l.item_id) ? `<option value="${esc(l.item_id)}" selected>${esc(l.name)}</option>` : ""}</select></td><td><input type="number" min="1" max="99" step="1" data-i="${i}" data-f="qty" value="${l.qty}"></td><td><input type="number" min="0" step="0.01" data-i="${i}" data-f="price" value="${l.unit_price}"></td><td class="r">${esc(qxPeso(l.qty * l.unit_price))}</td><td><button class="btn ghost" data-i="${i}" data-f="del" title="Remove">✕</button></td></tr>`).join("")}</tbody></table>
-        <button class="btn ghost" id="qxadd">+ Add item</button>
-        <div class="qx-sum"><div><span>Sub-total</span><span>${esc(qxPeso(r.subtotal))}</span></div><div><span>Discount (${esc(String(r.discount_pct))}%)</span><span>−${esc(qxPeso(r.discount_amount))}</span></div>${r.minimum_adjust ? `<div><span>Minimum charge adjustment</span><span>+${esc(qxPeso(r.minimum_adjust))}</span></div>` : ""}<div class="tot"><span>Total</span><span>${esc(qxPeso(r.total))}</span></div></div>
-        <label for="qxrem" style="margin-top:10px">Remarks</label><textarea id="qxrem" rows="2" style="width:100%;box-sizing:border-box">${esc(E.remarks)}</textarea>
-        <div class="err" id="qxerr" style="margin-top:6px"></div><div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn ghost" id="qxc">Cancel</button><button class="btn primary" id="qxs">Save quotation</button></div></div>`, true);
-      const keep = () => { E.remarks = $("#qxrem").value; };
-      document.querySelectorAll("input[name=qxt]").forEach((el) => el.onchange = () => { keep(); E.type = el.value; draw(); });
-      const pp = $("#qxp"); if (pp) pp.onchange = () => { keep(); E.prepay = pp.checked; draw(); };
-      document.querySelectorAll(".qx-ed [data-f]").forEach((el) => {
-        const l = E.sets[E.type][+el.dataset.i], f = el.dataset.f;
-        if (f === "item") el.onchange = () => { keep(); const it = qx.prices.find((x) => x.id === el.value); l.item_id = el.value; l.name = it ? it.name : ""; l.unit_price = it ? Number(it.price) : 0; draw(); };
-        else if (f === "qty") el.onchange = () => { keep(); l.qty = Math.min(99, Math.max(1, Math.floor(Number(el.value) || 1))); draw(); };
-        else if (f === "price") el.onchange = () => { keep(); l.unit_price = Math.max(0, Number(el.value) || 0); draw(); };
-        else if (f === "del") el.onclick = () => { keep(); E.sets[E.type].splice(+el.dataset.i, 1); draw(); };
-      });
-      $("#qxadd").onclick = () => { keep(); E.sets[E.type].push({ item_id: "", name: "", qty: 1, unit_price: 0 }); draw(); };
-      $("#qxc").onclick = closeDialog;
+    const blank = () => ({ item_id: "", name: "", qty: 1, unit_price: 0 });
+    const filled = () => E.sets[E.type].filter((l) => l.item_id || l.name);
+    const calc = () => window.QuoteCalc.calc(E.type, filled().map((l) => ({ qty: l.qty, unit_price: l.unit_price })), E.type === "retainer" && E.prepay, qxCfg());
+    const snapshot = () => JSON.stringify([E.type, E.type === "retainer" && E.prepay, E.remarks.trim(), filled().map((l) => [l.item_id, l.name, l.qty, l.unit_price])]);
+    const start = snapshot();
+    const client = v.clients?.name || "", ref = v.reference || "";
+    const pill = (val, label) => `<button type="button" role="radio" class="qe-pill" data-qe-type="${val}">${label}</button>`;
+    openDialog(`<div class="qe">
+      <div class="qe-hd"><span class="qe-ic">${QE_IC('<path d="M6 3h9l3 3v15H6zM9 11h6M9 15h6"/>')}</span><div><h1>${create ? "New Quotation" : "Edit Quotation"}</h1><small>${esc([client, ref].filter(Boolean).join(" • "))}</small></div><button type="button" class="qe-x" id="qe-x" aria-label="Close">✕</button></div>
+      <div class="qe-svc"><span class="qe-lbl">Service Type</span><div class="qe-pills" role="radiogroup" aria-label="Service type">${pill("one_time", "One-time Service")}${pill("retainer", "Retainer")}</div>
+        <label class="qe-pre" id="qe-pre"><input type="checkbox" id="qxp" ${E.prepay ? "checked" : ""}> Quarterly prepay</label>
+        <div class="qe-date"><span>Quotation Date</span><b>${esc(qeDay(q.created_at))}</b></div></div>
+      <div class="qe-body">
+        <section class="qe-left">
+          <div class="qe-bar"><h2>Items</h2><button type="button" class="qe-add" id="qxadd">+ Add Item</button></div>
+          <table class="qe-tbl"><thead><tr><th>#</th><th>Item / Service</th><th>Qty</th><th>Unit Price (₱)</th><th class="r">Amount (₱)</th><th></th></tr></thead><tbody id="qe-rows"></tbody></table>
+          <div class="qe-rem"><label for="qxrem">Remarks / Notes</label><textarea id="qxrem" rows="3" maxlength="500" placeholder="Add remarks or special instructions…">${esc(E.remarks)}</textarea><small id="qe-n"></small></div>
+        </section>
+        <aside class="qe-right"><h2>Quotation Summary</h2><div id="qe-sum" aria-live="polite"></div></aside>
+      </div>
+      <div class="err qe-err" id="qxerr" role="alert"></div>
+      <div class="qe-ft"><button type="button" class="btn ghost" id="qe-prev">${QE_IC('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>')} Preview</button><button type="button" class="btn ghost" id="qe-pdf">${QE_IC('<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>')} Download PDF</button>
+        <span class="qe-gap"></span><button type="button" class="btn ghost" id="qxc">Cancel</button><button type="button" class="btn primary" id="qxs">Save Quotation</button></div>
+      <div class="qe-pv" id="qe-pv" hidden></div></div>`, true);
+    $("#dialog").classList.add("qe-dlg");
+
+    const sum = () => {
+      const r = calc(), line = (k, x) => `<div class="qe-line"><span>${k}</span><b>${esc(x)}</b></div>`;
+      $("#qe-sum").innerHTML = line("Sub-total", billMoney(r.subtotal)) + line(`Discount (${esc(String(r.discount_pct))}%${E.type === "retainer" && E.prepay ? " + prepay" : ""})`, "−" + billMoney(r.discount_amount))
+        + (r.minimum_adjust ? line("Minimum charge", "+" + billMoney(r.minimum_adjust)) : "") + `<div class="qe-total"><span>Total Amount</span><b>${esc(billMoney(r.total))}</b></div>`;
+    };
+    const rows = () => {
+      if (!E.sets[E.type].length) E.sets[E.type] = [blank()];
+      $("#qe-rows").innerHTML = E.sets[E.type].map((l, i) => `<tr><td><span class="qe-no">${i + 1}</span></td>
+        <td class="qe-item"><input type="text" role="combobox" aria-expanded="false" autocomplete="off" data-i="${i}" data-f="item" value="${esc(l.name)}" placeholder="Search item or service" aria-label="Item or service ${i + 1}"></td>
+        <td><input type="number" min="1" max="99" step="1" data-i="${i}" data-f="qty" value="${l.qty}" aria-label="Quantity ${i + 1}"></td>
+        <td><input type="number" min="0" step="0.01" data-i="${i}" data-f="price" value="${l.unit_price}" aria-label="Unit price ${i + 1}"></td>
+        <td class="r"><b data-amt="${i}">${esc(billMoney(l.qty * l.unit_price))}</b></td>
+        <td><button type="button" class="qe-del" data-i="${i}" data-f="del" aria-label="Delete item ${i + 1}" title="Delete">${QE_IC('<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/>')}</button></td></tr>`).join("");
+      $("#qe-rows").querySelectorAll("[data-f]").forEach(wireCell);
+    };
+    const amount = (i) => { const l = E.sets[E.type][i]; $(`#qe-rows [data-amt="${i}"]`).textContent = billMoney(l.qty * l.unit_price); sum(); };
+    // Searchable item list, placed over the window so the table's scrolling never cuts it off.
+    let menu = null;
+    const closeMenu = () => { if (menu) { menu.input.setAttribute("aria-expanded", "false"); menu.el.remove(); menu = null; } };
+    const pick = (i, id) => {
+      const it = qx.prices.find((x) => x.id === id), l = E.sets[E.type][i]; if (!it) return;
+      l.item_id = it.id; l.name = it.name; l.unit_price = Number(it.price); closeMenu(); rows(); sum();
+    };
+    const openMenu = (input, term) => {
+      closeMenu();
+      const t = term.trim().toLowerCase(), list = qx.prices.filter((x) => x.kind === E.type && x.active && (!t || x.name.toLowerCase().includes(t)));
+      const el = document.createElement("div"), box = input.getBoundingClientRect(), up = window.innerHeight - box.bottom < 240;
+      el.className = "qe-menu"; el.setAttribute("role", "listbox");
+      el.innerHTML = list.length ? list.map((x) => `<button type="button" role="option" data-id="${esc(x.id)}"><span>${esc(x.name)}</span><small>${esc(billMoney(x.price))}</small></button>`).join("") : `<div class="qe-none">No matching item</div>`;
+      el.style.left = box.left + "px"; el.style.width = Math.max(box.width, 240) + "px";
+      if (up) el.style.bottom = window.innerHeight - box.top + 4 + "px"; else el.style.top = box.bottom + 4 + "px";
+      el.onpointerdown = (e) => e.preventDefault();
+      el.onclick = (e) => { const o = e.target.closest("[data-id]"); if (o) pick(+input.dataset.i, o.dataset.id); };
+      $("#dialog").appendChild(el); menu = { el, input }; input.setAttribute("aria-expanded", "true");
+    };
+    function wireCell(el) {
+      const i = +el.dataset.i, f = el.dataset.f, l = E.sets[E.type][i];
+      if (f === "item") {
+        el.onfocus = () => { el.select(); openMenu(el, ""); };
+        el.onclick = () => { if (!menu) openMenu(el, ""); };
+        el.oninput = () => openMenu(el, el.value);
+        el.onblur = () => { closeMenu(); el.value = l.name; };
+        el.onkeydown = (e) => {
+          if (e.key === "Enter") { e.preventDefault(); const o = menu && menu.el.querySelector("[data-id]"); if (o) pick(i, o.dataset.id); }
+          else if (e.key === "Escape") el.blur();
+          else if (e.key === "ArrowDown" && menu) { e.preventDefault(); menu.el.querySelector("[data-id]")?.focus(); }
+        };
+      } else if (f === "qty") {
+        el.oninput = () => { l.qty = Math.min(99, Math.max(1, Math.floor(Number(el.value) || 1))); amount(i); };
+        el.onchange = () => { el.value = l.qty; };
+      } else if (f === "price") {
+        el.oninput = () => { l.unit_price = Math.max(0, Number(el.value) || 0); amount(i); };
+        el.onchange = () => { el.value = l.unit_price; };
+      } else if (f === "del") el.onclick = () => { E.sets[E.type].splice(i, 1); rows(); sum(); };
+    }
+    const type = () => {
+      document.querySelectorAll("[data-qe-type]").forEach((b) => { const on = b.dataset.qeType === E.type; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });
+      $("#qe-pre").hidden = E.type !== "retainer"; rows(); sum();
+    };
+    // The printed quotation, from what is on screen now. It says so when that differs from the saved one.
+    const paper = () => {
+      const r = calc(), unsaved = create || snapshot() !== start;
+      const lines = filled().map((l) => `<tr><td>${esc(l.name)}</td><td class="r">${esc(l.qty)}</td><td class="r">${esc(billMoney(l.unit_price))}</td><td class="r">${esc(billMoney(l.qty * l.unit_price))}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">No items.</td></tr>`;
+      const totals = [["Sub-total", billMoney(r.subtotal)], ...(r.discount_amount ? [[`Discount (${r.discount_pct}%${E.type === "retainer" && E.prepay ? " + prepay" : ""})`, "−" + billMoney(r.discount_amount)]] : []), ...(r.minimum_adjust ? [["Minimum charge adjustment", "+" + billMoney(r.minimum_adjust)]] : [])];
+      return `<div class="ivd qe-paper">
+        <div class="ivd-top"><div class="ivd-brand"><img src="emblem.png" width="40" height="40" alt=""><div><div class="ivd-co">Standard Airlogic Service Co.</div><div class="ivd-tag">HVAC Service • Maintenance • Repair</div></div></div>
+          <div class="ivd-id"><div class="ivd-h">QUOTATION</div><div class="ivd-no">Quotation No. <b>${esc("QT-" + String(ref || q.id || "").replace(/^SV-/, ""))}</b></div>${unsaved ? `<span class="ivd-st">Draft, not saved</span>` : ""}</div></div>
+        <div class="ivd-meta"><span>Date: <b>${esc(qeDay(q.created_at))}</b></span><span>Visit: <b>${esc(ref || "—")}</b></span><span>Type: <b>${esc(qxTypeLabel(E.type))}${E.type === "retainer" && E.prepay ? " · quarterly prepay" : ""}</b></span></div>
+        <div class="ivd-parties"><div><span class="ivd-lbl">Prepared for</span><b>${esc(client)}</b></div></div>
+        <table class="ivd-t"><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Price (₱)</th><th class="r">Amount (₱)</th></tr></thead><tbody>${lines}</tbody></table>
+        <div class="ivd-tot"><table>${totals.map(([k, x]) => `<tr><td>${esc(k)}</td><td class="r"><b>${esc(x)}</b></td></tr>`).join("")}<tr class="grand"><td>Total</td><td class="r">${esc(billMoney(r.total))}</td></tr></table></div>
+        ${E.remarks.trim() ? `<div class="muted" style="margin-top:10px">Remarks: ${esc(E.remarks.trim())}</div>` : ""}</div>`;
+    };
+    const print = () => {
+      const root = document.getElementById("rpt-print-root");
+      root.innerHTML = paper(); document.body.classList.add("rpt-printing");
+      const done = () => { document.body.classList.remove("rpt-printing"); root.innerHTML = ""; window.removeEventListener("afterprint", done); };
+      window.addEventListener("afterprint", done);
+      window.print();
+    };
+    $("#qe-prev").onclick = () => {
+      const pv = $("#qe-pv");
+      pv.innerHTML = `<div class="qe-pvhd"><button type="button" class="btn ghost" id="qe-back">← Back to editing</button><button type="button" class="btn primary" id="qe-pvpdf">Download PDF</button></div><div class="qe-pvbody">${paper()}</div>`;
+      pv.hidden = false; $("#qe-back").onclick = () => { pv.hidden = true; }; $("#qe-pvpdf").onclick = print;
+    };
+    $("#qe-pdf").onclick = print;
+    const count = () => { $("#qe-n").textContent = `${$("#qxrem").value.length} / 500`; };
+    $("#qxrem").oninput = () => { E.remarks = $("#qxrem").value; count(); };
+    document.querySelectorAll("[data-qe-type]").forEach((el) => el.onclick = () => { E.type = el.dataset.qeType; type(); });
+    $("#qxp").onchange = () => { E.prepay = $("#qxp").checked; sum(); };
+    $("#qxadd").onclick = () => { E.sets[E.type].push(blank()); rows(); sum(); $("#qe-rows tr:last-child [data-f=item]").focus(); };
+    document.querySelector(".qe-left").onscroll = closeMenu;
+    $("#qxc").onclick = closeDialog; $("#qe-x").onclick = closeDialog;
       $("#qxs").onclick = () => withBusy($("#qxs"), "Saving…", async () => {
-        keep(); const ls = E.sets[E.type].filter((l) => l.item_id || l.name);
+        const ls = E.sets[E.type].filter((l) => l.item_id || l.name);
         if (!ls.length) { $("#qxerr").textContent = "Add at least one item."; return; }
         const rr = window.QuoteCalc.calc(E.type, ls.map((l) => ({ qty: l.qty, unit_price: l.unit_price })), E.type === "retainer" && E.prepay, qxCfg());
         const upBody = { quote_type: E.type, prepay: E.type === "retainer" && E.prepay, remarks: E.remarks.trim() || null, subtotal: rr.subtotal, discount_pct: rr.discount_pct, discount_amount: rr.discount_amount, minimum_adjust: rr.minimum_adjust, total: rr.total };
@@ -3100,8 +3198,7 @@
         if (ins.error) { $("#qxerr").textContent = ins.error.message; return; }
         closeDialog(); toast("Quotation saved.", "ok"); if (after) await after(); else await vsRefresh(true);
       });
-    };
-    draw();
+    count(); type();
   }
 
   // ---------- Settings: Account Details · User & Access · Sync ----------
@@ -3375,7 +3472,7 @@
     const d = $("#dialog");
     d.innerHTML = html;
     d.classList.toggle("wide", wide);
-    d.classList.remove("dsp-dlg", "rpt-dlg");
+    d.classList.remove("dsp-dlg", "rpt-dlg", "qe-dlg");
     $("#dialog-back").classList.remove("hidden");
   }
   // ---------- Service Reports page: client list, editable report, print preview ----------
