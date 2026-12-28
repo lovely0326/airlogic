@@ -322,3 +322,43 @@
   .qe-body { display: block; overflow-y: auto; } .qe-left, .qe-right { overflow: visible; border: 0; }
   .qe-left { overflow-x: auto; } .qe-tbl { min-width: 520px; } .qe-date { margin-left: 0; }
 }
+
+
+/* ===== Motion & Interaction system (v1.2) =====
+   Same tokens and names as the phone (app-v12/airlogic-ds.css). Only transform and opacity move. */
+:root { --ds-dur-instant: 100ms; --ds-dur-fast: 150ms; --ds-dur-tab: 200ms; --ds-dur-page: 250ms; --ds-dur-modal: 300ms; --ds-ease: cubic-bezier(.2, 0, 0, 1); --ds-ease-in: cubic-bezier(.4, 0, 1, 1); }
+.ds-btn, .btn, .stab, .tab, .rs-ib, .ds-chip, .ds-seg button, .ds-field, select, input { transition: background-color var(--ds-dur-fast) var(--ds-ease), color var(--ds-dur-fast) var(--ds-ease), border-color var(--ds-dur-fast) var(--ds-ease), box-shadow var(--ds-dur-fast) var(--ds-ease), opacity var(--ds-dur-fast) var(--ds-ease), transform var(--ds-dur-instant) var(--ds-ease); }
+.ds-btn:not(:disabled):active, .btn:not(:disabled):active, .rs-ib:not(:disabled):active { transform: scale(.97); }
+.ds-btn:disabled, .btn:disabled { opacity: .55; cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--ds-teal); outline-offset: 2px; }
+.ds-field:focus-visible, select:focus-visible, input:focus-visible { outline-offset: 0; }
+/* tab underline grows in instead of jumping */
+.stab::after, .topnav .tab::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; background: var(--ds-teal); border-radius: 2px 2px 0 0; transform: scaleX(0); transition: transform var(--ds-dur-tab) var(--ds-ease); }
+.stab.active::after { transform: scaleX(1); }
+.topnav .tab::after { bottom: 0; height: 3px; background: var(--amber); }
+.topnav .tab.active::after { transform: scaleX(1); }
+/* clickable records: the whole row opens it */
+.ds-row { cursor: pointer; }
+.ds-row:hover td { background: var(--ds-strip); }
+.ds-row:active td { background: var(--ds-teal-soft); }
+tr[aria-selected="true"] td, .ds-row.is-selected td { background: var(--ds-teal-soft); }
+tr[aria-selected="true"] td:first-child, .ds-row.is-selected td:first-child { box-shadow: inset 3px 0 0 var(--ds-teal); }
+td, th { transition: background-color var(--ds-dur-fast) var(--ds-ease); }
+@media (prefers-reduced-motion: no-preference) {
+  #page.route-in > * { animation: ds-rise var(--ds-dur-page) var(--ds-ease); }
+  .dialog-back:not(.hidden) { animation: ds-fade var(--ds-dur-modal) var(--ds-ease); }
+  .dialog-back:not(.hidden) > .dialog { animation: ds-rise var(--ds-dur-modal) var(--ds-ease); }
+  .ds-flash { animation: ds-flash 900ms var(--ds-ease); }
+}
+@keyframes ds-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes ds-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ds-shake { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
+@keyframes ds-flash { from { background-color: var(--ds-ok-soft); } }
+.toast { transition: opacity var(--ds-dur-tab) var(--ds-ease), transform var(--ds-dur-tab) var(--ds-ease); }
+.ds-btn.is-ok, .btn.is-ok { background: var(--ds-ok); border-color: var(--ds-ok); color: var(--ds-white); }
+.ds-btn.is-ok::before, .btn.is-ok::before { content: "\2713\00a0"; }
+.is-invalid { border-color: var(--ds-bad) !important; animation: ds-shake var(--ds-dur-tab) var(--ds-ease); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  .spin { animation-duration: .7s !important; animation-iteration-count: infinite !important; }
+}

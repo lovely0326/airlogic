@@ -1436,15 +1436,15 @@
     const client = esc(billUi.clients.get(r.client_id) || ""), vref = esc(billUi.visits.get(r.visit_id)?.reference || "—");
     if (billUi.tab === "quotations") {
       const [lab, cls] = BILL_QST[r.status] || [r.status, "mute"], has = billHasInvoice(r.visit_id);
-      const acts = [r.status !== "approved" ? billIconBtn("edit", r.id, "Edit", BILL_ICO.edit) : "", billIconBtn("view", r.id, "View", BILL_ICO.view), billIconBtn("pdf", r.id, "Download or print PDF", BILL_ICO.pdf),
+      const acts = [r.status !== "approved" ? billIconBtn("edit", r.id, "Edit", BILL_ICO.edit) : "", billIconBtn("pdf", r.id, "Download or print PDF", BILL_ICO.pdf),
         r.status === "approved" ? (has ? `<button type="button" class="ds-btn sm" data-bill-act="openinv" data-id="${esc(r.id)}">View Invoice</button>` : `<button type="button" class="ds-btn sm" data-bill-act="convert" data-id="${esc(r.id)}">Convert to Invoice</button>`) : "",
         billIconBtn("more", r.id, "More options", BILL_ICO.more)].join("");
-      return `<tr><td><b class="ref">${esc(billQNo(r))}</b></td><td>${client}</td><td class="muted">${vref}</td><td class="muted">${esc(fmtDate(String(r.created_at || "").slice(0, 10)))}</td><td class="ds-chk-total">${esc(billMoney(r.total))}</td><td><span class="ds-badge ${cls}">${lab}</span></td><td><div class="ds-acts">${acts}</div></td></tr>`;
+      return `<tr class="ds-row" data-bill-row="${esc(r.id)}" tabindex="0"><td><b class="ref">${esc(billQNo(r))}</b></td><td>${client}</td><td class="muted">${vref}</td><td class="muted">${esc(fmtDate(String(r.created_at || "").slice(0, 10)))}</td><td class="ds-chk-total">${esc(billMoney(r.total))}</td><td><span class="ds-badge ${cls}">${lab}</span></td><td><div class="ds-acts">${acts}</div></td></tr>`;
     }
     const sk = billInvStatus(r), [lab, cls] = BILL_IST[sk] || [sk, "mute"], draft = r.status === "draft";
-    const acts = [draft ? billIconBtn("edit", r.id, "Edit", BILL_ICO.edit) : "", billIconBtn("view", r.id, "View", BILL_ICO.view), billIconBtn("pdf", r.id, "Download or print PDF", BILL_ICO.pdf),
+    const acts = [draft ? billIconBtn("edit", r.id, "Edit", BILL_ICO.edit) : "", billIconBtn("pdf", r.id, "Download or print PDF", BILL_ICO.pdf),
       draft ? `<button type="button" class="ds-btn sm" data-bill-act="issue" data-id="${esc(r.id)}">Issue</button>` : "", billIconBtn("more", r.id, "More options", BILL_ICO.more)].join("");
-    return `<tr><td><b class="ref">${esc(r.number)}</b></td><td>${client}</td><td class="muted">${vref}</td><td class="muted">${esc(fmtDate(r.issue_date))}</td><td class="muted">${esc(fmtDate(r.due_date))}</td><td class="ds-chk-total">${esc(billMoney(r.total))}</td><td><span class="ds-badge ${cls}">${lab}</span></td><td><div class="ds-acts">${acts}</div></td></tr>`;
+    return `<tr class="ds-row" data-bill-row="${esc(r.id)}" tabindex="0"><td><b class="ref">${esc(r.number)}</b></td><td>${client}</td><td class="muted">${vref}</td><td class="muted">${esc(fmtDate(r.issue_date))}</td><td class="muted">${esc(fmtDate(r.due_date))}</td><td class="ds-chk-total">${esc(billMoney(r.total))}</td><td><span class="ds-badge ${cls}">${lab}</span></td><td><div class="ds-acts">${acts}</div></td></tr>`;
   }
   function billPaint() {
     const tb = document.getElementById("bill-rows"); if (!tb) return;
@@ -1475,7 +1475,10 @@
     const sync = () => { const was = [billUi.q, billUi.st, billUi.cl, billUi.from, billUi.to].join("|"); billUi.q = g("bill-q").value; billUi.st = g("bill-st").value; billUi.cl = g("bill-cl").value; billUi.from = g("bill-from").value; billUi.to = g("bill-to").value; if (billUi.from && billUi.to && billUi.from > billUi.to) [billUi.from, billUi.to] = [billUi.to, billUi.from]; if ([billUi.q, billUi.st, billUi.cl, billUi.from, billUi.to].join("|") === was) return; billUi.page = 1; billPaint(); };
     g("bill-bar").addEventListener("input", sync); g("bill-bar").addEventListener("change", sync);
     g("bill-clear").addEventListener("click", () => { Object.assign(billUi, { q: "", st: "", cl: "", from: "", to: "", page: 1 }); ["bill-q", "bill-st", "bill-cl", "bill-from", "bill-to"].forEach((id) => { g(id).value = ""; }); billPaint(); });
+    root.addEventListener("keydown", (e) => { const row = e.key === "Enter" && e.target.matches?.("tr[data-bill-row]") && e.target; if (row) billAct("view", row.dataset.billRow, row).catch((err) => toast(err?.message || String(err), "error")); });
     root.addEventListener("click", async (e) => {
+      const rowEl = !e.target.closest("button, a, input, select, textarea, [data-bill-act], .bill-menu") && e.target.closest("tr[data-bill-row]");
+      if (rowEl) { try { await billAct("view", rowEl.dataset.billRow, rowEl); } catch (err) { toast(err?.message || String(err), "error"); } return; }
       const t = e.target.closest("[data-bill-tab],[data-bill-page],[data-bill-act],[data-bill-new]"); if (!t || t.disabled) return;
       if (t.dataset.billTab) { if (t.dataset.billTab !== billUi.tab) { Object.assign(billUi, { tab: t.dataset.billTab, q: "", st: "", cl: "", from: "", to: "", page: 1 }); await render("invoices"); } return; }
       if (t.dataset.billPage) { billUi.page = Number(t.dataset.billPage); billPaint(); return; }
@@ -2147,9 +2150,19 @@
     requestAnimationFrame(() => t.classList.add("show"));
     setTimeout(() => { t.classList.remove("show"); setTimeout(() => t.remove(), 300); }, kind === "error" ? 6000 : 3000);
   }
+  // Runs fn while the button shows a real spinner. A refused result shakes the button; a saved one flashes a check.
   async function withBusy(el, label, fn) {
     const done = busy(el, label);
-    try { return await fn(); } finally { done(); }
+    let res, threw = false;
+    try { res = await fn(); } catch (e) { threw = true; throw e; } finally {
+      done();
+      if (el && el.isConnected) {
+        const failed = threw || (res && (res.ok === false || res.error));
+        const cls = failed ? "is-invalid" : "is-ok";
+        el.classList.remove("is-invalid", "is-ok"); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), failed ? 400 : 900);
+      }
+    }
+    return res;
   }
 
   // ---------- live refresh: what technicians do on their phones shows up here without reloading ----------
@@ -2198,15 +2211,37 @@
   window.addEventListener("focus", liveCheck);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) liveCheck(); });
 
+  // Each page remembers where it was scrolled, so coming back (or a refresh from the phone) lands in the same place.
+  const scrollMemo = {}; let popping = false;
+  function scrollSnap(root) {
+    const out = [];
+    [root, ...root.querySelectorAll("*")].forEach((e) => {
+      if (!(e.scrollTop > 0 || e.scrollLeft > 0)) return;
+      const first = typeof e.className === "string" ? e.className.trim().split(/\s+/)[0] : "";
+      const sel = e === root ? "" : e.id ? "#" + CSS.escape(e.id) : first ? "." + CSS.escape(first) : e.tagName.toLowerCase();
+      out.push({ sel, i: sel ? [...root.querySelectorAll(sel)].indexOf(e) : -1, top: e.scrollTop, left: e.scrollLeft });
+    });
+    return out;
+  }
+  function scrollBack(root, snap) {
+    (snap || []).forEach((x) => { const e = x.sel ? root.querySelectorAll(x.sel)[x.i] : root; if (e) { e.scrollTop = x.top; e.scrollLeft = x.left; } });
+  }
   async function render(route) {
+    const page = $("#page"), leaving = current, same = route === leaving && page.children.length > 0 && !page.querySelector(".pad > .skeleton, :scope > .notice");
+    if (page.children.length) scrollMemo[leaving] = scrollSnap(page);
     current = route; delete liveSig[route];
+    if (!same && !popping) { try { history[leaving && leaving !== route ? "pushState" : "replaceState"]({ route }, "", "#/" + route); } catch (e) { /* file:// or sandbox */ } }
     paintNav(route);
-    $("#page").innerHTML = `<div class="pad">${skeleton()}</div>`;
+    if (!same) page.innerHTML = `<div class="pad">${skeleton()}</div>`;   // a refresh of the open page keeps what is on screen until the new data is ready
     routeBar(true);
     try {
-      $("#page").classList.toggle("fixed-page", ["equipment", "report", "eqhistory", "eqcompare"].includes(route) || route === "dispatch");
-      $("#page").innerHTML = await pages[route]();
+      page.classList.toggle("fixed-page", ["equipment", "report", "eqhistory", "eqcompare"].includes(route) || route === "dispatch");
+      const html = await pages[route]();
+      if (current !== route) return;
+      page.innerHTML = html;
+      if (!same) { page.classList.remove("route-in"); void page.offsetWidth; page.classList.add("route-in"); }
       wirePage();
+      const snap = scrollMemo[route]; scrollBack(page, snap); requestAnimationFrame(() => scrollBack(page, snap)); setTimeout(() => scrollBack(page, snap), 400);
     } catch (err) {
       $("#page").innerHTML = `<div class="notice"><b>Could not load ${esc(route)}.</b><div class="muted" style="margin-top:6px">${esc(err.message || err)}</div><div style="margin-top:6px">Check that the tables exist and your sign-in has access (see migration/schema).</div></div>`;
     } finally {
@@ -3721,7 +3756,7 @@
     const rows = rsSorted(), total = rows.length, pages = Math.max(1, Math.ceil(total / rs.size));
     rs.page = Math.min(Math.max(1, rs.page), pages);
     const from = (rs.page - 1) * rs.size, slice = rows.slice(from, from + rs.size);
-    const acts = (v) => `<span class="rs-acts"><button type="button" class="rs-ib" data-rs-act="view" data-id="${esc(v.id)}" title="View report" aria-label="View report">${rsIco.eye}</button><button type="button" class="rs-ib" data-rs-act="pdf" data-id="${esc(v.id)}" title="Preview PDF" aria-label="Preview PDF">${rsIco.pdf}</button><button type="button" class="rs-ib" data-rs-act="more" data-id="${esc(v.id)}" title="More options" aria-label="More options" aria-haspopup="menu">${rsIco.more}</button></span>`;
+    const acts = (v) => `<span class="rs-acts"><button type="button" class="rs-ib" data-rs-act="pdf" data-id="${esc(v.id)}" title="Preview PDF" aria-label="Preview PDF">${rsIco.pdf}</button><button type="button" class="rs-ib" data-rs-act="more" data-id="${esc(v.id)}" title="More options" aria-label="More options" aria-haspopup="menu">${rsIco.more}</button></span>`;
     const find = (v) => { const [a, b] = rsFindings(v); return a || b ? `<div>${esc(a)}</div>${b ? `<div>${esc(b)}</div>` : ""}` : `<span class="muted">No findings recorded yet</span>`; };
     let body;
     if (!total) body = `<div class="rs-empty">No service reports match these filters.</div>`;
@@ -5808,8 +5843,14 @@
     applyRoleUI();
     setupNotifPanel();
     show("app-view");
+    const fromUrl = (location.hash || "").replace(/^#\//, "");
+    if (pages[fromUrl] && navAllowed(fromUrl)) current = fromUrl;   // a reload or a shared link opens the same page
     render(current);
   }
+  window.addEventListener("popstate", () => {
+    const r = (location.hash || "").replace(/^#\//, "");
+    if (me && pages[r] && navAllowed(r)) { popping = true; render(r).finally(() => { popping = false; }); }
+  });
 
   $("#login-btn").addEventListener("click", async () => {
     $("#login-err").textContent = "";
