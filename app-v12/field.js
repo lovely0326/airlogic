@@ -800,7 +800,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       try {
         await air.saveQuotation(Q.visitId, { quote_type: Q.type, prepay, remarks: document.getElementById("q-rem").value, lines: withPrice, subtotal: r.subtotal, discount_pct: r.discount_pct, discount_amount: r.discount_amount, minimum_adjust: r.minimum_adjust, total: r.total });
       } catch (e) { fail(e.message || "Could not save the quotation."); return; }
-      st.quote = null; st.jobId = Q.visitId;
+      st.quote = null;
       toast("Quotation saved."); render();
     });
   }
@@ -911,7 +911,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     wrap.querySelectorAll("[data-close-sheet]").forEach((b) => b.onclick = () => closeSheet(true));
     wrap.querySelectorAll("[data-pick]").forEach((b) => b.onclick = () => {
       const id = b.dataset.pick;
-      closeSheet(); st.tab = "jobs"; st.jobId = id; st.reviewId = null;
+      closeSheet();   // st.tab / st.jobId stay as they are: closing the tool returns to the page it was opened from
       if (tool === "quote") { openQuote(id); return; }
       if (tool === "job") st.vjobs = { visitId: id, edit: null };
       else st.addEq = { visitId: id, mode: "saved", data: null };
@@ -1838,7 +1838,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     page.innerHTML = addEqView(x, st.addEq.data);
     wireAddEq(x);
   }
-  function closeAddEq() { st.addEq = null; st.jobId = st.jobId || null; render(); }
+  function closeAddEq() { st.addEq = null; render(); }
   function aeMsg(t, ok) { const m = document.getElementById("ae-msg"); if (m) { m.style.color = ok ? "#1a7f4b" : "#b42318"; m.textContent = t; } toast(t); }
   function wireAddEq(x) {
     const d = st.addEq.data, vid = x.visit.id;
@@ -1847,7 +1847,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     if (pick) pick.onchange = () => { st.addEq.pick = pick.value; page.innerHTML = addEqView(x, d); wireAddEq(x); };
     const plus = document.getElementById("ae-plus");
     if (plus) plus.onclick = () => { st.addEq.mode = "new"; page.innerHTML = addEqView(x, d); wireAddEq(x); };
-    const done = (r, msg) => { if (!r.ok) return aeMsg(r.message); toast(msg); st.addEq = null; st.jobId = vid; render(); };
+    const done = (r, msg) => { if (!r.ok) return aeMsg(r.message); toast(msg); st.addEq = null; render(); };
     const add = document.getElementById("ae-add");
     if (add) add.onclick = () => withBusy(add, "Adding…", async () => {
       if (!st.addEq.pick) return aeMsg("Choose the equipment.");
@@ -1866,7 +1866,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       if (dup) {
         const r = await air.addUnitToVisit(vid, { equipmentId: dup.id, display: { name: dup.name, model: dup.model, serial_number: dup.serial_number, install_year: dup.install_year, sublocation: dup.sublocations?.name || "", brand: eqBrand(dup) } });
         if (!r.ok) return aeMsg(r.message);
-        toast(r.already ? "That unit is already on this job." : "That unit was already saved, so it was added to the job."); st.addEq = null; st.jobId = vid; return render();
+        toast(r.already ? "That unit is already on this job." : "That unit was already saved, so it was added to the job."); st.addEq = null; return render();
       }
       if (sub && d.all.some((e) => same(e.sublocations?.name, sub))) return aeMsg("That sublocation already has a unit registered. Pick the unit from the saved list, or use a different sublocation.");
       const year = date ? Number(date.slice(0, 4)) : null;
@@ -1879,13 +1879,13 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   }
 
   // ---------- Add Job: the jobs added under this visit (list, add, edit). Saved on the phone first, sent when online. ----------
-  const closeVJobs = () => { const v = st.vjobs && st.vjobs.visitId; st.vjobs = null; st.jobId = v || st.jobId; render(); };
+  const closeVJobs = () => { st.vjobs = null; render(); };
   function vjMsg(t, ok) { const m = document.getElementById("vj-msg"); if (m) { m.style.color = ok ? "var(--ok)" : "var(--bad)"; m.textContent = t; } }
   function renderVJobs(x) {
     if (!x) { st.vjobs = null; return render(); }
     saveBar.hidden = true;
     const V = st.vjobs, list = x.vjobs || [], locked = isLocked(x.visit), c = x.visit.clients || {};
-    const head = `<button class="back" data-vj-back>← ${V.edit ? "Jobs on this visit" : "Back"}</button>`;
+    const head = `<button class="back" data-vj-back>← ${V.edit && V.edit !== "new" ? "Jobs on this visit" : "Back"}</button>`;
     if (V.edit) {
       const cur = V.edit === "new" ? null : list.find((j) => j.id === V.edit);
       page.innerHTML = `${head}<div class="title">${cur ? "Edit job" : "Add Job"}</div><div class="msg" id="vj-msg"></div>
@@ -1894,12 +1894,12 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
           <div class="item"><label for="vj-details">Details (optional)</label><textarea id="vj-details" rows="4" placeholder="What needs to be done, or what was found">${esc(V.details ?? (cur ? cur.details || "" : ""))}</textarea></div>
           ${cur ? `<small class="ae-note">${esc(whoWhen("Added by", cur.created_by_name, cur.created_at))}${cur.updated_by_name ? " · " + esc(whoWhen("Last edited by", cur.updated_by_name, cur.updated_at)) : ""}</small>` : `<small class="ae-note">Saved on this phone right away. It is sent to the website when you are online.</small>`}
           <div class="item"><button class="btn teal" id="vj-save" style="width:100%">${cur ? "Save changes" : "Save job"}</button></div></div>`;
-      page.querySelector("[data-vj-back]").onclick = () => { V.edit = null; V.title = V.details = undefined; render(); };
+      page.querySelector("[data-vj-back]").onclick = () => { if (!cur) return closeVJobs(); V.edit = null; V.title = V.details = undefined; render(); };
       const sv = document.getElementById("vj-save");
       sv.onclick = () => withBusy(sv, "Saving…", async () => {
         try { await air.saveVisitJob(x.visit.id, { id: cur ? cur.id : null, title: document.getElementById("vj-title").value, details: document.getElementById("vj-details").value }); }
         catch (e) { return vjMsg(e.message || "Could not save the job."); }
-        toast(cur ? "Job updated." : "Job saved."); V.edit = null; V.title = V.details = undefined; render();
+        toast(cur ? "Job updated." : "Job saved."); if (!cur) return closeVJobs(); V.edit = null; V.title = V.details = undefined; render();
       });
       return;
     }
@@ -2052,7 +2052,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       const ins = await sb.from("service_jobs").insert(rows);
       if (ins.error) return njMsg("The job was created but its units could not be added: " + ins.error.message);
       try { await air.sync("newjob"); } catch (e) { /* the next sync brings it in */ }
-      toast("Service job created."); st.newJob = null; st.tab = "jobs"; st.jobFilter = "all"; st.jobFilterPicked = true; st.jobId = vid; render();
+      toast("Service job created."); st.newJob = null; render();
     });
   }
 
@@ -2209,8 +2209,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   function wireGoAdd() {
     page.querySelectorAll("[data-goadd]").forEach((b) => b.onclick = () => {
       st.addEq = { visitId: b.dataset.goadd, mode: "saved", data: null };
-      st.formJob = null; st.formVisit = null; st.equip = null; st.histReport = null;
-      closeSheet(); render();
+      closeSheet(); render();   // keep the current page underneath, so Back and Save return to it
     });
   }
 
