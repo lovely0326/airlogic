@@ -430,3 +430,6 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offs
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
   .spin { animation-duration: .7s !important; animation-iteration-count: infinite !important; }
 }
+
+/* ===== Flat surfaces (v1.2 clean-up): selected filter chips lose their drop shadow ===== */
+.jf-btn.on { box-shadow: none; }

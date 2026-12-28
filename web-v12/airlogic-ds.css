@@ -362,3 +362,9 @@ td, th { transition: background-color var(--ds-dur-fast) var(--ds-ease); }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
   .spin { animation-duration: .7s !important; animation-iteration-count: infinite !important; }
 }
+
+/* ===== Flat surfaces: one radius, thin borders, no decorative shadows or gradients (v1.2 clean-up) ===== */
+.eq-wrap, .kpi-card, .decom, .reg-card, .set-card, .u-card, .eqr-main, .eqr-side, .apv-card, .dsp-panel, .panel, .review-card, .room-block, .insp-form, .job-more { box-shadow: none; border-radius: var(--ds-radius); }
+.unit-hd { background: var(--ds-teal) !important; }
+.set-av { background: var(--ds-teal); }
+.ai-note { background: var(--ds-warn-soft); border-color: var(--ds-warn-soft); color: var(--ds-text); border-radius: var(--ds-radius); }

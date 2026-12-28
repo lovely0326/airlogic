@@ -17,3 +17,6 @@ Change `design/VERSION`, add a line here, in the same commit as the change.
 
 ## 2026-12-23: blue added to the status palette
 - `info` #1d4ed8 and `info-soft` #e8eefc, for the Pending quotation badge and Unpaid invoice badge (Billing). Both values were already used by older admin pills; now they are named and shared (`.ds-badge.info`).
+
+## 2026-12-28: Motion & Interaction system
+- New `design/MOTION.md`: duration and easing tokens, states, skeleton, busy/saved/refused buttons, screen and page transitions, reduced motion. Tokens added to both shared stylesheets. Flat-surface clean-up (no card shadows, no gradients).
