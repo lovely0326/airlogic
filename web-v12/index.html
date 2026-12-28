@@ -1114,7 +1114,9 @@
   .dsp-panel-hd .muted { font-size: 12.5px; }
   .dsp-count { font-size: 12px; font-weight: 600; background: #eef2f7; color: #374151; border-radius: 999px; padding: 1px 9px; }
   .dsp-tools { flex: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 16px 10px; border-bottom: 1px solid #eef1f6; }
-  .dsp-tools-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .dsp-tools-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr); gap: 6px; }
+  .dsp-tools.dsp-tools-grid select.dsp-sel { padding: 0 16px 0 7px; font-size: 12px; text-overflow: ellipsis; background-position: right 4px center; }
+  @media (max-width: 760px) { .dsp-tools-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .dsp-tools-grid .dsp-msearch { grid-column: 1 / -1; }
   .dsp-tools.dsp-tools-grid select.dsp-sel, .dsp-tools.dsp-tools-grid .dsp-msearch { width: 100%; min-width: 0; box-sizing: border-box; }
   .dsp-tools .dsp-msearch { flex: 1 1 170px; min-width: 150px; height: 38px; }
@@ -5000,7 +5002,7 @@
           <div class="dsp-panel-hd"><h2>Assigned Jobs <span class="dsp-count">${nAssigned}</span></h2></div>
           <div class="dsp-tools dsp-tools-grid">
             <label class="dsp-field dsp-msearch">${DSP_ICON.search}<input id="dsp-aq" type="search" placeholder="Search client, technician or concern" value="${esc(dspMgmt.aq)}" aria-label="Search assigned jobs"></label>
-            ${sel("dsp-atech", "All Technicians", techNames.map((x) => [x, x]), dspMgmt.atech)}
+            ${sel("dsp-atech", "All Techs", techNames.map((x) => [x, x]), dspMgmt.atech)}
             ${sel("dsp-ast", "All Status", [["scheduled", "Scheduled"], ["in_progress", "In Progress"], ["assigned", "Not Scheduled"]], dspMgmt.ast)}
             ${sel("dsp-aconcern", "All Concerns", concerns.map((x) => [x, x]), dspMgmt.aconcern)}
             ${sel("dsp-adate", "All Dates", [["today", "Today"], ["week", "Next 7 days"], ["past", "Past"], ["none", "Not scheduled"]], dspMgmt.adate)}
