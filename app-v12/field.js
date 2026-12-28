@@ -448,7 +448,7 @@
       page.innerHTML = `<button class="back" data-uback>← ${esc(client.name)}</button>
         <div class="jd-hd ur-hd"><div class="jd-client">${esc(unit.name)}</div><div class="jd-ref">${esc(sum)}</div></div>
         <div class="ur-tabs" role="tablist"><button class="ur-tab ${st.etab !== "details" ? "on" : ""}" data-etab="readings">Readings</button><button class="ur-tab ${st.etab === "details" ? "on" : ""}" data-etab="details">Unit Details</button></div>
-        <div id="ur-body"><div class="notice">Loading readings…</div></div>`;
+        <div id="ur-body">${skeletonHTML}</div>`;
       page.querySelector("[data-uback]").onclick = () => { st.ueq = null; st.etab = null; st.rsec = null; render(); };
       page.querySelectorAll("[data-etab]").forEach((b) => b.onclick = () => { st.etab = b.dataset.etab; renderUnitsArea(visits); });
       const body = document.getElementById("ur-body");
@@ -1205,9 +1205,9 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     if (!animate) { w.remove(); return; }
     w.id = "";   // a new sheet may open while this one slides away
     const s = w.querySelector(".sheet"), b = w.querySelector(".sheet-back");
-    if (s) { s.style.transition = "transform .18s ease"; s.style.transform = "translateY(100%)"; }
-    if (b) { b.style.transition = "opacity .18s"; b.style.opacity = "0"; }
-    setTimeout(() => w.remove(), 200);
+    if (s) { s.style.animation = "none"; s.style.transition = "transform var(--ds-dur-tab) var(--ds-ease-in)"; s.style.transform = "translateY(100%)"; }
+    if (b) { b.style.animation = "none"; b.style.transition = "opacity var(--ds-dur-tab) var(--ds-ease)"; b.style.opacity = "0"; }
+    setTimeout(() => w.remove(), 220);
   }
   // Drag the sheet down to close it. Only starts when the list inside is scrolled to the top, so scrolling visits still works.
   function wireSheetSwipe(wrap) {
@@ -1246,7 +1246,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     wrap.innerHTML = `<div class="sheet-back" data-close-sheet></div><div class="sheet" role="dialog" aria-label="Service visits for ${esc(eq.name)}"><div class="sheet-grip"></div>
       <div class="sheet-hd"><b>${esc(eq.name)} ${esc(histServe(eq))}</b><button class="sheet-x" data-close-sheet aria-label="Close">✕</button></div>
       <div class="sheet-meta">${esc(meta)}</div><div class="sheet-title">Service visits</div>
-      <div class="sheet-body" id="sheet-body"><div class="notice">Loading visits…</div></div></div>`;
+      <div class="sheet-body" id="sheet-body">${skeletonHTML}</div></div>`;
     document.querySelector(".app").appendChild(wrap);
     wrap.querySelectorAll("[data-close-sheet]").forEach((b) => b.onclick = () => closeSheet(true));
     wireSheetSwipe(wrap);
@@ -1353,7 +1353,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   async function renderHistReport() {
     const id = st.histReport.visit, unit = st.histReport.unit;
     const leave = async () => { st.histReport = null; await render(); if (unit) openUnitSheet(lastVisits, unit); };
-    page.innerHTML = `<button class="back" data-hist-back>← Back to ${unit ? "unit history" : "visits"}</button><div class="notice">Loading service report…</div>`;
+    page.innerHTML = `<button class="back" data-hist-back>← Back to ${unit ? "unit history" : "visits"}</button>${skeletonHTML}`;
     page.querySelector("[data-hist-back]").onclick = leave;
     page.scrollTop = 0;
     let d; try { d = await fetchReport(id); } catch (e) { d = { error: e }; }
@@ -1545,9 +1545,19 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       el.disabled = false; el.classList.remove("is-busy"); el.innerHTML = html;
     };
   }
+  // Runs fn while the button shows a real spinner. A result that says it failed shakes the button; one that worked flashes a check.
   async function withBusy(el, label, fn) {
     const done = busy(el, label);
-    try { return await fn(); } finally { done(); }
+    let res, threw = false;
+    try { res = await fn(); } catch (e) { threw = true; throw e; } finally {
+      done();
+      if (el && el.isConnected) {
+        const failed = threw || (res && (res.ok === false || res.error));
+        if (failed) { el.classList.remove("is-invalid"); void el.offsetWidth; el.classList.add("is-invalid"); setTimeout(() => el.classList.remove("is-invalid"), 400); }
+        else if (res !== undefined || !threw) { el.classList.add("is-ok"); setTimeout(() => el.classList.remove("is-ok"), 900); }
+      }
+    }
+    return res;
   }
 
   // ---------- actions ----------
@@ -1632,7 +1642,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       <div class="mi-btns">${alertO ? `<button type="button" class="mi-alert" data-mi="${esc(alertO)}">⚡ Alert</button>` : ""}${flagO ? `<button type="button" class="mi-flag" data-mi="${esc(flagO)}">⚠ Flagged</button>` : ""}</div>
       ${cur && cur !== okO ? `<button type="button" class="mi-ok" data-mi="${esc(okO)}">✓ Back to ${esc(okO)}</button>` : ""}<button type="button" class="mi-cancel">Cancel</button></div>`;
     document.body.appendChild(back);
-    const close = () => back.remove(), ta = back.querySelector(".mi-note");
+    const close = () => { back.style.transition = "opacity var(--ds-dur-fast) var(--ds-ease)"; back.style.opacity = "0"; setTimeout(() => back.remove(), 150); }, ta = back.querySelector(".mi-note");
     back.onclick = (e) => { if (e.target === back) close(); };
     back.querySelector(".mi-cancel").onclick = close;
     back.querySelectorAll("[data-mi]").forEach((b) => b.onclick = () => {
@@ -1785,7 +1795,12 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
 
   // ---------- nav ----------
   function setNav() {
-    nav.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.tab === st.tab));
+    const bs = [...nav.querySelectorAll("button")].filter((b) => !b.hidden);
+    bs.forEach((b) => b.classList.toggle("on", b.dataset.tab === st.tab));
+    let ind = nav.querySelector(".nav-ind");
+    if (!ind) { ind = document.createElement("span"); ind.className = "nav-ind"; nav.appendChild(ind); }
+    const i = bs.findIndex((b) => b.dataset.tab === st.tab);
+    ind.style.width = `calc((100% - 8px) / ${bs.length || 1})`; ind.style.transform = `translateX(${Math.max(i, 0) * 100}%)`; ind.style.opacity = i < 0 ? "0" : "1";
   }
 
   // ---------- Add / Delete equipment (managers and senior technicians) ----------
@@ -2093,10 +2108,15 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const g = (id) => document.getElementById(id);
     const keep = () => { C.client = g("nc-client").value; C.senior = g("nc-senior").value; C.field = g("nc-field").value; C.date = g("nc-date").value; C.time = g("nc-time").value; };
     page.querySelector("[data-nc-back]").onclick = closeConcern; g("nc-cancel").onclick = closeConcern;
+    ["nc-client", "nc-senior", "nc-field", "nc-date", "nc-time"].forEach((id) => g(id).addEventListener("input", () => { g(id).classList.remove("is-invalid"); g("nc-msg").textContent = ""; }));
     const go = (assign) => (e) => withBusy(e.currentTarget, "Saving…", async () => {
       keep();
       try { await air.createConcern({ client_id: C.client, senior_id: C.senior, field_id: C.field, field_name: (d.techs.find((t) => t.id === C.field) || {}).full_name, date: C.date, time: C.time, assign }); }
-      catch (er) { const m = g("nc-msg"); m.style.color = "var(--bad)"; m.textContent = er.message || "Could not save the job."; m.scrollIntoView({ block: "nearest" }); return; }
+      catch (er) { const m = g("nc-msg"); m.style.color = "var(--bad)"; m.textContent = er.message || "Could not save the job.";
+        const t = String(er.message || "").toLowerCase();   // point at the field that needs attention
+        const bad = [t.includes("client") && "nc-client", /date|time/.test(t) && !t.includes("technician") && "nc-date", /date|time/.test(t) && "nc-time", t.includes("technician") && "nc-senior", t.includes("technician") && "nc-field"].filter(Boolean);
+        bad.forEach((id) => { const f = g(id); if (f) { f.classList.remove("is-invalid"); void f.offsetWidth; f.classList.add("is-invalid"); } });
+        m.scrollIntoView({ block: "nearest" }); return { ok: false }; }
       toast(navigator.onLine ? "Job saved." : "Job saved on this phone. It will send when you are online."); closeConcern();
     });
     g("nc-save").onclick = go(false);
@@ -2203,7 +2223,37 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   }
 
   // ---------- render ----------
+  // Moving between screens: forward slides in from the right, back from the left, a tab change fades.
+  // Each screen remembers where it was scrolled, so Back lands exactly where you left.
+  const navStack = [], scrollAt = new Map(); let curKey = null;
+  function screenKey() {
+    if (st.concern) return "concern";
+    if (st.newJob) return "newjob";
+    if (st.vjobs) return "vjobs:" + st.vjobs.visitId + ":" + (st.vjobs.edit || "");
+    if (st.uedit) return "uedit:" + st.uedit.jobId;
+    if (st.addEq) return "addeq";
+    if (st.quote) return "quote";
+    if (st.formVisit != null && st.formJob != null) return "unit:" + st.formJob;
+    if (st.reviewId != null) return "review:" + st.reviewId;
+    if (st.jobId != null) return "job:" + st.jobId;
+    if (st.tab === "history" && st.histReport) return "histreport";
+    return "tab:" + st.tab;
+  }
   async function render() {
+    const before = curKey;
+    if (before) scrollAt.set(before, page.scrollTop);
+    await renderScreen();
+    const key = screenKey();
+    if (key === before) return;   // the same screen refreshing (a sync, a filter): no movement
+    let dir = "";
+    if (key.startsWith("tab:")) { navStack.length = 0; navStack.push(key); dir = !before ? "" : before.startsWith("tab:") ? "tab" : "back"; }
+    else { const i = navStack.lastIndexOf(key); if (i >= 0) { navStack.length = i + 1; dir = "back"; } else { navStack.push(key); dir = "fwd"; } }
+    curKey = key;
+    page.classList.remove("nav-fwd", "nav-back", "nav-tab");
+    if (dir) { void page.offsetWidth; page.classList.add("nav-" + dir); }
+    if (dir === "fwd") page.scrollTop = 0; else if (scrollAt.has(key)) page.scrollTop = scrollAt.get(key);
+  }
+  async function renderScreen() {
     const visits = await cachedVisits();
     lastVisits = visits;
     const byId = (id) => visits.find((v) => v.visit.id === id);

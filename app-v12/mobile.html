@@ -458,7 +458,7 @@
   .h-meta { flex: none; display: block; text-align: left; padding-left: 12px; border-left: 1px solid var(--sep); min-width: 108px; } .h-meta b { display: block; font-size: 14px; font-weight: 700; } .h-meta small { display: block; font-size: 13px; color: var(--sub); margin-top: 2px; }
   .h-chev { flex: none; color: #4b5565; display: flex; } .h-chev .ji { width: 20px; height: 20px; }
   .h-other { margin: 4px 0 12px; font-size: 14px; color: var(--sub); } .h-goto { border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; padding: 8px 6px; min-height: 40px; }
-  .sheet { animation: sheetUp .22s ease-out; touch-action: pan-y; }
+  .sheet { touch-action: pan-y; }
   @keyframes sheetUp { from { transform: translateY(100%); } }
   .sheet { max-height: 78%; } .sheet-hd b { font-size: 18px; overflow-wrap: anywhere; } .sheet-meta { font-size: 14px; }
   .sheet-title { font-size: 17px; font-weight: 800; margin: 4px 0 10px; padding-top: 10px; border-top: 1px solid var(--sep); }
@@ -494,7 +494,7 @@
   .fd-open.has::after { content: ""; position: absolute; top: 4px; right: 6px; width: 9px; height: 9px; border-radius: 50%; background: #f59e0b; border: 2px solid #fff; box-sizing: content-box; }
   .fd-panel { position: absolute; inset: 0; z-index: 60; background: rgba(15, 23, 42, .45); display: flex; align-items: flex-end; justify-content: center; }
   .fd-panel[hidden] { display: none; }
-  .fd-sheet { width: 100%; max-width: 520px; max-height: 88%; overflow-y: auto; background: #f2f2f7; border-radius: 18px 18px 0 0; padding: 0 0 18px; animation: sheetUp .22s ease-out; }
+  .fd-sheet { width: 100%; max-width: 520px; max-height: 88%; overflow-y: auto; background: var(--bg); border-radius: 18px 18px 0 0; padding: 0 0 18px; }
   .fd-sheet-hd { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px; background: #f2f2f7; font-size: 16px; }
   .fd-close { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: #e2e8f0; font-size: 16px; cursor: pointer; }
   .rv-unit-find { margin-top: 6px; font-size: 13px; line-height: 1.45; color: #374151; } .rv-unit-find.muted { color: var(--hint); }
