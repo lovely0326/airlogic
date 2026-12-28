@@ -1390,8 +1390,8 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   // ---- Inspection form: what each reading is, how it is entered, and which part of the AC it belongs to ----
   const COND_OPTS = ["Normal", "Needs Cleaning", "Needs Repair", "Not Checked"];
   const LEAK_OPTS = ["No Leak", "Leak Found", "Not Checked"];
-  const UNITS = { k09: "V", k10: "A", k11: "A", k12: "A", k13: "CFM", k22: "°C", k23: "°C", k24: "°C", k25: "°C", k26: "°C", k27: "%", k28: "%", k29: "°C", k30: "°C", k31: "BTU/lb", k32: "BTU/lb",
-    k33: "CFM", k34: "BTU/h", k35: "CFM", k36: "BTU/h", k37: "°C", k39: "°C", k40: "psi", k41: "psi", k42: "°C", k43: "°C", k44: "°C", k45: "°C", k46: "K", k47: "K", k48: "K", k49: "K", k50: "psi", k51: "psi", k52: "psi", k56: "MΩ", k57: "MΩ", k58: "MΩ", k59: "CFM" };
+  const UNITS = { k09: "V", k10: "A", k11: "A", k12: "A", k13: "CFM", k22: "°C", k23: "°C", k24: "°C", k25: "°C", k26: "°C", k27: "%", k28: "%", k29: "°C", k30: "°C", k31: "Btu/lbm", k32: "Btu/lbm",
+    k33: "CFM", k34: "BTU/h", k35: "CFM", k36: "BTU/h", k37: "°C", k39: "°C", k40: "psi", k41: "psi", k42: "°C", k43: "°C", k44: "°C", k45: "°C", k46: "°C", k47: "°C", k48: "°C", k49: "°C", k50: "psi", k51: "psi", k52: "psi", k56: "MΩ", k57: "MΩ", k58: "MΩ", k59: "CFM" };
   const keyNo = (c) => Number(String(c.key || "").replace(/\D/g, "")) || 0;
   // Screen order: Drain Line / Blower Fan / Fan Motor sit before Wires, as on the mockup.
   const ordNo = (c) => { const n = keyNo(c); return n === 53 ? 15.1 : n === 54 ? 15.2 : n === 55 ? 15.3 : n; };
@@ -1406,13 +1406,13 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   }
   // ---- Reading sections: every reading belongs to one of these, whatever older names the data still carries ----
   const RD_STEPS = [
-    { t: "Outdoor — Power ON", secs: ["Outdoor Unit — Operating"] },
-    { t: "Outdoor — Power OFF", secs: ["Outdoor Unit — Power Off"] },
-    { t: "Indoor Unit", secs: ["Indoor Unit", "Air Side"] },
-    { t: "Line Set + Submit", secs: ["Line Set & Submit", "Refrigerant Side", "Manometer Pressure"] },
+    { t: "Outdoor — Power ON", secs: ["PH 2 — Outdoor ON"] },
+    { t: "Outdoor — Power OFF", secs: ["PH 1 — Outdoor OFF"] },
+    { t: "Indoor Unit", secs: ["PH 3 — Indoor Unit"] },
+    { t: "Line Set + Submit", secs: ["PH 4 — Line Set"] },
   ];
-  const RD_SECTIONS = ["Outdoor Unit — Power Off", "Outdoor Unit — Operating", "Indoor Unit", "Line Set & Submit", "Air Side", "Refrigerant Side", "Manometer Pressure"];
-  const RD_OUTDOOR = new Set(["Outdoor Unit — Power Off", "Outdoor Unit — Operating", "Refrigerant Side", "Manometer Pressure"]);
+  const RD_SECTIONS = ["PH 1 — Outdoor OFF", "PH 2 — Outdoor ON", "PH 3 — Indoor Unit", "PH 4 — Line Set", "Fieldpiece — Air Side", "Fieldpiece — Refrigerant Side", "Fieldpiece — Manometer Pressure"];
+  const RD_OUTDOOR = new Set(["PH 1 — Outdoor OFF", "PH 2 — Outdoor ON", "Fieldpiece — Refrigerant Side", "Fieldpiece — Manometer Pressure"]);
   const RD_OLD = { "outdoor off": 0, "outdoor on": 1, "indoor": 2, "lines": 3, "electrical": 1, "air": 4, "refrigerant": 5 };
   function rdSection(c) {
     const n = Number(String(c.key || "").replace(/\D/g, "")) || 0;
@@ -1469,7 +1469,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     }
     if (k.kind === "measure") {
       const stdT = c.standard && c.standard !== "—" ? esc(c.standard) : "";
-      return `<div class="rd" data-line="${id}" data-kind="measure" data-unit="${esc(k.unit)}"><div class="rd-hd"><label for="m-${id}">${esc(keyNo(c) === 10 ? "Amp Draw" : c.label)}</label>${flag}</div>
+      return `<div class="rd" data-line="${id}" data-kind="measure" data-unit="${esc(k.unit)}"><div class="rd-hd"><label for="m-${id}">${esc(c.label)}</label>${flag}</div>
         <div class="rd-num"><input id="m-${id}" data-num inputmode="decimal" autocomplete="off" value="${esc(numPart(c.value, k.unit))}" ${locked ? "readonly" : ""} placeholder="0.0"><span class="rd-unit">${esc(k.unit)}</span></div></div>`;
     }
     if (k.kind === "notes") {
@@ -1488,7 +1488,10 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     return el.querySelector("[data-text]").value.trim() || null;
   }
   // One Amp Draw per unit (like the mockup): the L2 / L3 lines are not shown on the reading screen (saved values stay in the database).
-  const shownLines = (j) => { const u = rdUnitInfo(j.equipment, j.checklist_lines); return (j.checklist_lines || []).filter((c) => rdApplies(c, u, rdSection(c)) && keyNo(c) !== 11 && keyNo(c) !== 12); };
+  // Manual inspection = PH 1-4 only. Air Side, Refrigerant Side and Manometer come from the PDF report; their lines stay in the database and in every readings view.
+  const MANUAL_KEYS = new Set(["k01", "k02", "k03", "k04", "k05", "k06", "k07", "k08", "k09", "k10", "k11", "k12", "k13", "k14", "k15", "k16", "k17", "k18", "k19", "k20", "k21"]);
+  const PDF_KEYS = new Set(Array.from({ length: 31 }, (_, i) => "k" + (22 + i)));   // k22-k52
+  const shownLines = (j) => { const u = rdUnitInfo(j.equipment, j.checklist_lines); return (j.checklist_lines || []).filter((c) => MANUAL_KEYS.has(c.key) && rdApplies(c, u, rdSection(c))); };
   function checkedCount(j) {
     const need = shownLines(j).filter((c) => lineKind(c).kind !== "notes");
     return { done: need.filter((c) => { const k = lineKind(c), v = k.kind === "cond" ? parseCond(c.value, k.opts).opt : c.value; return v != null && v !== "" && !/^not checked/i.test(v); }).length, total: need.length };
@@ -1525,9 +1528,9 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const CIRC = ["①", "②", "③", "④", "⑤", "⑥", "⑦"];
     const gHtml = (g) => {
       const chunks = []; g.rows.forEach((c) => { const z = rdZone(c, g.name), l = chunks[chunks.length - 1]; if (l && l.z === z) l.rows.push(c); else chunks.push({ z, rows: [c] }); });
-      const isLine = g.name === "Line Set & Submit", mq = () => `<div class="ph-zone">PDF Measurement Report</div><div class="rd-card">${mqBlock(x, j, locked)}</div>`;
+      const isLine = g.name === "PH 4 — Line Set", mq = () => `<div class="ph-zone">Attach Measurement Report PDF</div><div class="rd-card">${mqBlock(x, j, locked)}</div>`;
       let did = false;
-      const out = chunks.map((ch) => { let pre = ""; if (isLine && ch.z === "Technician Notes") { pre = mq(); did = true; } return pre + (ch.z === g.name ? "" : `<div class="ph-zone">${esc(ch.z)}</div>`) + `<div class="rd-card">${ch.rows.map((c) => lineHtml(c, locked)).join("")}</div>`; });
+      const out = chunks.map((ch) => { return (ch.z === g.name ? "" : `<div class="ph-zone">${esc(ch.z)}</div>`) + `<div class="rd-card">${ch.rows.map((c) => lineHtml(c, locked)).join("")}</div>`; });
       if (isLine && !did) out.push(mq());
       return out.join("");
     };
@@ -1621,11 +1624,11 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     render();
   }
   // Tapping a result selects it; tapping it again clears it. Nothing is chosen for the technician.
-  // Numbered steps: ← Prev, dots 1..n, Save & Next → (the last step says Submit Checklist).
+  // Numbered steps: ← Prev, dots 1..n, Save & Next → (the last step says Submit).
   function wireSteps(locked) {
     const panes = [...page.querySelectorAll(".rd-pane")]; if (!panes.length) return;
     const n = panes.length, mainEl = () => document.querySelector("main");
-    const label = () => { const nx = saveBar.querySelector("#save"), c = st.rdStep || 0; if (nx && !nx.dataset.busy) nx.textContent = c === n - 1 ? (locked ? "Close" : "✔ Submit Checklist") : (locked ? "Next →" : "Save & Next →"); };
+    const label = () => { const nx = saveBar.querySelector("#save"), c = st.rdStep || 0; if (nx && !nx.dataset.busy) nx.textContent = c === n - 1 ? (locked ? "Close" : "Submit") : "Next →"; };
     const paint = () => {
       const c = Math.min(Math.max(st.rdStep || 0, 0), n - 1); st.rdStep = c;
       panes.forEach((p, i) => { p.hidden = i !== c; });
@@ -1704,26 +1707,16 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   function refreshPdfLists(x, j) { const locked = isLocked(x.visit); document.querySelectorAll("[data-pdf-list]").forEach((el) => { el.innerHTML = pdfRows(x, j, locked); }); }
   const pdfSlots = () => [...document.querySelectorAll(".pdf-res-slot")];
   const pdfField = (j, key) => { const c = (j.checklist_lines || []).find((q) => q.key === key); return c ? page.querySelector(`[data-line="${c.id}"]`) : null; };
-  const pdfInput = (el) => el && el.querySelector("[data-num],[data-text]");
-  const pdfSetVal = (el, v) => { const i = pdfInput(el); if (!i) return false; i.value = v; i.dispatchEvent(new Event("input", { bubbles: true })); return true; };
-  function pdfTag(el, text, cls) {
-    const hd = el.querySelector(".rd-hd"); if (!hd) return;
-    hd.querySelectorAll(".pdf-tag").forEach((t) => t.remove());
-    const t = document.createElement("span"); t.className = "pdf-tag " + (cls || ""); t.textContent = text; hd.appendChild(t);
-  }
-  function pdfClear(el) { el.classList.remove("rd-pdf", "rd-conf"); el.querySelectorAll(".pdf-tag,.pdf-conf-note").forEach((t) => t.remove()); }
-  // Typing in a filled reading makes it the technician's own value again.
-  function pdfWatch(el) { const i = pdfInput(el); if (i) i.addEventListener("input", (e) => { if (e.isTrusted) pdfClear(el); }, { once: false }); }
-  function pdfUndo(j) {   // clears only what the PDF filled and the technician has not touched
-    pdfUi.filled.forEach((f) => { const el = pdfField(j, f.key); if (el && el.classList.contains("rd-pdf")) { pdfSetVal(el, ""); pdfClear(el); } });
-    pdfUi.conflicts.forEach((f) => { const el = pdfField(j, f.key); if (el) pdfClear(el); });
-    pdfUi.filled = []; pdfUi.conflicts = []; pdfUi.unplaced = [];
-  }
+  const pdfLine = (j, key) => (j.checklist_lines || []).find((q) => q.key === key);
+  // PDF readings have no typing boxes. They wait here (pdfUi.filled) and are written with the checklist when it is saved.
+  const pdfBare = (v, k) => { const u = UNITS[k]; return u && v.endsWith(" " + u) ? v.slice(0, -u.length - 1).trim() : v; };
+  const pdfStored = (f) => { const u = UNITS[f.key], n = Number(String(f.value).replace(",", ".")); return u && Number.isFinite(n) ? String(f.value).replace(",", ".") + " " + u : String(f.value); };
+  function pdfUndo() { pdfUi.filled = []; pdfUi.conflicts = []; pdfUi.unplaced = []; }
   function pdfApply(j, set) {
-    pdfUndo(j);
-    const plan = AirPdf.plan(set, { unit: (k) => UNITS[k], current: (k) => { const el = pdfField(j, k); const i = pdfInput(el); return i ? i.value.trim() : ""; } });
-    plan.fill.forEach((f) => { const el = pdfField(j, f.key); if (!el) { pdfUi.unplaced.push(f); return; } pdfSetVal(el, f.value); el.classList.add("rd-pdf"); pdfTag(el, "From PDF"); pdfWatch(el); pdfUi.filled.push(f); });
-    plan.conflict.forEach((f) => { const el = pdfField(j, f.key); if (!el) { pdfUi.unplaced.push(f); return; } el.classList.add("rd-conf"); pdfTag(el, "PDF differs", "bad"); pdfUi.conflicts.push(f); });
+    pdfUndo(); pdfUi.done = false;
+    const plan = AirPdf.plan(set, { unit: (k) => UNITS[k], current: (k) => { const c = pdfLine(j, k); return c && c.value != null ? pdfBare(String(c.value).trim(), k) : ""; } });
+    plan.fill.forEach((f) => { if (!pdfLine(j, f.key)) pdfUi.unplaced.push(f); else pdfUi.filled.push(f); });
+    plan.conflict.forEach((f) => { if (!pdfLine(j, f.key)) pdfUi.unplaced.push(f); else pdfUi.conflicts.push(f); });
     pdfUi.plan = plan;
   }
   const pdfMeasured = (set) => [set.measured.date, set.measured.time].filter(Boolean).join(" ");
@@ -1738,9 +1731,9 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const hasExtra = r.notes || diag || (r.fromNotes || []).length || (set.extra || []).length;
     return `<div class="pdf-res" role="status">
       <div class="pdf-res-hd"><b>${esc(pdfUi.name)}</b><span>${esc(pdfMeasured(set))}</span></div>${opts}
-      <div class="pdf-sum"><span class="ok"><b>${nF}</b> filled</span><span class="${nC ? "bad" : ""}"><b>${nC}</b> to review</span><span><b>${nS + nR}</b> not filled</span></div>
-      ${nF ? `<div class="pdf-hint">Check the readings marked <i>From PDF</i>, then tap Save &amp; Next. Typing in a reading replaces the PDF value.</div>` : `<div class="pdf-hint">No empty reading needed a value from this report.</div>`}
-      ${nC ? `<details class="pdf-sec bad"${nC <= 3 ? " open" : ""}><summary><b>${nC} different from what you typed</b></summary><ul>${pdfUi.conflicts.map((c) => `<li><span>${esc(c.label)}: yours <b>${esc(c.mine)}</b>, PDF <b>${esc(c.pdf)}</b></span><span class="pdf-cb"><button type="button" class="pdf-b" data-pdfres-use="${esc(c.key)}">Use PDF</button><button type="button" class="pdf-b" data-pdfres-keep="${esc(c.key)}">Keep mine</button></span></li>`).join("")}</ul>${nC > 1 ? `<button type="button" class="pdf-b" data-pdfres-keepall>Keep all mine</button>` : ""}</details>` : ""}
+      <div class="pdf-sum"><span class="ok"><b>${nF}</b> ${pdfUi.done ? "saved" : "ready to save"}</span><span class="${nC ? "bad" : ""}"><b>${nC}</b> to review</span><span><b>${nS + nR}</b> not filled</span></div>
+      ${nF && !pdfUi.done ? `<div class="pdf-hint">These readings are saved with the checklist when you tap Next or Submit. Nothing to type.</div>` : `<div class="pdf-hint">${nF ? "Saved with the checklist." : "No new reading was needed from this report."}</div>`}
+      ${nC ? `<details class="pdf-sec bad"${nC <= 3 ? " open" : ""}><summary><b>${nC} different from the saved reading</b></summary><ul>${pdfUi.conflicts.map((c) => `<li><span>${esc(c.label)}: saved <b>${esc(c.mine)}</b>, PDF <b>${esc(c.pdf)}</b></span><span class="pdf-cb"><button type="button" class="pdf-b" data-pdfres-use="${esc(c.key)}">Use PDF</button><button type="button" class="pdf-b" data-pdfres-keep="${esc(c.key)}">Keep mine</button></span></li>`).join("")}</ul>${nC > 1 ? `<button type="button" class="pdf-b" data-pdfres-keepall>Keep all mine</button>` : ""}</details>` : ""}
       ${nR ? `<div class="pdf-sec"><b>Not filled, needs a look</b><ul>${li([...(plan.review || []).map((c) => esc(c.label) + ": " + esc(c.pdf) + " — " + esc(c.why)), ...pdfUi.unplaced.map((c) => esc(c.label) + ": " + esc(c.show) + " — this unit's form has no such reading")])}</ul></div>` : ""}
       ${nF ? `<div class="pdf-act"><button type="button" class="pdf-b" data-pdfres-undo>Clear PDF values</button></div>` : ""}
       <details class="pdf-more"><summary>Not in the report (${nS})</summary><ul>${li(plan.skipped.map((c) => esc(c.label) + " — " + esc(c.why)))}</ul></details>
@@ -1772,7 +1765,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     pdfUi.msg = ""; pdfUi.set = withVals.slice().sort((a, b) => Object.keys(b.values).length - Object.keys(a.values).length || b.n - a.n)[0];
     pdfApply(j, pdfUi.set); pdfPaint();
     const n = pdfUi.filled.length, c = pdfUi.conflicts.length;
-    toast(n ? `Read ${n} reading${n === 1 ? "" : "s"} from the PDF. Check them, then save.` + (c ? ` ${c} differ from yours.` : "") : c ? `${c} reading${c === 1 ? "" : "s"} in the PDF differ from yours. Review them.` : "Nothing new to fill in from this PDF.");
+    toast(n ? `Read ${n} reading${n === 1 ? "" : "s"} from the PDF. They save with the checklist.` + (c ? ` ${c} differ from yours.` : "") : c ? `${c} reading${c === 1 ? "" : "s"} in the PDF differ from yours. Review them.` : "Nothing new to fill in from this PDF.");
   }
   let pdfWired = false;
   function wirePdfActions() {
@@ -1791,10 +1784,10 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       if (!use && !keep && !undo && !nb && !keepAll) return;
       const { j } = await cur(); if (!j) return;
       if (use || keep) {
-        const key = (use || keep).dataset.pdfresUse || (use || keep).dataset.pdfresKeep, c = pdfUi.conflicts.find((q) => q.key === key), el = pdfField(j, key);
-        if (c && el) { if (use) { pdfSetVal(el, c.value); el.classList.remove("rd-conf"); el.classList.add("rd-pdf"); pdfTag(el, "From PDF"); pdfWatch(el); pdfUi.filled.push(c); } else pdfClear(el); pdfUi.conflicts = pdfUi.conflicts.filter((q) => q.key !== key); pdfPaint(); }
-      } else if (keepAll) { pdfUi.conflicts.forEach((c) => { const el = pdfField(j, c.key); if (el) pdfClear(el); }); pdfUi.conflicts = []; pdfPaint(); toast("Kept everything you typed."); }
-      else if (undo) { pdfUndo(j); pdfUi.plan = { fill: [], skipped: pdfUi.plan ? pdfUi.plan.skipped : [], review: [] }; pdfPaint(); toast("PDF values cleared. Nothing you typed was touched."); }
+        const key = (use || keep).dataset.pdfresUse || (use || keep).dataset.pdfresKeep, c = pdfUi.conflicts.find((q) => q.key === key);
+        if (c) { if (use) pdfUi.filled.push(c); pdfUi.conflicts = pdfUi.conflicts.filter((q) => q.key !== key); pdfPaint(); }
+      } else if (keepAll) { pdfUi.conflicts = []; pdfPaint(); toast("Kept everything you typed."); }
+      else if (undo) { pdfUndo(); pdfUi.plan = { fill: [], skipped: pdfUi.plan ? pdfUi.plan.skipped : [], review: [] }; pdfPaint(); toast("PDF values cleared. Nothing you typed was touched."); }
       else if (nb) {
         const el = pdfField(j, "k21"), r = pdfUi.res, set = pdfUi.set, ta = el && el.querySelector("textarea"); if (!ta) { toast("This unit has no Technician Notes box."); return; }
         const tag = "Job Link " + pdfMeasured(set), diag = r.diagnostics.map((d) => (d.title ? d.title + ": " : "") + pdfFirstSentence(d.text)).join(" ");
@@ -1862,8 +1855,6 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     if (pdfUi.job !== st.formJob) { Object.assign(pdfUi, { job: st.formJob, set: null, res: null, filled: [], conflicts: [], unplaced: [], notes: false, msg: "", plan: null, busy: false }); return; }
     if (!pdfUi.res) return;
     const x = (await air.view()).find((v) => v.visit.id === st.formVisit), j = x && x.jobs.find((q) => q.id === st.formJob); if (!j) return;
-    pdfUi.filled = pdfUi.filled.filter((f) => { const el = pdfField(j, f.key), i = pdfInput(el); if (!el || !i || i.value.trim() !== f.value) return false; el.classList.add("rd-pdf"); pdfTag(el, "From PDF"); pdfWatch(el); return true; });
-    pdfUi.conflicts = pdfUi.conflicts.filter((f) => { const el = pdfField(j, f.key), i = pdfInput(el); if (!el || !i || i.value.trim() === f.value) return false; el.classList.add("rd-conf"); pdfTag(el, "PDF differs", "bad"); return true; });
     pdfPaint();
   }
 
@@ -1927,6 +1918,13 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       const row = (j.checklist_lines || []).find((c) => String(c.id) === id);
       if (!row || norm(row.value) === val) continue;
       if (await air.setLine(x.visit.id, id, val)) changed++;
+    }
+    if (pdfUi.job === st.formJob) {   // readings read from the PDF are written with the checklist
+      for (const f of pdfUi.filled) {
+        const row = (j.checklist_lines || []).find((c) => c.key === f.key);
+        const v = pdfStored(f); if (row && norm(row.value) !== v && await air.setLine(x.visit.id, String(row.id), v)) changed++;
+      }
+      if (pdfUi.filled.length) { pdfUi.done = true; pdfUi.res && pdfUi.set && pdfPaint(); }
     }
     if (!changed) { msg.style.color = "#6b7587"; msg.textContent = "✓ Up to date"; return; }
     await air.startVisit(x.visit.id);

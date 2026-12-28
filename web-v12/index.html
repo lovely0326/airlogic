@@ -4055,8 +4055,8 @@
   }
 
   // ---------- Visit Readings: this visit's inspection, read-only, beside the report ----------
-  const VR_UNITS = { k09: "V", k10: "A", k11: "A", k12: "A", k13: "CFM", k22: "°C", k23: "°C", k24: "°C", k25: "°C", k26: "°C", k27: "%", k28: "%", k29: "°C", k30: "°C", k31: "BTU/lb", k32: "BTU/lb",
-    k33: "CFM", k34: "BTU/h", k35: "CFM", k36: "BTU/h", k37: "°C", k39: "°C", k40: "psi", k41: "psi", k42: "°C", k43: "°C", k44: "°C", k45: "°C", k46: "K", k47: "K", k48: "K", k49: "K", k50: "psi", k51: "psi", k52: "psi", k56: "MΩ", k57: "MΩ", k58: "MΩ", k59: "CFM" };
+  const VR_UNITS = { k09: "V", k10: "A", k11: "A", k12: "A", k13: "CFM", k22: "°C", k23: "°C", k24: "°C", k25: "°C", k26: "°C", k27: "%", k28: "%", k29: "°C", k30: "°C", k31: "Btu/lbm", k32: "Btu/lbm",
+    k33: "CFM", k34: "BTU/h", k35: "CFM", k36: "BTU/h", k37: "°C", k39: "°C", k40: "psi", k41: "psi", k42: "°C", k43: "°C", k44: "°C", k45: "°C", k46: "°C", k47: "°C", k48: "°C", k49: "°C", k50: "psi", k51: "psi", k52: "psi", k56: "MΩ", k57: "MΩ", k58: "MΩ", k59: "CFM" };
   let vrUnit = null;
   const vrNo = (c) => Number(String(c.key || "").replace(/\D/g, "")) || 0;
   const vrOrder = (c) => { const n = vrNo(c); return (c.phase ?? 0) * 1000 + (n === 53 ? 15.1 : n === 54 ? 15.2 : n === 55 ? 15.3 : n); };
@@ -4702,8 +4702,8 @@
   }
 
   // ---- Reading sections: every reading belongs to one of these, whatever older names the data still carries ----
-  const RD_SECTIONS = ["Outdoor Unit — Power Off", "Outdoor Unit — Operating", "Indoor Unit", "Line Set & Submit", "Air Side", "Refrigerant Side", "Manometer Pressure"];
-  const RD_OUTDOOR = new Set(["Outdoor Unit — Power Off", "Outdoor Unit — Operating", "Refrigerant Side", "Manometer Pressure"]);
+  const RD_SECTIONS = ["PH 1 — Outdoor OFF", "PH 2 — Outdoor ON", "PH 3 — Indoor Unit", "PH 4 — Line Set", "Fieldpiece — Air Side", "Fieldpiece — Refrigerant Side", "Fieldpiece — Manometer Pressure"];
+  const RD_OUTDOOR = new Set(["PH 1 — Outdoor OFF", "PH 2 — Outdoor ON", "Fieldpiece — Refrigerant Side", "Fieldpiece — Manometer Pressure"]);
   const RD_OLD = { "outdoor off": 0, "outdoor on": 1, "indoor": 2, "lines": 3, "electrical": 1, "air": 4, "refrigerant": 5 };
   function rdSection(c) {
     const n = Number(String(c.key || "").replace(/\D/g, "")) || 0;
@@ -4744,7 +4744,8 @@
   function inspectionForm(list, idx) {
     const j = list[idx];
     const ui = rdUnitInfo(j.equipment, j.checklist_lines);
-    const items = (j.checklist_lines || []).filter((c) => rdApplies(c, ui, rdSection(c))).sort((x, y) => (x.phase ?? 0) - (y.phase ?? 0) || (Number(String(x.key).replace(/\D/g, "")) || 0) - (Number(String(y.key).replace(/\D/g, "")) || 0));
+    const items = (j.checklist_lines || []).filter((c) => /^k(0[1-9]|1\d|2[01])$/.test(String(c.key)) && rdApplies(c, ui, rdSection(c))).sort(   // manual form = PH 1-4; Air Side, Refrigerant Side and Manometer come from the PDF report
+      (x, y) => (x.phase ?? 0) - (y.phase ?? 0) || (Number(String(x.key).replace(/\D/g, "")) || 0) - (Number(String(y.key).replace(/\D/g, "")) || 0));
     const groups = [];
     items.forEach((c) => {
       const name = rdSection(c); let g = groups.find((x) => x.name === name);
