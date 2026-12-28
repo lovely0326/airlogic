@@ -323,7 +323,7 @@ nav.bottom button.on { color: var(--brand); }
 .jchat .notice { margin: 8px 16px; }
 .jchat-sec { border-top: 8px solid var(--bg); padding: 12px 20px 2px; font-size: 12px; font-weight: 600; color: var(--sub); }
 .jchat-row { display: flex; align-items: center; gap: 8px; padding-right: 16px; }
-.jchat-main, .jchat-finish { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 66px; padding: 8px 0 8px 16px; border: 0; background: none; text-align: left; font: inherit; color: var(--text); }
+.jchat-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 66px; padding: 8px 0 8px 16px; border: 0; background: none; text-align: left; font: inherit; color: var(--text); }
 .jchat-av { flex: none; width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--bg); color: var(--brand); }
 .jchat-row.done .jchat-av { background: var(--ds-ok-soft); }
 .jchat-tx { min-width: 0; }
@@ -331,8 +331,7 @@ nav.bottom button.on { color: var(--brand); }
 .jchat-tx small { display: block; margin-top: 2px; font-size: 12px; color: var(--sub); overflow-wrap: anywhere; }
 .jchat-pill { flex: none; min-height: var(--ds-tap); padding: 0 14px; border-radius: var(--radius); border: 1px solid var(--brand); background: var(--card); color: var(--brand); font: inherit; font-size: 13px; font-weight: 600; }
 .jchat-pill.quiet { border-color: var(--sep); color: var(--sub); }
-.jchat-finish { width: 100%; }
-.jchat-finish .jchat-av { background: var(--brand); color: var(--card); }
+.jchat-finish { display: flex; align-items: center; justify-content: center; gap: 8px; width: calc(100% - 32px); min-height: 50px; margin: 8px 16px 0; border: 0; border-radius: 999px; background: var(--brand); color: var(--card); font: inherit; font-size: 16px; font-weight: 700; }
 .jchat-finish.off { opacity: .45; }
 
 /* New Concern form: two fields side by side, stacked actions */

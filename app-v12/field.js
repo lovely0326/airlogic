@@ -683,8 +683,8 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const tel = c.phone ? `<a href="tel:${esc(String(c.phone).replace(/[^+\d]/g, ""))}">${esc(c.phone)}</a>` : "";
     const where = [c.address ? esc(c.address) : "", c.contact_person ? esc(c.contact_person) : "", tel].filter(Boolean).join(" · ");
     const finish = locked ? "" : `<div class="jchat-sec">Finish</div>${canSubmit
-      ? `<button type="button" class="jchat-finish" data-submitjob="${esc(vid)}"><span class="jchat-av">${JC_IC.check}</span><b>Close job</b></button>`
-      : `<button type="button" class="jchat-finish off" data-closeout-left="${total - done}"><span class="jchat-av">${JC_IC.check}</span><b>Close job</b></button>`}`;
+      ? `<button type="button" class="jchat-finish" data-submitjob="${esc(vid)}">${JC_IC.check}Close job</button>`
+      : `<button type="button" class="jchat-finish off" data-closeout-left="${total - done}">${JC_IC.check}Close job</button>`}`;
     return `<div class="jchat"><div class="jchat-bar"><button type="button" class="jchat-ib" data-back-job aria-label="Back to Jobs">${JC_IC.back}</button><button type="button" class="jchat-ib" data-jmore aria-label="More options">${JC_IC.more}</button></div>
       <div class="jchat-hero"><div class="jchat-pic">${JC_IC.site}</div><h1>${esc(c.name)}</h1>
         <p>${esc(v.reference)}${v.sublocation ? " · " + esc(v.sublocation) : ""} · ${total} unit${total === 1 ? "" : "s"}</p>
