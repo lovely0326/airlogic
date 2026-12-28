@@ -271,8 +271,8 @@
     async function concernSetup() { let r = null; try { r = await concernRefresh(); } catch (e) { r = null; } return r || (await store.kvGet("concernRef")) || null; }
     async function createConcern(f) {
       const me = getUser() || {};
-      if (!CONCERN_ROLES.includes(me.role)) throw new Error("Only a Senior Technician or Admin can create concerns.");
-      const clientId = f && f.client_id; if (!clientId) throw new Error("Choose the client this concern is for.");
+      if (!CONCERN_ROLES.includes(me.role)) throw new Error("Only a Senior Technician or Admin can add jobs here.");
+      const clientId = f && f.client_id; if (!clientId) throw new Error("Choose the client this job is for.");
       const date = (f.date || "").trim(), time = (f.time || "").trim();
       if ((date && !time) || (time && !date)) throw new Error("Set both a preferred date and time, or leave both empty.");
       const seniorId = f.senior_id || null, fieldId = f.field_id || null, hasTech = Boolean(seniorId || fieldId);
