@@ -111,6 +111,7 @@
   }
   let toastT = null;
   function toast(msg) {
+    if (/could not|can't|cannot|failed|no longer|over 3 MB|wrong|try again|invalid|refus|not allowed|already/i.test(String(msg))) busyBad = Date.now();
     let t = document.getElementById("toast");
     if (!t) { t = document.createElement("div"); t.id = "toast"; t.className = "toast"; document.body.appendChild(t); }
     t.textContent = msg; t.classList.add("show");
@@ -1565,16 +1566,26 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       el.disabled = false; el.classList.remove("is-busy"); el.innerHTML = html;
     };
   }
-  // Runs fn while the button shows a real spinner. A result that says it failed shakes the button; one that worked flashes a check.
+  // Minimum visible time per action (visual only: the work itself is never delayed or faked). A slower action just keeps its spinner until it finishes.
+  const BUSY_MIN = [[/^(adding|creating)/i, 800], [/^(saving|updating)/i, 900], [/^assigning/i, 1000], [/^(closing|submitting)/i, 1100], [/^(approving|rejecting|returning|sending|cancelling)/i, 1000], [/^deleting/i, 900], [/^uploading pdf/i, 1000], [/^(uploading|attaching)/i, 800]];
+  const BUSY_HOLD = 500;   // the check stays this long before the form closes or the page moves on
+  var busyBad = 0;         // time of the last error message shown, so a failure the code already reported never gets a check
+  const busyMin = (label) => { const m = BUSY_MIN.find((r) => r[0].test(String(label || ""))); return m ? m[1] : 0; };
+  const busyWait = (ms) => new Promise((r) => setTimeout(r, ms));
   async function withBusy(el, label, fn) {
-    const done = busy(el, label);
+    const done = busy(el, label), t0 = Date.now(), min = busyMin(label), connected = Boolean(el && el.isConnected);
     let res, threw = false;
     try { res = await fn(); } catch (e) { threw = true; throw e; } finally {
+      const failed = threw || (res && (res.ok === false || res.error)) || busyBad >= t0;
+      if (!failed && min && connected) { const left = min - (Date.now() - t0); if (left > 0) await busyWait(left); }
       done();
       if (el && el.isConnected) {
-        const failed = threw || (res && (res.ok === false || res.error));
         if (failed) { el.classList.remove("is-invalid"); void el.offsetWidth; el.classList.add("is-invalid"); setTimeout(() => el.classList.remove("is-invalid"), 400); }
-        else if (res && res.ok === true) { el.classList.add("is-ok"); setTimeout(() => el.classList.remove("is-ok"), 900); }   // only a result that says it worked
+        else if (min || (res && res.ok === true)) {
+          el.classList.add("is-ok");
+          if (min && connected) await busyWait(BUSY_HOLD);
+          if (el.isConnected) el.classList.remove("is-ok");
+        }
       }
     }
     return res;
@@ -1646,7 +1657,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const nx = saveBar.querySelector("#save");
     nx.onclick = async () => {
       const c = st.rdStep || 0;
-      await withBusy(nx, locked ? "…" : "Saving…", async () => { if (!locked) await saveUnit(); });
+      await withBusy(nx, locked ? "…" : (c >= n - 1 ? "Submitting…" : "Saving…"), async () => { if (!locked) await saveUnit(); });
       if (c >= n - 1) { await leaveUnit(); return; }
       st.rdStep = c + 1; paint();
     };
@@ -1827,7 +1838,8 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
           const f = input.files && input.files[0]; input.value = ""; if (!f) return;
           const isPdf = btn.dataset.addPhoto === "pdf" || f.type === "application/pdf";
           let readNow = null;
-          try {
+          const lbl = isPdf ? "Uploading PDF…" : "Uploading…";
+          await withBusy(btn, lbl, async () => { try {
             if (isPdf) {
               if (f.size > MAX_PDF) throw new Error("That PDF is over 3 MB. Attach a smaller one.");
               const url = namedPdfUrl(await readData(f), f.name), x0 = (await air.view()).find((v) => v.visit.id === st.formVisit), j0 = x0 && x0.jobs.find((q) => q.id === st.formJob);
@@ -1840,7 +1852,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
               await air.startVisit(st.formVisit);
               st.fdSaved = true; toast("Photo saved for this unit.");
             }
-          } catch (e) { toast(e.message || "Could not add the file."); }
+          } catch (e) { toast(e.message || "Could not add the file."); } });
           const x = (await air.view()).find((v) => v.visit.id === st.formVisit), j = x && x.jobs.find((q) => q.id === st.formJob);
           if (j && grid()) { grid().innerHTML = photoGrid(x, j); bindAdd(); refreshPdfLists(x, j); }   // only the files redraw, typed text stays
           fdState();
@@ -2038,9 +2050,9 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     refreshAdddel();
   }
   function wireAdddel() {
-    const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = () => withBusy(el, "Working…", fn); };
-    on("ad-save", saveEquipment); on("dl-go", requestDelete);
-    page.querySelectorAll("[data-decide]").forEach((b) => b.onclick = () => withBusy(b, "…", () => decideDelete(b.dataset.decide, b.dataset.to)));
+    const on = (id, fn, label) => { const el = document.getElementById(id); if (el) el.onclick = () => withBusy(el, label || "Working…", fn); };
+    on("ad-save", saveEquipment, "Saving…"); on("dl-go", requestDelete, "Submitting…");
+    page.querySelectorAll("[data-decide]").forEach((b) => b.onclick = () => withBusy(b, b.dataset.to === "active" ? "Rejecting…" : "Approving…", () => decideDelete(b.dataset.decide, b.dataset.to)));
     const dc = document.getElementById("dl-client");
     if (dc) dc.onchange = async () => {
       const u = document.getElementById("dl-unit"); u.innerHTML = `<option value="">Loading…</option>`;

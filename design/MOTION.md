@@ -35,3 +35,22 @@ One set of tokens for the phone (`app-v12/airlogic-ds.css`) and the website (`we
 
 ## Surfaces
 One radius (`--ds-radius`), thin `--ds-line` borders, no decorative shadows or gradients. Shadows only for things that float (menus, sheets, dialogs).
+
+## Minimum visible time per action (visual only)
+Set once in `withBusy` (phone `field.js`, website `index.html`), never per page. The work itself is never delayed or faked: a slower action keeps its spinner until it finishes, and a failure restores the button at once with no check.
+
+| Action (button label) | Spinner stays at least |
+|---|---|
+| Adding / Creating… | 800 ms |
+| Saving / Updating… | 900 ms |
+| Assigning… | 1,000 ms |
+| Closing / Submitting… | 1,100 ms |
+| Approving / Rejecting / Returning / Sending / Cancelling… | 1,000 ms |
+| Deleting… | 900 ms |
+| Uploading… (photo) | 800 ms |
+| Uploading PDF… | 1,000 ms |
+| Extracting readings… | real processing time, no minimum |
+| Syncing…, Signing in… | real time, no minimum |
+
+After a success the check stays 500 ms before the form closes or the page moves on. A check is never shown if an error message appeared during the action. Dialogs and sheets 250–300 ms, page changes 200–300 ms (tokens above).
+PDF attach has three visible stages: **Uploading PDF…** (button), **Extracting readings…** (panel), then the "Readings extracted" notice.

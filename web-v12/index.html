@@ -2142,6 +2142,7 @@
   // Non-blocking message that replaces window.toast(). Errors stay a little longer.
   function toast(msg, kind = "error") {
     const text = typeof msg === "string" ? msg : (msg?.message || msg?.text || "Something went wrong. Please try again.");
+    if (kind === "error") busyBad = Date.now();
     const t = document.createElement("div");
     t.className = `toast ${kind}`;
     t.setAttribute("role", kind === "error" ? "alert" : "status");
@@ -2150,16 +2151,26 @@
     requestAnimationFrame(() => t.classList.add("show"));
     setTimeout(() => { t.classList.remove("show"); setTimeout(() => t.remove(), 300); }, kind === "error" ? 6000 : 3000);
   }
-  // Runs fn while the button shows a real spinner. A refused result shakes the button; a saved one flashes a check.
+  // Minimum visible time per action (visual only: the work itself is never delayed or faked). A slower action just keeps its spinner until it finishes.
+  const BUSY_MIN = [[/^(adding|creating)/i, 800], [/^(saving|updating)/i, 900], [/^assigning/i, 1000], [/^(closing|submitting)/i, 1100], [/^(approving|rejecting|returning|sending|cancelling)/i, 1000], [/^deleting/i, 900], [/^uploading pdf/i, 1000], [/^(uploading|attaching)/i, 800]];
+  const BUSY_HOLD = 500;   // the check stays this long before the form closes or the page moves on
+  var busyBad = 0;         // time of the last error message shown, so a failure the code already reported never gets a check
+  const busyMin = (label) => { const m = BUSY_MIN.find((r) => r[0].test(String(label || ""))); return m ? m[1] : 0; };
+  const busyWait = (ms) => new Promise((r) => setTimeout(r, ms));
   async function withBusy(el, label, fn) {
-    const done = busy(el, label);
+    const done = busy(el, label), t0 = Date.now(), min = busyMin(label), connected = Boolean(el && el.isConnected);
     let res, threw = false;
     try { res = await fn(); } catch (e) { threw = true; throw e; } finally {
+      const failed = threw || (res && (res.ok === false || res.error)) || busyBad >= t0;
+      if (!failed && min && connected) { const left = min - (Date.now() - t0); if (left > 0) await busyWait(left); }
       done();
       if (el && el.isConnected) {
-        const failed = threw || (res && (res.ok === false || res.error));
-        const cls = failed ? "is-invalid" : res && res.ok === true ? "is-ok" : "";   // a check only for a result that says it worked
-        if (cls) { el.classList.remove("is-invalid", "is-ok"); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), failed ? 400 : 900); }
+        if (failed) { el.classList.remove("is-invalid"); void el.offsetWidth; el.classList.add("is-invalid"); setTimeout(() => el.classList.remove("is-invalid"), 400); }
+        else if (min || (res && res.ok === true)) {
+          el.classList.add("is-ok");
+          if (min && connected) await busyWait(BUSY_HOLD);
+          if (el.isConnected) el.classList.remove("is-ok");
+        }
       }
     }
     return res;
