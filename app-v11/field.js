@@ -1773,7 +1773,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       } catch (e) { /* offline or a bad connection: use the copy kept on the phone */ }
     }
     if (!eq) { const k = await air.unitCatalog(); eq = k.equip.filter((e) => e.client_id === cid); brands = k.brands; cats = k.cats; }
-    return { units: eq.filter((e) => !onJob.has(e.id)), all: eq, cats, brands };
+    return { units: eq, onJob, cats, brands };
   }
   function addEqView(x, d) {
     const c = x.visit.client_name || x.client?.name || x.visit.clients?.name || "";
@@ -1794,15 +1794,34 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     }
     const sel = d.units.find((e) => e.id === st.addEq.pick);
     const ro = (label, val) => `<div class="item"><label>${label}</label><input value="${esc(val || "")}" disabled></div>`;
+    const acSvg = `<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><rect x="1" y="4" width="16" height="10" rx="2.5" stroke="currentColor" stroke-width="1.5"/><line x1="3" y1="9" x2="8" y2="9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="13" cy="9" r="1.5" fill="currentColor"/></svg>`;
+    const chevSvg = `<svg class="ae-chev" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    const trigLabel = sel ? esc(eqLabel(sel)) : "Select saved equipment\u2026";
+    const eqRows = d.units.map((e) => {
+      const used = d.onJob.has(e.id);
+      const loc = e.sublocations?.name ? esc(e.sublocations.name) : (used ? "In this visit" : "Available to add");
+      return `<div class="ae-row ${used ? "ae-row-used" : "ae-row-avail"}" data-aeid="${esc(e.id)}"${used ? "" : ' role="option" tabindex="0"'}>
+        <span class="ae-row-icon">${acSvg}</span>
+        <div class="ae-row-info"><div class="ae-row-name">${esc(eqLabel(e))}</div><div class="ae-row-loc">${loc}</div></div>
+        <span class="ae-badge ${used ? "ae-badge-used" : "ae-badge-avail"}">${used ? "\u2713 Used" : "\u25cb Available"}</span></div>`;
+    }).join("");
     return `${head}<div class="title">${title}</div><div class="msg" id="ae-msg"></div>
       <div class="card"><div class="sec">Brand + Model</div>
-        <div class="item ae-pick"><select id="ae-pick"><option value="">${d.units.length ? "Select saved equipment…" : "No saved equipment left for this client"}</option>${d.units.map((e) => `<option value="${esc(e.id)}"${sel && sel.id === e.id ? " selected" : ""}>${esc(eqLabel(e))}${e.sublocations?.name ? " · " + esc(e.sublocations.name) : ""}</option>`).join("")}</select>
-          <button type="button" class="ae-plus" id="ae-plus" aria-label="Create new equipment" title="Create new equipment">+</button></div>
-        ${ro("Serial No.", sel ? (eqLast4(sel) ? "···" + eqLast4(sel) : "") : "")}
+        <div class="ae-pick-wrap">
+          <div class="ae-trigger" id="ae-trigger" role="combobox" aria-expanded="${sel ? "false" : "true"}" aria-haspopup="listbox" tabindex="0">
+            <span class="ae-trigger-label">${trigLabel}</span>${chevSvg}
+          </div>
+          <button type="button" class="ae-plus" id="ae-plus" aria-label="Create new equipment" title="Create new equipment">+</button>
+        </div>
+        <div class="ae-dropdown" id="ae-dropdown"${sel ? " hidden" : ""}>
+          <div class="ae-search-wrap"><input type="search" class="ae-search" id="ae-search" placeholder="Search saved equipment\u2026" autocomplete="off"></div>
+          <div class="ae-list" id="ae-list" role="listbox">${eqRows || `<div class="ae-empty">No saved equipment for this client.</div>`}</div>
+        </div>
+        ${ro("Serial No.", sel ? (eqLast4(sel) ? "\u00b7\u00b7\u00b7" + eqLast4(sel) : "") : "")}
         ${ro("Purchase Date", sel ? (sel.install_year || "") : "")}
-        ${ro("Unit Type", sel ? sel.equipment_categories?.name : "")}
+        ${ro("Unit Type", sel ? (sel.equipment_categories?.name || "") : "")}
         ${ro("Location", sel ? c : "")}
-        ${ro("Sublocation", sel ? sel.sublocations?.name : "")}
+        ${ro("Sublocation", sel ? (sel.sublocations?.name || "") : "")}
         ${sel ? `<small class="ae-note">Saved details filled automatically.</small>` : ""}
         <div class="item"><button class="btn teal" id="ae-add" style="width:100%"${sel ? "" : " disabled"}>Add to Job</button></div></div>`;
   }
@@ -1824,8 +1843,30 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   function wireAddEq(x) {
     const d = st.addEq.data, vid = x.visit.id;
     page.querySelector("[data-ae-back]").onclick = closeAddEq;
-    const pick = document.getElementById("ae-pick");
-    if (pick) pick.onchange = () => { st.addEq.pick = pick.value; page.innerHTML = addEqView(x, d); wireAddEq(x); };
+    // Custom searchable dropdown wiring
+    const aeTrigger = document.getElementById("ae-trigger");
+    const aeDropdown = document.getElementById("ae-dropdown");
+    const aeSearch = document.getElementById("ae-search");
+    const aeList = document.getElementById("ae-list");
+    function aeToggle() {
+      if (!aeDropdown) return;
+      const open = !aeDropdown.hidden;
+      aeDropdown.hidden = open;
+      aeTrigger.setAttribute("aria-expanded", String(!open));
+      if (!open && aeSearch) { aeSearch.value = ""; aeSearch.focus(); aeList.querySelectorAll(".ae-row").forEach((r) => { r.hidden = false; }); }
+    }
+    if (aeTrigger) aeTrigger.onclick = aeToggle;
+    if (aeSearch) aeSearch.oninput = () => {
+      const q = aeSearch.value.trim().toLowerCase();
+      aeList.querySelectorAll(".ae-row").forEach((row) => {
+        const name = (row.querySelector(".ae-row-name")?.textContent || "").toLowerCase();
+        const loc = (row.querySelector(".ae-row-loc")?.textContent || "").toLowerCase();
+        row.hidden = !!q && !name.includes(q) && !loc.includes(q);
+      });
+    };
+    if (aeList) aeList.querySelectorAll(".ae-row-avail").forEach((row) => {
+      row.onclick = () => { st.addEq.pick = row.dataset.aeid; page.innerHTML = addEqView(x, d); wireAddEq(x); };
+    });
     const plus = document.getElementById("ae-plus");
     if (plus) plus.onclick = () => { st.addEq.mode = "new"; page.innerHTML = addEqView(x, d); wireAddEq(x); };
     const done = (r, msg) => { if (!r.ok) return aeMsg(r.message); toast(msg); st.addEq = null; st.jobId = vid; render(); };
@@ -1843,13 +1884,13 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       if (last4 && !/^\d{1,4}$/.test(last4)) return aeMsg("The serial number is the last 4 digits only.");
       const same = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
       // No duplicates: the same brand + model (+ serial ending) already saved for this client is reused, not created again.
-      const dup = d.all.find((e) => same(eqBrand(e), brand) && same(e.model, model) && (last4 ? eqLast4(e) === last4 : (!eqLast4(e) && same(e.sublocations?.name, sub))));
+      const dup = d.units.find((e) => same(eqBrand(e), brand) && same(e.model, model) && (last4 ? eqLast4(e) === last4 : (!eqLast4(e) && same(e.sublocations?.name, sub))));
       if (dup) {
         const r = await air.addUnitToVisit(vid, { equipmentId: dup.id, display: { name: dup.name, model: dup.model, serial_number: dup.serial_number, install_year: dup.install_year, sublocation: dup.sublocations?.name || "", brand: eqBrand(dup) } });
         if (!r.ok) return aeMsg(r.message);
         toast(r.already ? "That unit is already on this job." : "That unit was already saved, so it was added to the job."); st.addEq = null; st.jobId = vid; return render();
       }
-      if (sub && d.all.some((e) => same(e.sublocations?.name, sub))) return aeMsg("That sublocation already has a unit registered. Pick the unit from the saved list, or use a different sublocation.");
+      if (sub && d.units.some((e) => same(e.sublocations?.name, sub))) return aeMsg("That sublocation already has a unit registered. Pick the unit from the saved list, or use a different sublocation.");
       const year = date ? Number(date.slice(0, 4)) : null;
       done(await air.addUnitToVisit(vid, { newEq: { brand, model, last4, year, categoryId: v("ae-type") || null, sublocation: sub }, display: { name: `${brand} ${model}`, model, serial_number: last4 || null, install_year: year, sublocation: sub, brand } }), "New unit saved on this phone and added to the job.");
     });

@@ -1,7 +1,7 @@
 /* AirLogic v1.1 design system (Template C). One file for the look of the phone app.
    Loaded after the base styles in mobile.html, so these rules win. See DESIGN.md for the rules.
    Tokens (colors, radius) are the CSS variables in mobile.html :root: --brand --accent --accent-soft --bg --card --sep --text --sub --ok --warn --bad --radius */
-:root { --ds-navy: var(--brand); --ds-navy-2: rgba(255,255,255,.18); --ds-navy-text: rgba(255,255,255,.86); --ds-teal: var(--accent); --ds-ok: #1a7f4b; --ds-warn: #b45309; --ds-tap: 44px; --ds-ok-soft: #e3f6ea; --ds-warn-soft: #fff4e0; --ds-red: #c0392b; }
+:root { --ds-navy: var(--brand); --ds-navy-2: rgba(255,255,255,.18); --ds-navy-text: rgba(255,255,255,.86); --ds-teal: var(--accent); --ds-ok: #1a7f4b; --ds-warn: #b45309; --ds-tap: 44px; --ds-ok-soft: #e3f6ea; --ds-warn-soft: #fff4e0; --ds-red: #c0392b; --ds-accent-soft: rgba(15,138,134,.12); }
   /* ===== Template C (approved 21 Dec 2026): navy headers, status pills, progress bars, one action bar per screen ===== */
   .c-hero { margin: -14px -16px 12px; padding: calc(10px + env(safe-area-inset-top)) 18px 16px; background: var(--brand); color: #fff; }
   .c-hero-date { font-size: 13px; color: var(--ds-navy-text); }
@@ -248,3 +248,30 @@ nav.bottom button.on { color: var(--gold); }
 .al-brand-name { display: block; margin: 0; padding: 0; color: var(--al-ink); font: inherit; letter-spacing: inherit; }
 .al-brand-ver { margin: 0; padding: 0; color: var(--al-accent); font: inherit; font-style: normal; letter-spacing: inherit; }
 /* BRAND-LOCKUP:END */
+
+/* ===== Add Saved Equipment: custom searchable dropdown (28 Dec 2026) ===== */
+.ae-pick-wrap { position: relative; display: flex; gap: 8px; align-items: flex-start; padding: 0 16px 8px; }
+.ae-trigger { flex: 1; min-height: var(--ds-tap); padding: 10px 14px; display: flex; align-items: center; gap: 8px; background: var(--bg); border: 1.5px solid var(--sep); border-radius: 12px; cursor: pointer; font-size: 15px; color: var(--text); font-weight: 500; }
+.ae-trigger[aria-expanded="true"] { border-color: var(--accent); }
+.ae-trigger-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ae-chev { flex-shrink: 0; color: var(--sub); transition: transform .15s; }
+.ae-trigger[aria-expanded="true"] .ae-chev { transform: rotate(180deg); }
+.ae-plus { width: var(--ds-tap); height: var(--ds-tap); flex-shrink: 0; border-radius: 12px; border: 2px solid var(--brand); background: var(--card); color: var(--brand); font-size: 22px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.ae-dropdown { margin: 0 0 8px; border: 1.5px solid var(--sep); border-radius: 12px; background: var(--card); overflow: hidden; }
+.ae-search-wrap { padding: 10px 12px; border-bottom: 1px solid var(--sep); }
+.ae-search { width: 100%; min-height: 40px; border: 1.5px solid var(--sep); border-radius: 10px; padding: 8px 12px; font: inherit; font-size: 14px; color: var(--text); background: var(--bg); }
+.ae-search:focus { outline: none; border-color: var(--accent); }
+.ae-list { max-height: 240px; overflow-y: auto; }
+.ae-row { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--sep); min-height: 56px; }
+.ae-row:last-child { border-bottom: 0; }
+.ae-row-avail { cursor: pointer; }
+.ae-row-avail:hover, .ae-row-avail:focus { background: var(--bg); outline: none; }
+.ae-row-used { opacity: .6; cursor: default; }
+.ae-row-icon { flex-shrink: 0; width: 32px; height: 32px; border-radius: 8px; background: var(--bg); display: flex; align-items: center; justify-content: center; color: var(--sub); }
+.ae-row-info { flex: 1; min-width: 0; }
+.ae-row-name { font-size: 15px; font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ae-row-loc { font-size: 13px; color: var(--sub); margin-top: 2px; }
+.ae-badge { flex-shrink: 0; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+.ae-badge-used { background: var(--ds-ok-soft); color: var(--ds-ok); }
+.ae-badge-avail { background: var(--ds-accent-soft); color: var(--accent); }
+.ae-empty { padding: 20px 14px; color: var(--sub); font-size: 14px; text-align: center; }
