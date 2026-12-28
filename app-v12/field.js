@@ -1975,7 +1975,8 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
         <div class="item"><label for="nc-field">Field Technician</label><select id="nc-field">${opts(d.techs, C.field, "— Unassigned —")}</select></div></div>
       <div class="card"><div class="sec">Preferred schedule</div>
         <div class="item nc-two"><div><label for="nc-date">Preferred date</label><input id="nc-date" type="date" value="${esc(C.date || "")}"></div><div><label for="nc-time">Preferred time</label><input id="nc-time" type="time" value="${esc(C.time || "")}"></div></div></div>
-      <div class="nc-btns"><button class="btn teal" id="nc-assign">Save &amp; Assign</button><div class="nc-two"><button class="btn" id="nc-cancel">Cancel</button><button class="btn" id="nc-save">Save Concern</button></div></div>
+      <div class="nc-btns"><button class="btn teal" id="nc-save">Save</button><button class="btn" id="nc-cancel">Cancel</button></div>
+      <small class="ae-note">Choose a technician and a date and time to assign it straight away. Leave them empty to save it as an unassigned concern.</small>
       ${navigator.onLine ? "" : `<small class="ae-note">You are offline. The concern is saved on this phone and sent when you reconnect.</small>`}`;
     const g = (id) => document.getElementById(id);
     const keep = () => { C.client = g("nc-client").value; C.senior = g("nc-senior").value; C.field = g("nc-field").value; C.date = g("nc-date").value; C.time = g("nc-time").value; };
@@ -1986,7 +1987,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       catch (er) { const m = g("nc-msg"); m.style.color = "var(--bad)"; m.textContent = er.message || "Could not save the concern."; m.scrollIntoView({ block: "nearest" }); return; }
       toast(navigator.onLine ? "Concern saved." : "Concern saved on this phone. It will send when you are online."); closeConcern();
     });
-    g("nc-save").onclick = go(false); g("nc-assign").onclick = go(true);
+    g("nc-save").onclick = go(false);
   }
 
   // ---------- + New Service Job (create a visit for a client from the phone) ----------
