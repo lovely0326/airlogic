@@ -1554,7 +1554,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       if (el && el.isConnected) {
         const failed = threw || (res && (res.ok === false || res.error));
         if (failed) { el.classList.remove("is-invalid"); void el.offsetWidth; el.classList.add("is-invalid"); setTimeout(() => el.classList.remove("is-invalid"), 400); }
-        else if (res !== undefined || !threw) { el.classList.add("is-ok"); setTimeout(() => el.classList.remove("is-ok"), 900); }
+        else if (res && res.ok === true) { el.classList.add("is-ok"); setTimeout(() => el.classList.remove("is-ok"), 900); }   // only a result that says it worked
       }
     }
     return res;
@@ -2108,7 +2108,8 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const g = (id) => document.getElementById(id);
     const keep = () => { C.client = g("nc-client").value; C.senior = g("nc-senior").value; C.field = g("nc-field").value; C.date = g("nc-date").value; C.time = g("nc-time").value; };
     page.querySelector("[data-nc-back]").onclick = closeConcern; g("nc-cancel").onclick = closeConcern;
-    ["nc-client", "nc-senior", "nc-field", "nc-date", "nc-time"].forEach((id) => g(id).addEventListener("input", () => { g(id).classList.remove("is-invalid"); g("nc-msg").textContent = ""; }));
+    // What is typed stays when you go back and forward, not only when you press Save.
+    ["nc-client", "nc-senior", "nc-field", "nc-date", "nc-time"].forEach((id) => { g(id).addEventListener("input", () => { g(id).classList.remove("is-invalid"); g("nc-msg").textContent = ""; keep(); }); g(id).addEventListener("change", keep); });
     const go = (assign) => (e) => withBusy(e.currentTarget, "Saving…", async () => {
       keep();
       try { await air.createConcern({ client_id: C.client, senior_id: C.senior, field_id: C.field, field_name: (d.techs.find((t) => t.id === C.field) || {}).full_name, date: C.date, time: C.time, assign }); }
@@ -2117,7 +2118,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
         const bad = [t.includes("client") && "nc-client", /date|time/.test(t) && !t.includes("technician") && "nc-date", /date|time/.test(t) && "nc-time", t.includes("technician") && "nc-senior", t.includes("technician") && "nc-field"].filter(Boolean);
         bad.forEach((id) => { const f = g(id); if (f) { f.classList.remove("is-invalid"); void f.offsetWidth; f.classList.add("is-invalid"); } });
         m.scrollIntoView({ block: "nearest" }); return { ok: false }; }
-      toast(navigator.onLine ? "Job saved." : "Job saved on this phone. It will send when you are online."); closeConcern();
+      toast(navigator.onLine ? "Job saved." : "Job saved on this phone. It will send when you are online."); closeConcern(); return { ok: true };
     });
     g("nc-save").onclick = go(false);
   }
@@ -2125,7 +2126,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   // ---------- + New Service Job (create a visit for a client from the phone) ----------
   const pad2 = (n) => String(n).padStart(2, "0");
   function closeNewJob() { st.newJob = null; render(); }
-  function njMsg(t, ok) { const m = document.getElementById("nj-msg"); if (m) { m.style.color = ok ? "#1a7f4b" : "#b42318"; m.textContent = t; } toast(t); }
+  function njMsg(t, ok) { const m = document.getElementById("nj-msg"); if (m) { m.style.color = ok ? "var(--ds-ok)" : "var(--bad)"; m.textContent = t; } toast(t); return ok ? { ok: true } : { ok: false }; }
   async function loadNewJob() {
     const r = await sb.from("clients").select("id,name,address").order("name").limit(2000);
     if (r.error) throw new Error(r.error.message);
@@ -2164,6 +2165,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const j = st.newJob;
     page.querySelector("[data-nj-back]").onclick = closeNewJob;
     const keep = () => { j.date = document.getElementById("nj-date").value; j.time = document.getElementById("nj-time").value; j.concern = document.getElementById("nj-concern").value; };
+    ["nj-date", "nj-time", "nj-concern"].forEach((id) => document.getElementById(id).addEventListener("input", keep));
     document.getElementById("nj-client").onchange = (e) => { keep(); j.client = e.target.value; j.units = null; j.picks = []; renderNewJob(); };
     page.querySelectorAll("[data-nj-unit]").forEach((c) => c.onchange = () => { j.picks = [...page.querySelectorAll("[data-nj-unit]:checked")].map((x) => x.dataset.njUnit); });
     const save = document.getElementById("nj-save");

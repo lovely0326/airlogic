@@ -2158,8 +2158,8 @@
       done();
       if (el && el.isConnected) {
         const failed = threw || (res && (res.ok === false || res.error));
-        const cls = failed ? "is-invalid" : "is-ok";
-        el.classList.remove("is-invalid", "is-ok"); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), failed ? 400 : 900);
+        const cls = failed ? "is-invalid" : res && res.ok === true ? "is-ok" : "";   // a check only for a result that says it worked
+        if (cls) { el.classList.remove("is-invalid", "is-ok"); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), failed ? 400 : 900); }
       }
     }
     return res;

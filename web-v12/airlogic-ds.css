@@ -368,3 +368,11 @@ td, th { transition: background-color var(--ds-dur-fast) var(--ds-ease); }
 .unit-hd { background: var(--ds-teal) !important; }
 .set-av { background: var(--ds-teal); }
 .ai-note { background: var(--ds-warn-soft); border-color: var(--ds-warn-soft); color: var(--ds-text); border-radius: var(--ds-radius); }
+
+/* Visits, Dispatch and report cards: same hover, pressed and selected states as every other clickable record */
+.vs-row, .dsp-item, .dsp-aj, .rs-gcard { cursor: pointer; transition: background-color var(--ds-dur-fast) var(--ds-ease), border-color var(--ds-dur-fast) var(--ds-ease), transform var(--ds-dur-instant) var(--ds-ease); }
+.vs-row:hover td { background: var(--ds-strip); }
+.vs-row:active td { background: var(--ds-teal-soft); }
+.vs-row.on td { background: var(--ds-teal-soft); }
+.vs-row.on td:first-child { box-shadow: inset 3px 0 0 var(--ds-teal); }
+.dsp-item:active, .dsp-aj:active, .rs-gcard:active { background: var(--ds-teal-soft); }
