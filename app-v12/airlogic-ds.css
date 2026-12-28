@@ -202,7 +202,7 @@ header.top { border-bottom: 3px solid var(--gold); }
 .item input:focus { outline: 2px solid var(--tiffany); outline-offset: 0; border-color: transparent; }
 
 /* save / submit button: gold */
-.save-bar .btn.teal, #save { background: var(--gold); color: var(--ds-black); }
+.save-bar .btn.teal, #save { background: var(--accent); color: var(--card); }
 #save:active { opacity: .85; }
 
 /* section headers: gold left border */
@@ -433,3 +433,25 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offs
 
 /* ===== Flat surfaces (v1.2 clean-up): selected filter chips lose their drop shadow ===== */
 .jf-btn.on { box-shadow: none; }
+
+/* ===== One button system (v1.2) =====
+   Primary = AirLogic green fill, white text. Secondary = white with a thin border. Same height, radius and type everywhere.
+   The old gold Save button, 3 px step-bar buttons and mixed 36/50/52/54 px heights are gone. */
+:root { --ds-btn-h: 48px; --ds-btn-r: 12px; }
+.btn, .save-bar .btn, .save-bar.steps .btn, .jd-bar .btn, .q-bar .btn, .fd-save .btn, .cf-b .btn, .login .btn.teal, .nc-btns .btn, .jd-submit-row .btn {
+  min-height: var(--ds-btn-h); border-radius: var(--ds-btn-r); font-size: 15px; font-weight: 700; padding: 0 16px; line-height: 1.2;
+  border: 1.5px solid var(--sep); background: var(--card); color: var(--text); display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap;
+}
+.btn.teal, .save-bar .btn.teal, #save, .jd-bar .jd-bar-main, .login .btn.teal { background: var(--accent); border-color: var(--accent); color: var(--card); }
+.btn.dark { background: var(--brand); border-color: var(--brand); color: var(--card); }
+.btn.good { background: var(--ok-soft); border-color: var(--ok-soft); color: var(--ok); }
+.jd-bar .jd-bar-2 { background: var(--card); border-color: var(--sep); color: var(--text); }
+.btn:disabled, .save-bar .btn:disabled { opacity: .45; }
+.save-bar.steps .btn { padding: 0 14px; }
+.ph-dot.done { background: var(--ds-ok); border-color: var(--ds-ok); }
+.ph-dot.on { background: var(--accent); border-color: var(--accent); box-shadow: none; }
+/* the same rules for the buttons that are not .btn: Close job, Mark done, Findings & work, Mark-issue dialog */
+.jchat-finish { border-radius: var(--ds-btn-r); min-height: var(--ds-btn-h); font-size: 15px; font-weight: 700; }
+.jchat-pill, .fd-open { border-radius: var(--ds-btn-r); min-height: var(--ds-tap); border: 1.5px solid var(--accent); background: var(--card); color: var(--accent); font-size: 14px; font-weight: 700; }
+.jchat-pill.quiet { border-color: var(--sep); color: var(--sub); }
+.mi-ok, .mi-cancel, .mi-btns button { border-radius: var(--ds-btn-r); min-height: var(--ds-btn-h); font-size: 15px; font-weight: 700; }

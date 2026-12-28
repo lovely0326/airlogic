@@ -376,3 +376,10 @@ td, th { transition: background-color var(--ds-dur-fast) var(--ds-ease); }
 .vs-row.on td { background: var(--ds-teal-soft); }
 .vs-row.on td:first-child { box-shadow: inset 3px 0 0 var(--ds-teal); }
 .dsp-item:active, .dsp-aj:active, .rs-gcard:active { background: var(--ds-teal-soft); }
+
+/* ===== One button size (v1.2): every button and button-like field is --ds-ctl high, 8 px corners, 13 px type ===== */
+.btn, .btn.small, .btn.vs-act, .ds-btn, .ds-btn.icon, .ds-btn.sm, .vs-clear, .vs-datebtn, .rs-field.rs-datebtn, .rs-ib { height: var(--ds-ctl); min-height: var(--ds-ctl); border-radius: var(--ds-radius-sm); font-size: 13px; box-sizing: border-box; }
+.btn.vs-act { padding: 0 12px; }
+.ds-btn.icon, .rs-ib { width: var(--ds-ctl); padding: 0; }
+.ds-pg { height: var(--ds-ctl); min-width: var(--ds-ctl); }
+.ds-btn.icon { font-size: 18px; }
