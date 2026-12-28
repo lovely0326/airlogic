@@ -4448,7 +4448,7 @@
       const d = rpt.draft;
       const add = t.closest("[data-radd]"), del = t.closest("[data-rdel]"), delph = t.closest("[data-rdelph]");
       const pdfOpen = t.closest("[data-pdf-open],[data-pdf-dl]");
-      if (pdfOpen && d) { const dl = pdfOpen.dataset.pdfDl != null, ref = dl ? pdfOpen.dataset.pdfDl : pdfOpen.dataset.pdfOpen, at = ref.lastIndexOf(":"), list = pdfList(ref.slice(0, at)), it = list && list[Number(ref.slice(at + 1))]; if (it) pdfShow(it.image, dl); return; }
+      if (pdfOpen && d) { const dl = pdfOpen.dataset.pdfDl != null, ref = dl ? pdfOpen.dataset.pdfDl : pdfOpen.dataset.pdfOpen, at = ref.lastIndexOf(":"), list = pdfList(ref.slice(0, at)), it = list && list[Number(ref.slice(at + 1))]; if (it) { if (dl) withBusy(pdfOpen, "Preparing file…", async () => { pdfShow(it.image, true); await new Promise((r) => setTimeout(r, 450)); toast("Download ready"); }); else pdfShow(it.image, false); } return; }
       if (del && d) { rptListOf(d, del.dataset.rdel).splice(Number(del.dataset.i), 1); rptRender(); return; }
       if (delph && d) { const m = /^u:(\d+):(\d+)$/.exec(delph.dataset.rdelph); if (m) d.units[Number(m[1])].photos.splice(Number(m[2]), 1); else d.photos.splice(Number(delph.dataset.rdelph), 1); rptRender(); return; }
       const tab = t.closest("[data-rtab2]");

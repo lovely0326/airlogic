@@ -1749,7 +1749,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   async function pdfRead(source, name) {
     const x = (await air.view()).find((v) => v.visit.id === st.formVisit), j = x && x.jobs.find((q) => q.id === st.formJob);
     if (!j || pdfUi.busy) return;
-    Object.assign(pdfUi, { job: st.formJob, busy: true, set: null, res: { sets: [], diagnostics: [], notes: "" }, name: name || "PDF report", notes: false, msg: "Reading the report…", msgCls: "wait", filled: [], conflicts: [], unplaced: [] });
+    Object.assign(pdfUi, { job: st.formJob, busy: true, set: null, res: { sets: [], diagnostics: [], notes: "" }, name: name || "PDF report", notes: false, msg: "Extracting readings…", msgCls: "wait", filled: [], conflicts: [], unplaced: [] });
     pdfPaint();
     let r;
     try {
@@ -1765,7 +1765,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     pdfUi.msg = ""; pdfUi.set = withVals.slice().sort((a, b) => Object.keys(b.values).length - Object.keys(a.values).length || b.n - a.n)[0];
     pdfApply(j, pdfUi.set); pdfPaint();
     const n = pdfUi.filled.length, c = pdfUi.conflicts.length;
-    toast(n ? `Read ${n} reading${n === 1 ? "" : "s"} from the PDF. They save with the checklist.` + (c ? ` ${c} differ from yours.` : "") : c ? `${c} reading${c === 1 ? "" : "s"} in the PDF differ from yours. Review them.` : "Nothing new to fill in from this PDF.");
+    toast(n ? `Readings extracted (${n}). They save with the checklist.` + (c ? ` ${c} differ from yours.` : "") : c ? `${c} reading${c === 1 ? "" : "s"} in the PDF differ from yours. Review them.` : "Nothing new to fill in from this PDF.");
   }
   let pdfWired = false;
   function wirePdfActions() {
@@ -1777,7 +1777,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
         const id = (v || rd).closest("[data-pdf-id]")?.dataset.pdfId, all = (await air.view()).flatMap((q) => q.photos || []), ph = all.find((p) => p.id === id);
         if (!ph) return;
         if (v) { const url = URL.createObjectURL(pdfBlob(ph.image)), w = window.open(url, "_blank"); if (!w) { const a = document.createElement("a"); a.href = url; a.download = pdfFileName(ph.image); document.body.appendChild(a); a.click(); a.remove(); } setTimeout(() => URL.revokeObjectURL(url), 60000); }
-        else await withBusy(rd, "Reading…", async () => { await pdfRead(await pdfBlob(ph.image).arrayBuffer(), pdfFileName(ph.image)); });
+        else await withBusy(rd, "Extracting readings…", async () => { await pdfRead(await pdfBlob(ph.image).arrayBuffer(), pdfFileName(ph.image)); });
         return;
       }
       const use = e.target.closest("[data-pdfres-use]"), keep = e.target.closest("[data-pdfres-keep]"), undo = e.target.closest("[data-pdfres-undo]"), nb = e.target.closest("[data-pdfres-notes]"), keepAll = e.target.closest("[data-pdfres-keepall]");
