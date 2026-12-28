@@ -817,17 +817,18 @@ code{background:var(--neutral-bg);padding:2px 6px;border-radius:2px;font-size:11
 .ow-stat-num.urgent{color:#7A1F2B;}
 .ow-stat-num.budget{color:#1F4E8C;font-size:18px;margin-top:4px;}
 .ow-stat-lbl{font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#5B6470;margin-top:5px;}
-.ow-map-wrap{display:grid;grid-template-columns:1fr 220px;gap:12px;margin-bottom:12px;align-items:start;}
-.ow-map-svg-wrap{border:1px solid #E0E2E5;border-radius:4px;overflow:hidden;background:#F8F9FA;padding:10px;}
-.ow-legend-panel{border:1px solid #E0E2E5;border-radius:4px;overflow:hidden;}
-.ow-legend-hd{background:#16181C;color:#fff;font-size:9px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:7px 12px;}
-.ow-legend-row{display:flex;align-items:center;gap:8px;padding:4px 10px;border-bottom:1px solid #F0F2F4;}
+.ow-map-wrap{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:12px;align-items:flex-start;}
+.ow-map-svg-wrap{flex:3 1 560px;min-width:0;border:1px solid #E0E2E5;border-radius:6px;overflow-x:auto;background:#F8F9FA;padding:10px;}
+.ow-legend-panel{flex:1 1 250px;border:1px solid #E0E2E5;border-radius:6px;overflow:hidden;background:#fff;}
+.ow-legend-hd{background:#16181C;color:#fff;font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:10px 14px;}
+.ow-legend-row{display:flex;align-items:center;gap:12px;padding:9px 14px;border-bottom:1px solid #F0F2F4;}
 .ow-legend-row:last-child{border-bottom:none;}
-.ow-lbadge{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:900;flex-shrink:0;margin-top:1px;}
-.ow-lbadge.A,.ow-lbadge.C,.ow-lbadge.F,.ow-lbadge.G{background:#C73B3B;color:#fff;}
-.ow-lbadge.D,.ow-lbadge.H{background:#3372CC;color:#fff;}
-.ow-lbadge.B,.ow-lbadge.E,.ow-lbadge.I,.ow-lbadge.J,.ow-lbadge.K{background:#C9A227;color:#16181C;}
-.ow-legend-name{font-size:11px;font-weight:800;color:#16181C;margin-bottom:1px;}
+.ow-lbadge{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:900;flex-shrink:0;}
+.ow-lbadge.A,.ow-lbadge.C,.ow-lbadge.F,.ow-lbadge.G,.dgb.A,.dgb.C,.dgb.F,.dgb.G{background:#7A1F2B;fill:#7A1F2B;color:#fff;}
+.ow-lbadge.D,.ow-lbadge.H,.dgb.D,.dgb.H{background:#1F4E8C;fill:#1F4E8C;color:#fff;}
+.ow-lbadge.B,.ow-lbadge.E,.ow-lbadge.I,.ow-lbadge.J,.ow-lbadge.K,.dgb.B,.dgb.E{background:#C9A227;fill:#C9A227;color:#16181C;}
+.dgt{fill:#fff;}.dgt.B,.dgt.E{fill:#16181C;}
+.ow-legend-name{font-size:14px;font-weight:800;line-height:1.25;color:#16181C;}
 .ow-legend-desc{display:none;}
 .ow-unit-block{border-radius:4px;overflow:hidden;margin-bottom:7px;border:1.5px solid #E0E2E5;}
 .ow-unit-block.urgent{border-color:#F0B8BB;border-left:5px solid #7A1F2B;}
@@ -1885,148 +1886,83 @@ Standard Airlogic Service Team</textarea>
       <div class="ow-a-sec-hd"><span class="sec-num">2</span> Your AC System — Where Issues Are Found</div>
       <div class="ow-map-wrap">
         <div class="ow-map-svg-wrap">
-          <svg viewBox="0 0 560 290" width="100%" xmlns="http://www.w3.org/2000/svg" style="display:block;" font-family="Inter,Arial,sans-serif">
-            <defs>
-              <marker id="arr-r" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#C73B3B"/></marker>
-              <marker id="arr-lr" markerWidth="6" markerHeight="6" refX="1" refY="3" orient="auto"><path d="M6,0 L0,3 L6,6 Z" fill="#C73B3B"/></marker>
-              <marker id="arr-lb" markerWidth="6" markerHeight="6" refX="1" refY="3" orient="auto"><path d="M6,0 L0,3 L6,6 Z" fill="#4A90D9"/></marker>
-              <marker id="arr-lg" markerWidth="6" markerHeight="6" refX="1" refY="3" orient="auto"><path d="M6,0 L0,3 L6,6 Z" fill="#5B6470"/></marker>
-            </defs>
-            <!-- Backgrounds -->
-            <rect x="0" y="0" width="560" height="138" rx="3" fill="#EEF5FF"/>
-            <rect x="0" y="141" width="560" height="149" rx="3" fill="#EDF7F1"/>
-            <text x="8" y="13" font-size="8.5" font-weight="800" fill="#8A9099" letter-spacing="0.06em">OUTDOORS</text>
-            <text x="8" y="156" font-size="8.5" font-weight="800" fill="#1E7B34" letter-spacing="0.06em">INDOORS — AHU UNIT</text>
-            <line x1="0" y1="139" x2="560" y2="139" stroke="#8A9099" stroke-width="1" stroke-dasharray="5,3"/>
-            <!-- ═══ F — COMPRESSOR + OUTDOOR PCB + CAPACITOR ═══ -->
-            <rect x="10" y="22" width="80" height="80" rx="3" fill="#C8DEF7" stroke="#3A6DAA" stroke-width="1.5"/>
-            <rect x="24" y="36" width="52" height="38" rx="2" fill="#9ABDE0" stroke="#3A6DAA" stroke-width="1"/>
-            <ellipse cx="50" cy="36" rx="26" ry="7" fill="#A8C8E8" stroke="#3A6DAA" stroke-width="1"/>
-            <ellipse cx="50" cy="74" rx="26" ry="7" fill="#7FAED8" stroke="#3A6DAA" stroke-width="1"/>
-            <text x="50" y="91" text-anchor="middle" font-size="7.5" font-weight="700" fill="#2466A0">COMPRESSOR</text>
-            <!-- Outdoor PCB (beside compressor) -->
-            <rect x="96" y="24" width="30" height="20" rx="2" fill="#2E7D32" stroke="#1B5E20" stroke-width="1"/>
-            <text x="111" y="33" text-anchor="middle" font-size="5.5" font-weight="800" fill="#fff">PCB</text>
-            <text x="111" y="41" text-anchor="middle" font-size="4.5" fill="#A5D6A7">OUTDOOR</text>
-            <!-- Outdoor Capacitor -->
-            <rect x="96" y="52" width="13" height="28" rx="3" fill="#E8EAF6" stroke="#5C6BC0" stroke-width="1.2"/>
-            <line x1="99" y1="52" x2="99" y2="80" stroke="#5C6BC0" stroke-width="0.6"/>
-            <line x1="103" y1="52" x2="103" y2="80" stroke="#5C6BC0" stroke-width="0.6"/>
-            <text x="102" y="92" text-anchor="middle" font-size="5.5" font-weight="700" fill="#5C6BC0">CAP</text>
-            <!-- F badge -->
-            <circle cx="10" cy="22" r="11" fill="#7A1F2B"/>
-            <text x="10" y="26.5" text-anchor="middle" font-size="12" font-weight="900" fill="#fff">F</text>
-            <!-- Hot gas F→G -->
-            <path d="M90 42 L152 42" fill="none" stroke="#C73B3B" stroke-width="1.8" marker-end="url(#arr-r)"/>
-            <text x="121" y="36" text-anchor="middle" font-size="7" fill="#C73B3B">hot gas →</text>
-            <!-- Suction label near F-G -->
-            <path d="M90 66 L152 66" fill="none" stroke="#4A90D9" stroke-width="1.4" stroke-dasharray="4,2"/>
-            <text x="121" y="79" text-anchor="middle" font-size="7" fill="#4A90D9">← suction</text>
-            <!-- ═══ G — CONDENSER COIL + OUTDOOR FAN MOTOR ═══ -->
-            <rect x="155" y="10" width="194" height="118" rx="3" fill="#C8DEF7" stroke="#3A6DAA" stroke-width="1.5"/>
-            <ellipse cx="252" cy="18" rx="44" ry="8" fill="#A8C8E8" stroke="#3A6DAA" stroke-width="1"/>
-            <text x="252" y="22" text-anchor="middle" font-size="7.5" font-weight="700" fill="#2466A0">CONDENSER FAN</text>
-            <path d="M161 34 Q252 34 341 34 Q348 34 348 46 Q348 58 341 58 Q252 58 161 58 Q155 58 155 70 Q155 82 161 82 Q252 82 341 82 Q348 82 348 94 Q348 106 341 106" fill="none" stroke="#C73B3B" stroke-width="2.5"/>
-            <text x="252" y="120" text-anchor="middle" font-size="8" font-weight="700" fill="#2466A0">CONDENSER COIL</text>
-            <!-- Outdoor fan motor (right of condenser) -->
-            <circle cx="368" cy="26" r="16" fill="#E8EAF6" stroke="#5C6BC0" stroke-width="1.5"/>
-            <text x="368" y="23" text-anchor="middle" font-size="8" font-weight="900" fill="#3949AB">M</text>
-            <text x="368" y="33" text-anchor="middle" font-size="5.5" fill="#5C6BC0">MOTOR</text>
-            <!-- Air in left of condenser -->
-            <line x1="153" y1="52" x2="143" y2="52" stroke="#5B6470" stroke-width="1.2" marker-end="url(#arr-lg)"/>
-            <line x1="153" y1="70" x2="143" y2="70" stroke="#5B6470" stroke-width="1.2" marker-end="url(#arr-lg)"/>
-            <text x="141" y="45" text-anchor="end" font-size="6.5" fill="#5B6470">AIR</text>
-            <text x="141" y="54" text-anchor="end" font-size="6.5" fill="#5B6470">IN</text>
-            <!-- Hot air out right of condenser -->
-            <line x1="349" y1="46" x2="362" y2="46" stroke="#C73B3B" stroke-width="1.3" marker-end="url(#arr-r)"/>
-            <line x1="349" y1="66" x2="362" y2="66" stroke="#C73B3B" stroke-width="1.3" marker-end="url(#arr-r)"/>
-            <line x1="349" y1="86" x2="362" y2="86" stroke="#C73B3B" stroke-width="1.3" marker-end="url(#arr-r)"/>
-            <text x="397" y="42" font-size="6.5" fill="#C73B3B" text-anchor="middle">HOT</text>
-            <text x="397" y="51" font-size="6.5" fill="#C73B3B" text-anchor="middle">AIR</text>
-            <text x="397" y="60" font-size="6.5" fill="#C73B3B" text-anchor="middle">OUT</text>
-            <!-- G badge -->
-            <circle cx="155" cy="10" r="11" fill="#7A1F2B"/>
-            <text x="155" y="14.5" text-anchor="middle" font-size="12" font-weight="900" fill="#fff">G</text>
-            <!-- ═══ E — FILTER/DRIER (on liquid line, between G and C) ═══ -->
-            <!-- Liquid pipe from G bottom center downward -->
-            <path d="M252 128 L252 132" fill="none" stroke="#C73B3B" stroke-width="1.4" stroke-dasharray="4,2"/>
-            <!-- Filter/Drier cylinder inline on pipe -->
-            <rect x="243" y="132" width="18" height="16" rx="4" fill="#FFF8E1" stroke="#F9A825" stroke-width="1.5"/>
-            <text x="252" y="143" text-anchor="middle" font-size="5" font-weight="900" fill="#E65100">FDR</text>
-            <!-- Continue liquid line down into indoor, right to C evap -->
-            <path d="M252 148 L252 163 L336 163" fill="none" stroke="#C73B3B" stroke-width="1.4" stroke-dasharray="4,2"/>
-            <text x="292" y="158" text-anchor="middle" font-size="7" fill="#C73B3B">liquid →</text>
-            <!-- E badge -->
-            <circle cx="243" cy="129" r="9" fill="#1F4E8C"/>
-            <text x="243" y="133" text-anchor="middle" font-size="9.5" font-weight="900" fill="#fff">E</text>
-            <!-- Suction C→F (blue dashed through separator) -->
-            <path d="M208 177 L208 163 L208 139 L90 139 L90 66" fill="none" stroke="#4A90D9" stroke-width="1.4" stroke-dasharray="4,2"/>
-            <!-- ═══ INDOOR AHU HOUSING ═══ -->
-            <rect x="10" y="157" width="540" height="103" rx="3" fill="none" stroke="#3A6DAA" stroke-width="1.5"/>
-            <!-- ═══ A — INDOOR PCB ═══ -->
-            <rect x="15" y="165" width="46" height="68" rx="2" fill="#C8E6C9" stroke="#2E7D32" stroke-width="1.5"/>
-            <line x1="22" y1="177" x2="52" y2="177" stroke="#4CAF50" stroke-width="0.8" opacity="0.7"/>
-            <line x1="22" y1="187" x2="52" y2="187" stroke="#4CAF50" stroke-width="0.8" opacity="0.7"/>
-            <line x1="22" y1="197" x2="52" y2="197" stroke="#4CAF50" stroke-width="0.8" opacity="0.7"/>
-            <line x1="22" y1="207" x2="52" y2="207" stroke="#4CAF50" stroke-width="0.8" opacity="0.7"/>
-            <line x1="33" y1="177" x2="33" y2="218" stroke="#4CAF50" stroke-width="0.8" opacity="0.7"/>
-            <line x1="44" y1="177" x2="44" y2="218" stroke="#4CAF50" stroke-width="0.8" opacity="0.7"/>
-            <text x="38" y="223" text-anchor="middle" font-size="5.5" font-weight="800" fill="#2E7D32">INDOOR</text>
-            <text x="38" y="231" text-anchor="middle" font-size="5.5" font-weight="800" fill="#2E7D32">PCB</text>
-            <!-- A badge -->
-            <circle cx="15" cy="165" r="11" fill="#1F4E8C"/>
-            <text x="15" y="169.5" text-anchor="middle" font-size="12" font-weight="900" fill="#fff">A</text>
-            <!-- ═══ B — AHU FAN + INDOOR FAN MOTOR + INDOOR CAPACITOR ═══ -->
-            <rect x="68" y="165" width="125" height="82" rx="2" fill="#C0E0F8" stroke="#4A6DA7" stroke-width="1"/>
-            <circle cx="113" cy="207" r="30" fill="#E4F2FF" stroke="#4A6DA7" stroke-width="1.5"/>
-            <line x1="113" y1="177" x2="113" y2="237" stroke="#4A6DA7" stroke-width="1" opacity="0.45"/>
-            <line x1="83" y1="207" x2="143" y2="207" stroke="#4A6DA7" stroke-width="1" opacity="0.45"/>
-            <line x1="92" y1="186" x2="134" y2="228" stroke="#4A6DA7" stroke-width="1" opacity="0.45"/>
-            <line x1="134" y1="186" x2="92" y2="228" stroke="#4A6DA7" stroke-width="1" opacity="0.45"/>
-            <circle cx="113" cy="207" r="8" fill="#4A6DA7" opacity="0.3"/>
-            <text x="113" y="204" text-anchor="middle" font-size="7" font-weight="700" fill="#2466A0">FAN</text>
-            <text x="113" y="213" text-anchor="middle" font-size="7" font-weight="700" fill="#2466A0">BLOWER</text>
-            <!-- Indoor fan motor -->
-            <circle cx="162" cy="180" r="14" fill="#E8EAF6" stroke="#5C6BC0" stroke-width="1.5"/>
-            <text x="162" y="177" text-anchor="middle" font-size="7.5" font-weight="900" fill="#3949AB">M</text>
-            <text x="162" y="187" text-anchor="middle" font-size="5" fill="#5C6BC0">MOTOR</text>
-            <!-- Indoor capacitor -->
-            <rect x="168" y="204" width="12" height="24" rx="3" fill="#E8EAF6" stroke="#5C6BC0" stroke-width="1"/>
-            <line x1="171" y1="204" x2="171" y2="228" stroke="#5C6BC0" stroke-width="0.5"/>
-            <line x1="175" y1="204" x2="175" y2="228" stroke="#5C6BC0" stroke-width="0.5"/>
-            <text x="174" y="240" text-anchor="middle" font-size="5" font-weight="700" fill="#5C6BC0">CAP</text>
-            <!-- B badge -->
-            <circle cx="68" cy="165" r="11" fill="#C9A227"/>
-            <text x="68" y="169.5" text-anchor="middle" font-size="12" font-weight="900" fill="#16181C">B</text>
-            <!-- ═══ C — EVAPORATOR COIL ═══ -->
-            <rect x="200" y="165" width="132" height="82" rx="2" fill="#B8D8F7" stroke="#2466A0" stroke-width="1.5"/>
-            <path d="M206 181 Q266 181 326 181 Q332 181 332 193 Q332 205 326 205 Q266 205 206 205 Q200 205 200 217 Q200 229 206 229 Q266 229 326 229 Q332 229 332 241" fill="none" stroke="#2466A0" stroke-width="2.5"/>
-            <text x="266" y="255" text-anchor="middle" font-size="7" fill="#5B6470">Evaporator Coil</text>
-            <!-- C badge -->
-            <circle cx="200" cy="165" r="11" fill="#7A1F2B"/>
-            <text x="200" y="169.5" text-anchor="middle" font-size="12" font-weight="900" fill="#fff">C</text>
-            <!-- ═══ D — AIR FILTER ═══ -->
-            <rect x="340" y="165" width="22" height="82" rx="2" fill="#C9DFF7" stroke="#4A6DA7" stroke-width="1"/>
-            <text x="351" y="210" text-anchor="middle" font-size="7" font-weight="700" fill="#2466A0" transform="rotate(-90 351 210)">AIR FILTER</text>
-            <text x="351" y="255" text-anchor="middle" font-size="7" fill="#5B6470">Filter</text>
-            <!-- D badge -->
-            <circle cx="340" cy="165" r="11" fill="#C9A227"/>
-            <text x="340" y="169.5" text-anchor="middle" font-size="12" font-weight="900" fill="#16181C">D</text>
-            <!-- Return air IN (hot return from right through D filter) -->
-            <line x1="546" y1="185" x2="364" y2="185" stroke="#C73B3B" stroke-width="1.3" marker-end="url(#arr-lr)"/>
-            <line x1="546" y1="205" x2="364" y2="205" stroke="#C73B3B" stroke-width="1.3" marker-end="url(#arr-lr)"/>
-            <line x1="546" y1="225" x2="364" y2="225" stroke="#C73B3B" stroke-width="1.3" marker-end="url(#arr-lr)"/>
-            <text x="549" y="179" font-size="6" fill="#C73B3B">HOT</text>
-            <text x="549" y="188" font-size="6" fill="#C73B3B">RETURN</text>
-            <text x="549" y="197" font-size="6" fill="#C73B3B">AIR IN</text>
-            <!-- Cold supply OUT (left, from fan) -->
-            <line x1="13" y1="188" x2="3" y2="188" stroke="#4A90D9" stroke-width="1.3" marker-end="url(#arr-lb)"/>
-            <line x1="13" y1="207" x2="3" y2="207" stroke="#4A90D9" stroke-width="1.3" marker-end="url(#arr-lb)"/>
-            <line x1="13" y1="226" x2="3" y2="226" stroke="#4A90D9" stroke-width="1.3" marker-end="url(#arr-lb)"/>
-            <text x="1" y="177" font-size="6" fill="#4A90D9">COLD</text>
-            <text x="0" y="185" font-size="6" fill="#4A90D9">SUPPLY</text>
-            <text x="1" y="193" font-size="6" fill="#4A90D9">AIR OUT</text>
-          </svg>
+          <svg viewBox="0 0 700 346" width="100%" xmlns="http://www.w3.org/2000/svg" style="display:block;min-width:560px;height:auto" font-family="Inter,Arial,sans-serif" role="img" aria-label="AC system diagram: outdoor unit above, indoor AHU unit below, parts A to G">
+<defs><marker id="m-hot" markerWidth="4" markerHeight="4" refX="3.2" refY="2" orient="auto"><path d="M0,0 L4,2 L0,4 Z" fill="#B42318"/></marker><marker id="m-cold" markerWidth="4" markerHeight="4" refX="3.2" refY="2" orient="auto"><path d="M0,0 L4,2 L0,4 Z" fill="#1A5FBF"/></marker><marker id="m-air" markerWidth="4" markerHeight="4" refX="3.2" refY="2" orient="auto"><path d="M0,0 L4,2 L0,4 Z" fill="#3F4854"/></marker></defs>
+<rect x="0" y="0" width="700" height="160" rx="4" fill="#EEF5FF"/>
+<rect x="0" y="164" width="700" height="182" rx="4" fill="#EDF7F1"/>
+<line x1="0" y1="162" x2="700" y2="162" stroke="#6B7280" stroke-width="1.5" stroke-dasharray="6,4"/>
+<rect x="518" y="8" width="170" height="24" rx="12" fill="#16181C"/><text x="603" y="25" text-anchor="middle" font-size="13" font-weight="800" fill="#fff" letter-spacing=".06em">OUTDOOR UNIT</text>
+<rect x="484" y="170" width="204" height="24" rx="12" fill="#16181C"/><text x="586" y="187" text-anchor="middle" font-size="13" font-weight="800" fill="#fff" letter-spacing=".06em">INDOOR UNIT (AHU)</text>
+<rect x="106" y="44" width="80" height="80" rx="4" fill="#C8DEF7" stroke="#3A6DAA" stroke-width="2"/>
+<rect x="120" y="60" width="52" height="38" rx="2" fill="#9ABDE0" stroke="#3A6DAA" stroke-width="1.2"/>
+<ellipse cx="146" cy="60" rx="26" ry="7" fill="#A8C8E8" stroke="#3A6DAA" stroke-width="1.2"/>
+<ellipse cx="146" cy="98" rx="26" ry="7" fill="#7FAED8" stroke="#3A6DAA" stroke-width="1.2"/>
+<text x="146" y="117" text-anchor="middle" font-size="10.5" font-weight="800" fill="#14365F" >COMPRESSOR</text>
+<rect x="194" y="74" width="48" height="28" rx="3" fill="#2E7D32" stroke="#1B5E20" stroke-width="1.2"/>
+<text x="218" y="87" text-anchor="middle" font-size="11" font-weight="900" fill="#fff" >PCB</text><text x="218" y="98" text-anchor="middle" font-size="7.5" font-weight="800" fill="#fff" >OUTDOOR</text>
+<rect x="194" y="108" width="16" height="28" rx="3" fill="#E8EAF6" stroke="#5C6BC0" stroke-width="1.4"/>
+<line x1="198" y1="108" x2="198" y2="136" stroke="#5C6BC0" stroke-width=".8"/><line x1="203" y1="108" x2="203" y2="136" stroke="#5C6BC0" stroke-width=".8"/>
+<text x="216" y="126" text-anchor="start" font-size="10" font-weight="800" fill="#14365F" >CAP</text>
+<circle class="dgb F" cx="106" cy="44" r="15" stroke="#fff" stroke-width="2"/><text class="dgt F" x="106" y="49.5" text-anchor="middle" font-size="16" font-weight="900">F</text>
+<path d="M186 64 H287" fill="none" stroke="#B42318" stroke-width="3" marker-end="url(#m-hot)"/>
+<text x="238" y="57" text-anchor="middle" font-size="9.5" font-weight="800" fill="#B42318" >HOT GAS</text>
+<line x1="252" y1="108" x2="287" y2="108" stroke="#3F4854" stroke-width="3" marker-end="url(#m-air)"/><line x1="252" y1="128" x2="287" y2="128" stroke="#3F4854" stroke-width="3" marker-end="url(#m-air)"/>
+<text x="270" y="146" text-anchor="middle" font-size="9.5" font-weight="800" fill="#3F4854" >AIR IN</text>
+<rect x="291" y="30" width="194" height="112" rx="4" fill="#C8DEF7" stroke="#3A6DAA" stroke-width="2"/>
+<ellipse cx="388" cy="42" rx="56" ry="11" fill="#A8C8E8" stroke="#3A6DAA" stroke-width="1.2"/>
+<text x="388" y="46" text-anchor="middle" font-size="11" font-weight="800" fill="#14365F" >CONDENSER FAN</text>
+<path d="M297 68 H473 Q485 68 485 79 Q485 90 473 90 H297 Q291 90 291 101 Q291 112 297 112 H473 Q485 112 485 123" fill="none" stroke="#B42318" stroke-width="3"/>
+<text x="388" y="136" text-anchor="middle" font-size="11.5" font-weight="800" fill="#14365F" >CONDENSER COIL</text>
+<circle cx="506" cy="52" r="18" fill="#E8EAF6" stroke="#5C6BC0" stroke-width="2"/>
+<text x="506" y="52" text-anchor="middle" font-size="13" font-weight="900" fill="#283593" >M</text><text x="506" y="63" text-anchor="middle" font-size="7.5" font-weight="800" fill="#283593" >MOTOR</text>
+<circle class="dgb G" cx="291" cy="30" r="15" stroke="#fff" stroke-width="2"/><text class="dgt G" x="291" y="35.5" text-anchor="middle" font-size="16" font-weight="900">G</text>
+<line x1="489" y1="88" x2="534" y2="88" stroke="#B42318" stroke-width="3" marker-end="url(#m-hot)"/><line x1="489" y1="108" x2="534" y2="108" stroke="#B42318" stroke-width="3" marker-end="url(#m-hot)"/><line x1="489" y1="128" x2="534" y2="128" stroke="#B42318" stroke-width="3" marker-end="url(#m-hot)"/>
+<text x="544" y="104" text-anchor="start" font-size="12" font-weight="800" fill="#B42318" >HOT AIR OUT</text><text x="544" y="119" text-anchor="start" font-size="11" font-weight="800" fill="#B42318" >— OUTDOOR</text>
+<path d="M388 142 V150" fill="none" stroke="#B42318" stroke-width="2" stroke-dasharray="4,3"/>
+<rect x="375" y="150" width="26" height="22" rx="5" fill="#FFF8E1" stroke="#F9A825" stroke-width="2"/>
+<text x="388" y="165" text-anchor="middle" font-size="8.5" font-weight="900" fill="#9A3412" >FDR</text>
+<path d="M388 172 V208 H420 V213" fill="none" stroke="#B42318" stroke-width="2.2" stroke-dasharray="5,3" marker-end="url(#m-hot)"/>
+<text x="398" y="190" text-anchor="start" font-size="9.5" font-weight="800" fill="#B42318" >LIQUID LINE</text>
+<circle class="dgb E" cx="360" cy="161" r="13" stroke="#fff" stroke-width="2"/><text class="dgt E" x="360" y="166.5" text-anchor="middle" font-size="14" font-weight="900">E</text>
+<path d="M310 232 H306 V152 H146 V128" fill="none" stroke="#1A5FBF" stroke-width="2.2" stroke-dasharray="5,3" marker-end="url(#m-cold)"/>
+<text x="226" y="147" text-anchor="middle" font-size="9.5" font-weight="800" fill="#1A5FBF" >SUCTION</text>
+<rect x="106" y="200" width="540" height="130" rx="4" fill="none" stroke="#3A6DAA" stroke-width="2"/>
+<rect x="112" y="216" width="50" height="84" rx="3" fill="#C8E6C9" stroke="#2E7D32" stroke-width="1.8"/>
+<line x1="120" y1="232" x2="154" y2="232" stroke="#4CAF50" stroke-width=".9" opacity=".7"/>
+<line x1="120" y1="246" x2="154" y2="246" stroke="#4CAF50" stroke-width=".9" opacity=".7"/>
+<line x1="120" y1="260" x2="154" y2="260" stroke="#4CAF50" stroke-width=".9" opacity=".7"/>
+<line x1="120" y1="274" x2="154" y2="274" stroke="#4CAF50" stroke-width=".9" opacity=".7"/>
+<line x1="128" y1="232" x2="128" y2="274" stroke="#4CAF50" stroke-width=".9" opacity=".7"/>
+<line x1="140" y1="232" x2="140" y2="274" stroke="#4CAF50" stroke-width=".9" opacity=".7"/>
+<text x="137" y="288" text-anchor="middle" font-size="9" font-weight="900" fill="#1B5E20" >INDOOR</text><text x="137" y="298" text-anchor="middle" font-size="9" font-weight="900" fill="#1B5E20" >PCB</text>
+<circle class="dgb A" cx="112" cy="216" r="15" stroke="#fff" stroke-width="2"/><text class="dgt A" x="112" y="221.5" text-anchor="middle" font-size="16" font-weight="900">A</text>
+<rect x="168" y="216" width="134" height="92" rx="3" fill="#C0E0F8" stroke="#4A6DA7" stroke-width="1.4"/>
+<circle cx="235" cy="262" r="32" fill="#E4F2FF" stroke="#4A6DA7" stroke-width="1.8"/>
+<line x1="235" y1="232" x2="235" y2="292" stroke="#4A6DA7" stroke-width="1" opacity=".45"/><line x1="205" y1="262" x2="265" y2="262" stroke="#4A6DA7" stroke-width="1" opacity=".45"/>
+<line x1="214" y1="241" x2="256" y2="283" stroke="#4A6DA7" stroke-width="1" opacity=".45"/><line x1="256" y1="241" x2="214" y2="283" stroke="#4A6DA7" stroke-width="1" opacity=".45"/>
+<text x="235" y="259" text-anchor="middle" font-size="9.5" font-weight="800" fill="#14365F" >FAN</text><text x="235" y="271" text-anchor="middle" font-size="9.5" font-weight="800" fill="#14365F" >BLOWER</text>
+<circle cx="281" cy="236" r="17" fill="#E8EAF6" stroke="#5C6BC0" stroke-width="1.8"/>
+<text x="281" y="236" text-anchor="middle" font-size="11" font-weight="900" fill="#283593" >M</text><text x="281" y="246" text-anchor="middle" font-size="7" font-weight="800" fill="#283593" >MOTOR</text>
+<rect x="284" y="262" width="14" height="26" rx="3" fill="#E8EAF6" stroke="#5C6BC0" stroke-width="1.3"/>
+<text x="291" y="302" text-anchor="middle" font-size="9.5" font-weight="800" fill="#14365F" >CAP</text>
+<circle class="dgb B" cx="168" cy="216" r="15" stroke="#fff" stroke-width="2"/><text class="dgt B" x="168" y="221.5" text-anchor="middle" font-size="16" font-weight="900">B</text>
+<rect x="310" y="216" width="132" height="92" rx="3" fill="#B8D8F7" stroke="#2466A0" stroke-width="2"/>
+<path d="M316 232 H436 Q442 232 442 244 Q442 256 436 256 H316 Q310 256 310 268 Q310 280 316 280 H436 Q442 280 442 292" fill="none" stroke="#1A5FBF" stroke-width="3"/>
+<text x="376" y="322" text-anchor="middle" font-size="11.5" font-weight="800" fill="#14365F" >Evaporator Coil</text>
+<circle class="dgb C" cx="310" cy="216" r="15" stroke="#fff" stroke-width="2"/><text class="dgt C" x="310" y="221.5" text-anchor="middle" font-size="16" font-weight="900">C</text>
+<rect x="450" y="216" width="26" height="92" rx="3" fill="#C9DFF7" stroke="#4A6DA7" stroke-width="1.4"/>
+<text x="463" y="262" text-anchor="middle" font-size="10" font-weight="800" fill="#14365F" transform="rotate(-90 463 262)" dominant-baseline="middle">AIR FILTER</text>
+<text x="463" y="322" text-anchor="middle" font-size="11.5" font-weight="800" fill="#14365F" >Filter</text>
+<circle class="dgb D" cx="450" cy="216" r="15" stroke="#fff" stroke-width="2"/><text class="dgt D" x="450" y="221.5" text-anchor="middle" font-size="16" font-weight="900">D</text>
+<text x="640" y="233" text-anchor="end" font-size="12" font-weight="800" fill="#B42318" >WARM RETURN AIR</text><text x="640" y="247" text-anchor="end" font-size="11" font-weight="800" fill="#B42318" >— INDOOR</text>
+<line x1="640" y1="262" x2="482" y2="262" stroke="#B42318" stroke-width="3" marker-end="url(#m-hot)"/>
+<line x1="640" y1="280" x2="482" y2="280" stroke="#B42318" stroke-width="3" marker-end="url(#m-hot)"/>
+<line x1="640" y1="298" x2="482" y2="298" stroke="#B42318" stroke-width="3" marker-end="url(#m-hot)"/>
+<line x1="106" y1="240" x2="78" y2="240" stroke="#1A5FBF" stroke-width="3" marker-end="url(#m-cold)"/>
+<line x1="106" y1="262" x2="78" y2="262" stroke="#1A5FBF" stroke-width="3" marker-end="url(#m-cold)"/>
+<line x1="106" y1="284" x2="78" y2="284" stroke="#1A5FBF" stroke-width="3" marker-end="url(#m-cold)"/>
+<text x="4" y="252" text-anchor="start" font-size="10.5" font-weight="800" fill="#1A5FBF" >COLD AIR</text><text x="4" y="265" text-anchor="start" font-size="10.5" font-weight="800" fill="#1A5FBF" >SUPPLY</text><text x="4" y="278" text-anchor="start" font-size="10" font-weight="800" fill="#1A5FBF" >— INDOOR</text>
+</svg>
         </div>
         <div class="ow-legend-panel">
           <div class="ow-legend-hd">Parts A–G — Fixed Reference Template</div>
