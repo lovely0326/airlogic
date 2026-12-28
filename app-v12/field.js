@@ -1549,11 +1549,20 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
 
   // ---------- loading feedback ----------
   const skeletonHTML = `<div class="skeleton"><div class="skel w40"></div><div class="skel h48"></div><div class="skel"></div><div class="skel w60"></div></div>`;
+  // ---------- launch splash (shared design-system component .boot) ----------
+  const SPLASH_MIN = 1500;   // ms the splash stays at least; if the app is not ready by then, the bar keeps moving until it is
+  let splashT0 = 0;          // initial launch counts from page start
+  function showSplash() {
+    const old = document.getElementById("boot-splash"); if (old) old.remove();
+    const s = document.createElement("div"); s.id = "boot-splash"; s.className = "boot"; s.setAttribute("role", "status"); s.setAttribute("aria-label", "Starting AirLogic");
+    s.innerHTML = '<img class="boot-logo" src="logo.png" alt=""><div class="boot-name">AirLogic <span>v1.2</span></div><div class="boot-bar"><i></i></div>';
+    (document.querySelector(".app") || document.body).appendChild(s); splashT0 = performance.now();
+  }
   function hideSplash() {
     const s = document.getElementById("boot-splash");
-    if (!s || s.classList.contains("gone")) return;
-    s.classList.add("gone");
-    setTimeout(() => s.remove(), 300);
+    if (!s || s.classList.contains("gone") || s.dataset.leaving) return;
+    s.dataset.leaving = "1";
+    setTimeout(() => { s.classList.add("gone"); setTimeout(() => s.remove(), 300); }, Math.max(0, SPLASH_MIN - (performance.now() - splashT0)));
   }
   function busy(el, label = "Working…") {
     if (!el || el.dataset.busy) return () => {};
@@ -2619,6 +2628,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       if (navigator.onLine) await air.sync("signout");
       const s = air.status();
       if ((s.pending || s.conflicts) && !confirm(`${s.pending + s.conflicts} change${s.pending + s.conflicts > 1 ? "s have" : " has"} not reached the website. Signing out will delete ${s.pending + s.conflicts > 1 ? "them" : "it"} from this phone. Sign out anyway?`)) return;
+      showSplash();
       await sb.auth.signOut();
       await air.reset();
       st.user = null; st.tab = "jobs"; st.jobId = null; st.reviewId = null; st.formVisit = null; st.formJob = null; st.histClient = null; st.histSub = null; st.histQ = ""; st.histReport = null; st.histView = "equipment"; st.histFrom = st.histTo = ""; st.histOpen = null; st.histShut = []; st.histScroll = 0; st.histFetched = false; st.ad = null;
@@ -2645,6 +2655,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
         sb.auth.signInWithPassword({ email: document.getElementById("em").value.trim(), password: document.getElementById("pw").value })
       );
       if (error) { document.getElementById("lm").textContent = error.message; return; }
+      showSplash();
       start();
     };
   }
