@@ -134,6 +134,7 @@
     formVisit: null, formJob: null,   // unit form: visit id + service job id (ids, not list positions, so a background sync cannot shift them)
     equip: null,
     histSection: null, site: 0, unitsScrollTop: 0,
+    histView: "equipment", histFrom: "", histTo: "", histOpen: null, histShut: [], histScroll: 0, histFetched: false,   // History tab: kept so Back shows the same list
     user: null,       // { id, email, role, name }
     jobFilter: "today", jobFilterPicked: false, jobQuery: "", jobFrom: "", jobTo: "", jobsScroll: 0, jobScrollReset: false,
     fdDirty: false, fdSaved: false,   // the open unit's findings: typed but not saved / saved this visit to the screen
@@ -964,21 +965,23 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   // How many finished visits each unit has had and when the latest was. Only real saved visits are counted.
   async function fetchUnitVisitCounts(ids) {
     if (!navigator.onLine || !ids.length) return null;
-    const counts = {}, last = {};
+    const counts = {}, last = {}, past = {};
     for (let i = 0; i < ids.length; i += 40) {
-      const { data, error } = await sb.from("service_jobs").select("equipment_id, service_visits(state, visit_date)").in("equipment_id", ids.slice(i, i + 40)).limit(5000);
+      const { data, error } = await sb.from("service_jobs").select("equipment_id, service_visits(id, state, visit_date, reference)").in("equipment_id", ids.slice(i, i + 40)).limit(5000);
       if (error) return null;
       (data || []).forEach((j) => {
         const v = j.service_visits;
         if (!v || !PAST.includes(v.state)) return;
         counts[j.equipment_id] = (counts[j.equipment_id] || 0) + 1;
+        (past[j.equipment_id] = past[j.equipment_id] || []).push({ id: v.id, d: v.visit_date, ref: v.reference });
         if (v.visit_date && (!last[j.equipment_id] || new Date(v.visit_date) > new Date(last[j.equipment_id]))) last[j.equipment_id] = v.visit_date;
       });
     }
-    ids.forEach((id) => { counts[id] = counts[id] || 0; if (!(id in last)) last[id] = null; });
+    ids.forEach((id) => { counts[id] = counts[id] || 0; if (!(id in last)) last[id] = null; past[id] = past[id] || []; });
+    await kvSet("unitVisits", { ...((await kvGet("unitVisits")) || {}), ...past });
     await kvSet("unitCounts", { ...((await kvGet("unitCounts")) || {}), ...counts });
     await kvSet("unitLast", { ...((await kvGet("unitLast")) || {}), ...last });
-    return { counts, last };
+    return { counts, last, past };
   }
   const visitsLabel = (n) => (n == null ? "…" : n === 0 ? "No visits yet" : `${n} ${n === 1 ? "visit" : "visits"}`);
   const fmtDay = (s) => { const d = s ? new Date(s) : null; return d && !isNaN(d) ? d.toLocaleDateString("en", { month: "short", day: "numeric", year: "numeric" }) : ""; };
@@ -1000,26 +1003,58 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   const histHit = (u, q) => [u.eq.name, u.eq.model, u.eq.serial_number, u.eq.equipment_brands?.name].some((s) => String(s || "").toLowerCase().includes(q));
   const histServe = (eq) => (eq.serial_number ? "···" + String(eq.serial_number).slice(-4) : eq.model || "No serial number");
 
-  // Which client is showing, plus the pieces of the screen that depend on search and room filters.
+  const HX = {
+    clock: JI('<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 4v4h4M12 8v4.5l3 1.8"/>'),
+    site: JI('<path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 9h4a1 1 0 0 1 1 1v11M3 21h18M8 8h3M8 12h3M8 16h3"/>'),
+    down: JI('<path d="m6 9 6 6 6-6"/>'),
+    search: JI('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>'),
+    filter: JI('<path d="M4 5h16l-6 7v6l-4 2v-8z"/>'),
+    pin: JI('<path d="M12 21s-7-6-7-11.5a7 7 0 0 1 14 0C19 15 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>'),
+    doc: JI('<path d="M6 3h9l3 3v15H6zM9 11h6M9 15h6"/>'),
+  };
+  const nUnits = (n) => `${n} ${n === 1 ? "Unit" : "Units"}`;
+  const histName = (eq) => [eq.equipment_brands?.name, eq.model].filter(Boolean).join(" ") || eq.name || "Unit";
+  const histSN = (eq) => "SN: " + (eq.serial_number ? String(eq.serial_number).slice(-4) : "—");
+  // Past visits of one unit: what was last downloaded, plus finished visits already on this phone.
+  const unitPast = (d, id) => {
+    const m = new Map((d.info.past?.[id] || []).map((v) => [v.id, v]));
+    d.phone.forEach((x) => { if (PAST.includes(x.visit.state) && x.jobs.some((j) => j.equipment?.id === id)) m.set(x.visit.id, { id: x.visit.id, d: x.visit.visit_date, ref: x.visit.reference }); });
+    return [...m.values()];
+  };
+  const inRange = (date) => {
+    if (!st.histFrom && !st.histTo) return true;
+    if (!date) return false;
+    const day = ymd(new Date(date));
+    return (!st.histFrom || day >= st.histFrom) && (!st.histTo || day <= st.histTo);
+  };
+  const histFilterCount = () => (st.histSub ? 1 : 0) + (st.histFrom || st.histTo ? 1 : 0);
+
+  // Which client is showing, and what its search and filters leave.
   function histState(d) {
     const clients = [...new Set(d.units.map((u) => u.client))].sort((a, b) => a.localeCompare(b));
-    // Clients that have service history come first, so the picker opens on a site that has something to show.
+    // Clients that have service history come first, so the screen opens on a site that has something to show.
     const withHistory = (c) => d.units.filter((u) => u.client === c && (d.info.counts?.[u.eq.id] || 0) > 0).length;
     clients.sort((a, b) => withHistory(b) - withHistory(a) || a.localeCompare(b));
     const cur = clients.includes(st.histClient) ? st.histClient : clients[0];
     const mineAll = d.units.filter((u) => u.client === cur);
     const subs = [...new Set(mineAll.map((u) => u.sub))].sort((a, b) => a.localeCompare(b));
-    const sub = subs.includes(st.histSub) ? st.histSub : null;
-    return { clients, cur, mineAll, subs, sub, q: String(st.histQ || "").trim().toLowerCase() };
+    if (st.histSub && !subs.includes(st.histSub)) st.histSub = null;
+    const q = String(st.histQ || "").trim().toLowerCase();
+    return { clients, cur, mineAll, subs, sub: st.histSub, q };
   }
-  function histChipsHtml(s) {
-    if (s.subs.length < 2) return "";
-    return [`<button class="ur-chip h-chip ${s.sub ? "" : "on"}" data-hist-sub="">All Locations</button>`, ...s.subs.map((x) => `<button class="ur-chip h-chip ${s.sub === x ? "on" : ""}" data-hist-sub="${esc(x)}">${esc(x)}</button>`)].join("");
+  function histUnitRow(d, eq) {
+    const n = d.info.counts?.[eq.id] ?? (unitPast(d, eq.id).length || null);
+    const last = d.info.last?.[eq.id] || unitPast(d, eq.id).map((v) => v.d).filter(Boolean).sort().pop();
+    return `<button type="button" class="hx-row" data-hist-unit="${esc(eq.id)}"><span class="hx-ic">${HI.ac}</span>
+      <span class="hx-main"><b>${esc(histName(eq))}</b><small>${esc(histSN(eq))}</small></span>
+      <span class="hx-last"><small>Last service</small><b>${esc(fmtDay(last) || "—")}</b></span>
+      <span class="hx-badge" title="${esc(visitsLabel(n))}">${HX.doc}${n == null ? "…" : n}<span class="hx-word">${n === 1 ? "Visit" : "Visits"}</span></span><span class="hx-go">${HI.chev}</span></button>`;
   }
-  function histListHtml(d, s) {
+  function histEquipmentHtml(d, s) {
     let mine = s.mineAll;
     if (s.sub) mine = mine.filter((u) => u.sub === s.sub);
     if (s.q) mine = mine.filter((u) => histHit(u, s.q));
+    if (st.histFrom || st.histTo) mine = mine.filter((u) => unitPast(d, u.eq.id).some((v) => inRange(v.d)) || inRange(d.info.last?.[u.eq.id]));
     // Same search in the other clients, so a unit that lives somewhere else is easy to find.
     let other = "";
     if (s.q) {
@@ -1027,63 +1062,141 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       d.units.filter((u) => u.client !== s.cur && histHit(u, s.q)).forEach((u) => by.set(u.client, (by.get(u.client) || 0) + 1));
       if (by.size) other = `<div class="h-other">Also found in: ${[...by].map(([c, n]) => `<button class="h-goto" data-hist-goto="${esc(c)}">${esc(c)} (${n})</button>`).join("")}</div>`;
     }
-    if (!mine.length) return `<div class="notice">${s.q ? `No equipment matches “${esc(st.histQ.trim())}” here.` : "No equipment in this location."}</div>${other}`;
+    if (!mine.length) return `<div class="notice">${s.q ? `No equipment matches “${esc(st.histQ.trim())}”.` : "No equipment for these filters."}</div>${other}`;
     const bySub = new Map();
     mine.forEach((u) => { if (!bySub.has(u.sub)) bySub.set(u.sub, []); bySub.get(u.sub).push(u); });
-    const groups = [...bySub].sort((a, b) => a[0].localeCompare(b[0])).map(([sub, list]) =>
-      `<section class="h-grp"><div class="h-grp-hd"><span>${esc(sub.toUpperCase())}</span><span>${list.length} ${list.length === 1 ? "device" : "devices"}</span></div>` +
-      list.sort((a, b) => String(a.eq.name).localeCompare(String(b.eq.name), undefined, { numeric: true })).map(({ eq }) => {
-        const n = d.info.counts?.[eq.id], last = d.info.last?.[eq.id];
-        return `<button class="h-row" data-hist-unit="${esc(eq.id)}"><span class="h-ic">${HI.ac}</span>
-          <span class="h-main"><b>${esc(eq.name)}</b><small>${esc(histServe(eq))}</small></span>
-          <span class="h-meta"><b>${esc(visitsLabel(n))}</b>${n ? `<small>${esc(fmtDay(last))}</small>` : ""}</span><span class="h-chev">${HI.chev}</span></button>`;
-      }).join("") + `</section>`).join("");
-    return groups + other;
+    const names = [...bySub.keys()].sort((a, b) => a.localeCompare(b));
+    // While searching or filtering every group is open, so no match is hidden; otherwise the first one is.
+    const narrowed = s.q || histFilterCount();
+    const isOpen = (sub) => (narrowed ? !st.histShut.includes(sub) : st.histOpen ? st.histOpen.includes(sub) : sub === names[0]);
+    return names.map((sub) => {
+      const list = bySub.get(sub).sort((a, b) => histName(a.eq).localeCompare(histName(b.eq), undefined, { numeric: true }) || String(a.eq.serial_number || "").localeCompare(String(b.eq.serial_number || "")));
+      const open = isOpen(sub);
+      return `<section class="hx-grp${open ? " open" : ""}"><button type="button" class="hx-grp-hd" data-hist-grp="${esc(sub)}" aria-expanded="${open}"><span class="hx-pin">${HX.pin}</span><b>${esc(sub)}</b><span class="hx-count">${nUnits(list.length)}</span><span class="hx-caret">${HX.down}</span></button>
+        ${open ? `<div class="hx-rows">${list.map((u) => histUnitRow(d, u.eq)).join("")}</div>` : ""}</section>`;
+    }).join("") + other;
   }
+  // Past visits of the selected client, newest first, built from its units' visit records.
+  function histVisitList(d, s) {
+    const by = new Map();
+    s.mineAll.forEach((u) => unitPast(d, u.eq.id).forEach((v) => {
+      if (!by.has(v.id)) by.set(v.id, { ...v, units: [] });
+      by.get(v.id).units.push(u);
+    }));
+    return [...by.values()].filter((v) => inRange(v.d)
+      && (!s.sub || v.units.some((u) => u.sub === s.sub))
+      && (!s.q || v.units.some((u) => histHit(u, s.q)) || String(v.ref || "").toLowerCase().includes(s.q)))
+      .sort((a, b) => new Date(b.d || 0) - new Date(a.d || 0));
+  }
+  function histVisitsHtml(d, s) {
+    const list = histVisitList(d, s);
+    if (!list.length) {
+      const why = s.q || histFilterCount() ? "No visits match." : d.loading ? "Loading visits…" : !navigator.onLine && !d.info.past ? "Connect to the internet once to download the visit history." : "No past visits for this client yet.";
+      return `<div class="notice">${why}</div>`;
+    }
+    return `<div class="hx-grp">${list.map((v) => {
+      const locs = [...new Set(v.units.map((u) => u.sub))].sort((a, b) => a.localeCompare(b));
+      return `<button type="button" class="hx-row hx-visit" data-hist-open="${esc(v.id)}"><span class="hx-ic">${JIC.cal}</span>
+        <span class="hx-main"><b>${esc(fmtDay(v.d) || "Date not recorded")}</b><small>${esc(locs.join(", "))}</small></span>
+        <span class="hx-badge">${nUnits(v.units.length)}</span><span class="hx-go">${HI.chev}</span></button>`;
+    }).join("")}</div>`;
+  }
+  const histListHtml = (d, s) => (st.histView === "visits" ? histVisitsHtml(d, s) : histEquipmentHtml(d, s));
   function historyView(visits, info, registry) {
-    const d = (st.histData = { units: historyUnits(visits, registry), info: info || {} });
+    const d = (st.histData = { units: historyUnits(visits, registry), info: info || {}, phone: visits, loading: navigator.onLine && !st.histFetched });
     if (!d.units.length) return `<div class="notice">No units on this phone yet. Connect to the internet and tap <b>Download</b>.</div>`;
     const s = histState(d);
-    return pageHd("History", "Past service visits for each unit") + `<div class="h-hd"><div class="h-hd-l"><div class="h-name">${esc(s.cur)}</div><div class="h-count" id="h-count">${s.mineAll.length} ${s.mineAll.length === 1 ? "device" : "devices"}</div></div>
-      ${s.clients.length > 1 ? `<div class="hc"><input type="text" class="hc-in" id="hc-in" role="combobox" aria-expanded="false" aria-controls="hc-list" autocomplete="off" placeholder="Search client or company" value="${esc(s.cur)}" aria-label="Client or company"><div class="hc-list" id="hc-list" role="listbox" hidden></div></div>` : ""}</div>
-      <div class="u-stick"><input id="h-search" class="u-search" type="search" placeholder="Search equipment or serial number" aria-label="Search equipment, model or serial number" autocomplete="off" enterkeyhint="search" value="${esc(st.histQ || "")}"></div>
-      <div class="ur-chips h-chips" id="h-chips">${histChipsHtml(s)}</div>
-      <div id="h-list">${histListHtml(d, s)}</div>`;
+    const tab = (id, label, ic) => `<button type="button" role="tab" class="hx-tab${st.histView === id ? " on" : ""}" aria-selected="${st.histView === id}" data-hist-view="${id}">${ic}${label}</button>`;
+    return `<div class="hx">
+      <div class="hx-hd"><span class="hx-hic">${HX.clock}</span><div><h1>History</h1><p>Service history per equipment</p></div></div>
+      <div class="hx-tabs" role="tablist">${tab("equipment", "Equipment", HI.ac)}${tab("visits", "Visits", JIC.cal)}</div>
+      <div class="hx-top">
+        <button type="button" class="hx-client" data-hist-client aria-haspopup="dialog"><span class="hx-cic">${HX.site}</span><b>${esc(s.cur)}</b><span class="hx-count">${nUnits(s.mineAll.length)}</span><span class="hx-caret">${HX.down}</span></button>
+        <div class="hx-find"><label class="hx-search">${HX.search}<input id="h-search" type="search" placeholder="${st.histView === "visits" ? "Search visits…" : "Search equipment…"}" aria-label="Search brand, model or serial number" autocomplete="off" enterkeyhint="search" value="${esc(st.histQ || "")}"></label>
+          <button type="button" class="hx-filter${histFilterCount() ? " on" : ""}" data-hist-filter aria-label="Filter by location and date">${HX.filter}<i ${histFilterCount() ? "" : "hidden"}>${histFilterCount()}</i></button></div>
+      </div>
+      <div class="hx-list" id="h-list">${histListHtml(d, s)}</div></div>`;
   }
-  // Redraw the rooms and the list when search or filters change, without touching the search box (so the keyboard stays up).
+  // Redraw only the list (and the filter mark), so the search box keeps the keyboard.
   function histRepaint() {
-    const d = st.histData; if (!d || !document.getElementById("h-list")) return;
-    const s = histState(d);
-    document.getElementById("h-chips").innerHTML = histChipsHtml(s);
-    document.getElementById("h-list").innerHTML = histListHtml(d, s);
+    const d = st.histData, box = document.getElementById("h-list"); if (!d || !box) return;
+    const s = histState(d), top = box.scrollTop;
+    box.innerHTML = histListHtml(d, s);
+    box.scrollTop = top;
+    const f = page.querySelector("[data-hist-filter]"), n = histFilterCount();
+    if (f) { f.classList.toggle("on", n > 0); const i = f.querySelector("i"); i.hidden = !n; i.textContent = n; }
     wireHistList();
-    const on = document.querySelector("#h-chips .h-chip.on"); if (on) on.scrollIntoView({ inline: "center", block: "nearest" });
   }
+  const histTop = () => { st.histScroll = 0; const box = document.getElementById("h-list"); if (box) box.scrollTop = 0; };
+  function histPickClient(name) { st.histClient = name; st.histSub = null; st.histOpen = null; st.histShut = []; st.histScroll = 0; render(); }
   function wireHistList() {
-    page.querySelectorAll("[data-hist-unit]").forEach((b) => b.onclick = () => openUnitSheet(lastVisits, b.dataset.histUnit));
-    page.querySelectorAll("[data-hist-sub]").forEach((b) => b.onclick = () => { st.histSub = b.dataset.histSub || null; histRepaint(); });
-    page.querySelectorAll("[data-hist-goto]").forEach((b) => b.onclick = () => { st.histClient = b.dataset.histGoto; st.histSub = null; render(); });
+    const keepClient = () => { st.histClient = histState(st.histData).cur; };   // a later refresh must not jump to another client
+    page.querySelectorAll("[data-hist-unit]").forEach((b) => b.onclick = () => { keepClient(); openUnitSheet(lastVisits, b.dataset.histUnit); });
+    page.querySelectorAll("[data-hist-open]").forEach((b) => b.onclick = () => { keepClient(); st.histReport = { visit: b.dataset.histOpen, unit: null }; render(); });
+    page.querySelectorAll("[data-hist-grp]").forEach((b) => b.onclick = () => {
+      keepClient();
+      const sub = b.dataset.histGrp, open = b.getAttribute("aria-expanded") === "true";
+      const shown = [...page.querySelectorAll('[data-hist-grp][aria-expanded="true"]')].map((x) => x.dataset.histGrp);
+      if (histState(st.histData).q || histFilterCount()) st.histShut = open ? [...st.histShut, sub] : st.histShut.filter((x) => x !== sub);
+      else st.histOpen = open ? shown.filter((x) => x !== sub) : [...shown, sub];
+      histRepaint();
+    });
+    page.querySelectorAll("[data-hist-goto]").forEach((b) => b.onclick = () => histPickClient(b.dataset.histGoto));
+  }
+  // A small bottom sheet used by the client selector and the filter button.
+  function histSheet(title, inner) {
+    closeSheet();
+    const wrap = document.createElement("div");
+    wrap.id = "hist-sheet"; wrap.className = "sheet-wrap";
+    wrap.style.bottom = (nav.hidden ? 0 : nav.offsetHeight) + "px";
+    wrap.innerHTML = `<div class="sheet-back" data-close-sheet></div><div class="sheet" role="dialog" aria-label="${title}"><div class="sheet-grip"></div>
+      <div class="sheet-hd"><b>${title}</b><button class="sheet-x" data-close-sheet aria-label="Close">✕</button></div>${inner}</div>`;
+    document.querySelector(".app").appendChild(wrap);
+    wrap.querySelectorAll("[data-close-sheet]").forEach((b) => b.onclick = () => closeSheet(true));
+    wireSheetSwipe(wrap);
+    return wrap;
+  }
+  function histClientSheet() {
+    const d = st.histData, s = histState(d);
+    const wrap = histSheet("Choose client", `<input class="u-search st-find" type="search" placeholder="Search client" aria-label="Search client" autocomplete="off" enterkeyhint="search">
+      <div class="st-none" hidden>No matching client.</div>
+      <div class="sheet-body">${s.clients.map((c) => `<button type="button" class="hx-opt${c === s.cur ? " on" : ""}" data-hc="${esc(c)}"><b>${esc(c)}</b><span class="hx-count">${nUnits(d.units.filter((u) => u.client === c).length)}</span></button>`).join("")}</div>`);
+    wrap.querySelector(".st-find").oninput = (e) => {
+      const t = e.target.value.trim().toLowerCase(); let n = 0;
+      wrap.querySelectorAll("[data-hc]").forEach((b) => { b.hidden = !b.dataset.hc.toLowerCase().includes(t); if (!b.hidden) n++; });
+      wrap.querySelector(".st-none").hidden = n > 0;
+    };
+    wrap.querySelectorAll("[data-hc]").forEach((b) => b.onclick = () => { closeSheet(); histPickClient(b.dataset.hc); });
+  }
+  function histFilterSheet() {
+    const s = histState(st.histData); st.histClient = s.cur;
+    const chip = (val, label) => `<button type="button" class="ur-chip${(st.histSub || "") === val ? " on" : ""}" data-hf-sub="${esc(val)}">${esc(label)}</button>`;
+    const wrap = histSheet("Filter", `<div class="sheet-body"><div class="sheet-title">Location</div><div class="hx-chips">${chip("", "All")}${s.subs.map((x) => chip(x, x)).join("")}</div>
+      <div class="sheet-title">${st.histView === "visits" ? "Visit date" : "Service date"}</div>
+      <div class="hx-dates"><label>From<input type="date" id="hf-from" value="${esc(st.histFrom)}"></label><label>To<input type="date" id="hf-to" value="${esc(st.histTo)}"></label></div>
+      <button type="button" class="hx-clear" id="hf-clear">Clear filters</button></div>`);
+    const apply = () => { st.histShut = []; histTop(); histRepaint(); };
+    const chips = () => wrap.querySelectorAll("[data-hf-sub]").forEach((b) => b.classList.toggle("on", b.dataset.hfSub === (st.histSub || "")));
+    wrap.querySelectorAll("[data-hf-sub]").forEach((b) => b.onclick = () => { st.histSub = b.dataset.hfSub || null; chips(); apply(); });
+    const from = wrap.querySelector("#hf-from"), to = wrap.querySelector("#hf-to");
+    const dates = (fromChanged) => {
+      st.histFrom = from.value; st.histTo = to.value;
+      if (st.histFrom && st.histTo && st.histFrom > st.histTo) { if (fromChanged) st.histTo = st.histFrom; else st.histFrom = st.histTo; from.value = st.histFrom; to.value = st.histTo; }
+      apply();
+    };
+    from.onchange = () => dates(true); to.onchange = () => dates(false);
+    wrap.querySelector("#hf-clear").onclick = () => { st.histSub = null; st.histFrom = st.histTo = ""; from.value = to.value = ""; chips(); apply(); };
   }
   function wireHistory() {
+    const box = document.getElementById("h-list"); if (!box) return;
     wireHistList();
-    const hin = document.getElementById("hc-in"), hl = document.getElementById("hc-list");
-    if (hin && hl) {
-      const all = histState(st.histData).clients, cur = hin.value;
-      const show = (q) => {
-        const t = q.trim().toLowerCase(), list = t ? all.filter((c) => c.toLowerCase().includes(t)) : all;
-        hl.innerHTML = list.length ? list.map((c) => `<button type="button" role="option" class="hc-opt${c === cur ? " on" : ""}" data-hc="${esc(c)}">${esc(c)}</button>`).join("") : `<div class="hc-none">No client matches “${esc(q.trim())}”</div>`;
-        hl.hidden = false; hin.setAttribute("aria-expanded", "true");
-      };
-      const hide = () => { hl.hidden = true; hin.setAttribute("aria-expanded", "false"); };
-      hin.onfocus = () => { hin.select(); show(""); };
-      hin.oninput = () => show(hin.value);
-      hl.onpointerdown = (e) => e.preventDefault();   // keep the keyboard up while picking
-      hl.onclick = (e) => { const b = e.target.closest("[data-hc]"); if (!b) return; hide(); hin.blur(); st.histClient = b.dataset.hc; st.histSub = null; st.histQ = ""; render(); };
-      hin.onblur = () => { hide(); hin.value = cur; };
-      hin.onkeydown = (e) => { if (e.key === "Enter") { const f = hl.querySelector("[data-hc]"); if (f) f.click(); } else if (e.key === "Escape") hin.blur(); };
-    }
+    box.scrollTop = st.histScroll || 0;
+    box.onscroll = () => { st.histScroll = box.scrollTop; };
+    page.querySelectorAll("[data-hist-view]").forEach((b) => b.onclick = () => { if (st.histView === b.dataset.histView) return; st.histView = b.dataset.histView; st.histClient = histState(st.histData).cur; st.histScroll = 0; render(); });
+    const c = page.querySelector("[data-hist-client]"); if (c) c.onclick = histClientSheet;
+    const f = page.querySelector("[data-hist-filter]"); if (f) f.onclick = histFilterSheet;
     const q = document.getElementById("h-search");
-    if (q) q.oninput = () => { st.histQ = q.value; histRepaint(); };
+    if (q) q.oninput = () => { st.histQ = q.value; st.histShut = []; histTop(); histRepaint(); };
   }
 
   // ---- Bottom sheet: one unit's past service visits ----
@@ -1211,7 +1324,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     return `<div class="wa-cmp"><div class="wa-cmp-hd">${esc(cj.equipment?.name || "Unit")} · ${esc(fmtDay(p.visit.visit_date))} against ${esc(fmtDay(d.visit.visit_date))}</div>${rows}<div class="wa-cmp-note">Orange means the reading or answer changed (numbers: more than 15%).</div></div>`;
   }
   function histReportHtml(d, unitId, prev) {
-    const back = `<button class="back" data-hist-back>← Back to unit history</button>`;
+    const back = `<button class="back" data-hist-back>← Back to ${unitId ? "unit history" : "visits"}</button>`;
     if (d.offline) return back + `<div class="notice">Opening a past service report needs an internet connection.</div>`;
     if (d.error) return back + `<div class="notice">Could not load this report. ${esc(d.error.message || "")}</div>`;
     const v = d.visit;
@@ -1239,8 +1352,8 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   }
   async function renderHistReport() {
     const id = st.histReport.visit, unit = st.histReport.unit;
-    const leave = async () => { st.histReport = null; await render(); openUnitSheet(lastVisits, unit); };
-    page.innerHTML = `<button class="back" data-hist-back>← Back to unit history</button><div class="notice">Loading service report…</div>`;
+    const leave = async () => { st.histReport = null; await render(); if (unit) openUnitSheet(lastVisits, unit); };
+    page.innerHTML = `<button class="back" data-hist-back>← Back to ${unit ? "unit history" : "visits"}</button><div class="notice">Loading service report…</div>`;
     page.querySelector("[data-hist-back]").onclick = leave;
     page.scrollTop = 0;
     let d; try { d = await fetchReport(id); } catch (e) { d = { error: e }; }
@@ -1248,7 +1361,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     page.innerHTML = histReportHtml(d, unit);
     wireGoAdd();
     page.querySelector("[data-hist-back]").onclick = leave;
-    if (d && d.visit) {
+    if (d && d.visit && unit) {
       const prev = await fetchPrevReport(unit, id);
       if (prev && st.histReport && st.histReport.visit === id && st.tab === "history") { const top = page.scrollTop; page.innerHTML = histReportHtml(d, unit, prev); wireGoAdd(); page.scrollTop = top; }
     }
@@ -2139,16 +2252,17 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     else if (st.tab === "units") { await renderUnitsArea(visits); return; }
     else if (st.tab === "history") {
       if (st.histReport) { await renderHistReport(); return; }
-      const cached = { counts: (await kvGet("unitCounts")) || {}, last: (await kvGet("unitLast")) || {} }, registry = (await kvGet("registry")) || [];
+      const cached = { counts: (await kvGet("unitCounts")) || {}, last: (await kvGet("unitLast")) || {}, past: await kvGet("unitVisits") }, registry = (await kvGet("registry")) || [];
       page.innerHTML = historyView(visits, cached, registry);
       wireHistory();
       const ids = [...new Set(historyUnits(visits, registry).map((u) => u.eq.id))];
       fetchUnitVisitCounts(ids).then((c) => {
-        if (!c || st.tab !== "history" || st.formJob != null || st.histReport || !st.histData) return;
-        st.histData.info = c;
-        if (st.histClient == null && !st.histQ) { page.innerHTML = historyView(visits, c, registry); wireHistory(); return; }   // first time: open on a client that has history
+        if (st.tab !== "history" || st.formJob != null || st.histReport || !st.histData) return;
+        st.histData.loading = false; st.histFetched = true;
+        if (c) st.histData.info = c;
+        if (c && st.histClient == null && !st.histQ) { page.innerHTML = historyView(visits, c, registry); wireHistory(); return; }   // first time: open on a client that has history
         histRepaint();
-      });
+      }).catch(() => { if (st.histData) { st.histData.loading = false; histRepaint(); } });
     }
     else if (st.tab === "adddel" && st.user) {
       page.innerHTML = st.ad ? adddelView(st.ad) : `${pageHd("Add / Delete")}<div class="notice">${navigator.onLine ? "Loading…" : "Connect to the internet to add or delete equipment."}</div>`;
@@ -2229,7 +2343,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     page.querySelectorAll("[data-markdone]").forEach((b) => b.onclick = () => withBusy(b, "Saving…", () => markUnitDone(b.dataset.markdone, true)));
     page.querySelectorAll("[data-reopen]").forEach((b) => b.onclick = () => markUnitDone(b.dataset.reopen, false));
     page.querySelectorAll("[data-jtab]").forEach((b) => b.onclick = () => { const top = page.scrollTop; const k = b.dataset.jtab; st.jdInfo = k === "info"; st.eqFilter = k === "pending" ? "pending" : "all"; render().then(() => { page.scrollTop = top; }); });
-    page.querySelectorAll("[data-jhist]").forEach((b) => b.onclick = () => { st.histClient = b.dataset.jhist; st.histSub = null; st.histQ = ""; st.tab = "history"; st.jobId = null; render(); });
+    page.querySelectorAll("[data-jhist]").forEach((b) => b.onclick = () => { st.histClient = b.dataset.jhist; st.histSub = null; st.histQ = ""; st.histView = "equipment"; st.histFrom = st.histTo = ""; st.histOpen = null; st.histShut = []; st.histScroll = 0; st.tab = "history"; st.jobId = null; render(); });
     page.querySelectorAll("[data-closeout-left]").forEach((b) => b.onclick = () => toast(`Mark the ${b.dataset.closeoutLeft} remaining unit${b.dataset.closeoutLeft === "1" ? "" : "s"} done first.`));
     page.querySelectorAll("[data-jfilter]").forEach((b) => b.onclick = () => { const top = page.scrollTop; st.eqFilter = b.dataset.jfilter; render().then(() => { page.scrollTop = top; }); });
     wireGoAdd();
@@ -2297,7 +2411,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       if ((s.pending || s.conflicts) && !confirm(`${s.pending + s.conflicts} change${s.pending + s.conflicts > 1 ? "s have" : " has"} not reached the website. Signing out will delete ${s.pending + s.conflicts > 1 ? "them" : "it"} from this phone. Sign out anyway?`)) return;
       await sb.auth.signOut();
       await air.reset();
-      st.user = null; st.tab = "jobs"; st.jobId = null; st.reviewId = null; st.formVisit = null; st.formJob = null; st.histClient = null; st.histSub = null; st.histQ = ""; st.histReport = null; st.ad = null;
+      st.user = null; st.tab = "jobs"; st.jobId = null; st.reviewId = null; st.formVisit = null; st.formJob = null; st.histClient = null; st.histSub = null; st.histQ = ""; st.histReport = null; st.histView = "equipment"; st.histFrom = st.histTo = ""; st.histOpen = null; st.histShut = []; st.histScroll = 0; st.histFetched = false; st.ad = null;
       nav.innerHTML = "";
       loginView();
     };

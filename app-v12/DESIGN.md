@@ -20,7 +20,7 @@ One look for the whole phone app. The styles live in `airlogic-ds.css`; the base
 - **Equipment rows** `.jd-ucard`: name, status text, `Mark Done` pill; filters `.jd-filter` (All, Pending, Completed).
 - **Action bar** `.jd-bar`: fixed above the tab bar (New Job, Close out). Small `+ Add` sits in the Equipment heading.
 - **Readings form** `.mk`: teal section band `.ph-title`, shaded sub-band `.ph-zone`, tight rows, number fields with unit only, save status `.mk-st` top right, step buttons `.ph-dot` (done green, current ringed, not done outlined).
-- **History** : list as other tabs; searchable client box `.hc`; comparison rows `.wa-cmp` (previous → this visit, orange if changed).
+- **History** `.hx`: fixed header, segmented tabs `.hx-tabs` (Equipment, Visits), one-row client selector `.hx-client`, search `.hx-search` with filter button `.hx-filter`, then only `.hx-list` scrolls. Location groups `.hx-grp`, compact rows `.hx-row`, count pills `.hx-count` / `.hx-badge`. Comparison rows `.wa-cmp` (previous → this visit, orange if changed).
 - **Tab bar** `nav.bottom`: Jobs, Review (senior only), Units, History, More.
 
 ## Rules for any new screen
