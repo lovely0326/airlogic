@@ -256,6 +256,46 @@
       return done(op);
     }
 
+    // ---- New Concern: the same open job the website's "+ New Concern" creates (one service_visits row). -----------------
+    // Saved on the phone first with its own id, sent when online. Sending it twice can't make a second record (same id).
+    const CONCERN_ROLES = ["manager", "senior_tech"];
+    async function concernRefresh() {
+      if (!isOnline() || !CONCERN_ROLES.includes((getUser() || {}).role)) return null;
+      let c = await sb.from("clients").select("id,name,address,is_new,active,created_at").order("name").limit(3000);
+      if (c.error && isMissingCol(c.error)) c = await sb.from("clients").select("id,name,address").order("name").limit(3000);
+      const t = await sb.from("profiles").select("id,full_name,role").in("role", ["tech", "senior_tech"]).order("full_name");
+      if (c.error || t.error) return null;
+      const ref = { at: now(), clients: (c.data || []).filter((x) => x.active !== false), techs: t.data || [] };
+      await store.kvSet("concernRef", ref); return ref;
+    }
+    async function concernSetup() { let r = null; try { r = await concernRefresh(); } catch (e) { r = null; } return r || (await store.kvGet("concernRef")) || null; }
+    async function createConcern(f) {
+      const me = getUser() || {};
+      if (!CONCERN_ROLES.includes(me.role)) throw new Error("Only a Senior Technician or Admin can create concerns.");
+      const clientId = f && f.client_id; if (!clientId) throw new Error("Choose the client this concern is for.");
+      const date = (f.date || "").trim(), time = (f.time || "").trim();
+      if ((date && !time) || (time && !date)) throw new Error("Set both a preferred date and time, or leave both empty.");
+      const seniorId = f.senior_id || null, fieldId = f.field_id || null, hasTech = Boolean(seniorId || fieldId);
+      if (f.assign && !hasTech) throw new Error("Choose a Senior or Field Technician to assign.");
+      if (hasTech && !(date && time)) throw new Error("Set the date and time so the job shows in the technician's phone.");
+      const at = date && time ? `${date}T${time}:00+08:00` : null, id = uuid();
+      const concern = { id, client_id: clientId, scheduled_at: at, senior_technician_id: seniorId, technician_id: fieldId, technician_name: f.field_name || null, has_tech: hasTech,
+        reference: "CP-" + new Date().toISOString().slice(2, 10).replace(/-/g, "") + "-" + uuid().replace(/-/g, "").slice(0, 4).toUpperCase(), created_by: me.id || null };
+      await putOp({ opId: "concern:" + id, type: "concern", concern, createdAt: now(), state: "pending", error: null });
+      touched(); return id;
+    }
+    async function pushConcern(op) {
+      const c = op.concern, at = c.scheduled_at, tech = c.has_tech;
+      const base = { id: c.id, reference: c.reference, client_id: c.client_id, service_details: "Existing Client Concern", scheduled_at: at, dispatch_status: tech ? "scheduled" : "unscheduled", state: "draft",
+        technician_id: c.technician_id, senior_technician_id: c.senior_technician_id, technician_name: c.technician_name, visit_date: at || c.created_at || now() };
+      const end = tech && at ? { scheduled_end_at: new Date(new Date(at).getTime() + 2 * 3600e3).toISOString() } : {};
+      const tries = [{ ...base, ...end, priority: "medium", request_details: "", assigned_at: tech ? now() : null }, { ...base, ...end, priority: "medium", request_details: "" }, { ...base, priority: "medium", request_details: "" }, base];
+      let w;
+      for (const row of tries) { w = await sb.from("service_visits").insert(row); if (!w.error || !isMissingCol(w.error)) break; }
+      if (w.error && w.error.code !== "23505") { if (isDenied(w.error)) return hold(op, "denied", "You are not allowed to create concerns."); throw w.error; }
+      return done(op);   // 23505 means this same concern already reached the server: never a duplicate
+    }
+
     // ---- Add Unit: put a saved unit (or a brand-new one) on the visit. Saved on the phone first, sent when online. --------
     async function addUnitToVisit(visitId, spec) {
       const s = await server(), x = findVisit(s, visitId); if (!x) return { ok: false, message: "Visit not found on the phone." };
@@ -619,6 +659,7 @@
           else if (op.type === "vjob") await pushVisitJob(op);
           else if (op.type === "unit") await pushUnit(op);
           else if (op.type === "uedit") await pushUnitEdit(op);
+          else if (op.type === "concern") await pushConcern(op);
           else await delOp(op.opId);
           if (getOp(op.opId) && op.state === "pending") { op.error = null; }
         } catch (e) {
@@ -770,6 +811,7 @@
           lastError = null;
           const pushError = await push();
           await pull();
+          concernRefresh().catch(() => {});   // keeps the client and technician lists ready for offline New Concern
           if (pushError) throw pushError;
           const open = ops.filter((o) => o.state !== "conflict").length, held = ops.filter((o) => o.state === "conflict").length;
           if (!open && !held) { lastSyncedAt = now(); await store.kvSet("lastSyncedAt", lastSyncedAt); retryStep = 0; }
@@ -834,7 +876,7 @@
     }
     async function reset() { clearT(retryHandle); clearT(debounceHandle); ops = []; lastSyncedAt = null; lastError = null; await store.clearAll(); emit(); }
 
-    return { saveVisitJob, addUnitToVisit, editUnit, unitCatalog, addClientUnits, addEquipmentToVisit, setAuto, init, view, saveQuotation, quoteSetup, setLine, saveFindings, saveJobFindings, setJobDone, jobSaveState, startVisit, submitVisit, addPhoto, sync, status, onChange, conflicts, resolve, reset, loadOps, _ops: () => ops.slice(), _caps: () => caps, UNKNOWN, LOCKED };
+    return { createConcern, concernSetup, saveVisitJob, addUnitToVisit, editUnit, unitCatalog, addClientUnits, addEquipmentToVisit, setAuto, init, view, saveQuotation, quoteSetup, setLine, saveFindings, saveJobFindings, setJobDone, jobSaveState, startVisit, submitVisit, addPhoto, sync, status, onChange, conflicts, resolve, reset, loadOps, _ops: () => ops.slice(), _caps: () => caps, UNKNOWN, LOCKED };
   }
 
   const api = { create, UNKNOWN, LOCKED, FIELDS, JOB_FIELDS };

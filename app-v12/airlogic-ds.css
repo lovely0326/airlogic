@@ -334,3 +334,8 @@ nav.bottom button.on { color: var(--brand); }
 .jchat-finish { width: 100%; }
 .jchat-finish .jchat-av { background: var(--brand); color: var(--card); }
 .jchat-finish.off { opacity: .45; }
+
+/* New Concern form: two fields side by side, stacked actions */
+.nc-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.nc-btns { display: grid; gap: 10px; margin: 4px 0 12px; }
+.nc-btns .btn { width: 100%; }

@@ -126,6 +126,7 @@
     tab: "jobs",
     ad: null,         // Add/Delete tab data
     newJob: null,     // "+ New Service Job" screen
+    concern: null,    // "New Concern" screen { data, client, senior, field, date, time }
     vjobs: null,      // "Add Job" screen: jobs added under one visit { visitId, edit: null | "new" | id }
     uedit: null,      // edit a unit added from the phone { visitId, jobId }
     addEq: null,      // "+ Add Equipment" screen: { visitId, mode: "saved" | "new", data }
@@ -874,6 +875,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       <div class="st-me"><span class="st-av">${esc(initials)}</span>${setText(esc(name), esc([roleLabel, st.user?.email].filter(Boolean).join(" · ")))}</div>
       ${confl ? `<div class="cf-list"><div class="cf-hd">Needs your decision</div>${confl}</div>` : ""}
       <div class="st-sec">Job tools</div>
+      ${canConcern() ? setRow('data-newconcern="1"', "visit", "New concern", "Client, technicians and schedule", GO) : ""}
       ${setRow('data-tool="job"', "job", "Add job", "Choose the client job first", GO)}
       ${st.user ? setRow('data-tool="unit"', "unit", "Add unit", "Choose the client job first", GO) : ""}
       ${setRow('data-tool="quote"', "quote", "Quotation", "Choose the client job first", GO)}
@@ -1908,11 +1910,11 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     page.innerHTML = `${head}<div class="title">Jobs on this visit</div><div class="sub" style="margin:0 2px 10px">${esc(c.name || "")} · ${esc(x.visit.reference || "")}</div>
       ${rows || `<div class="notice">No jobs added to this visit yet.</div>`}
       ${locked ? `<div class="notice">This visit is locked, so jobs can't be added.</div>` : ""}
-      <div class="card st-group">${locked ? "" : setRow('id="vj-add"', "job", "Add job", "Add a job to this visit", GO)}${setRow('id="vj-new"', "visit", "New service visit", "Create a separate visit instead", GO)}</div>`;
+      <div class="card st-group">${locked ? "" : setRow('id="vj-add"', "job", "Add job", "Add a job to this visit", GO)}${canConcern() ? setRow('id="vj-new"', "visit", "New concern", "Create a separate concern for this client", GO) : setRow('id="vj-new"', "visit", "New service visit", "Create a separate visit instead", GO)}</div>`;
     page.querySelector("[data-vj-back]").onclick = closeVJobs;
     const add = document.getElementById("vj-add"); if (add) add.onclick = () => { V.edit = "new"; render(); };
     page.querySelectorAll("[data-vj-edit]").forEach((b) => b.onclick = () => { V.edit = b.dataset.vjEdit; render(); });
-    document.getElementById("vj-new").onclick = () => { const cid = x.visit.client_id || ""; st.vjobs = null; st.newJob = { data: null, client: cid, picks: [] }; render(); };
+    document.getElementById("vj-new").onclick = () => { const cid = x.visit.client_id || ""; st.vjobs = null; if (canConcern()) st.concern = { data: null, client: cid }; else st.newJob = { data: null, client: cid, picks: [] }; render(); };
   }
 
   // ---------- Edit a unit that was added from the phone on this visit ----------
@@ -1940,6 +1942,51 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       try { await air.editUnit(x.visit.id, j.id, { model, serial_number: serial, install_year: year, sublocation: g("ue-sub") }); } catch (er) { return msg(er.message || "Could not save the unit."); }
       toast("Unit updated."); back();
     });
+  }
+
+  // ---------- New Concern (same fields and the same service_visits row as the website's "+ New Concern") ----------
+  // Senior Technicians and Admins only, like the website. Works offline: the concern is queued and sent when online.
+  const canConcern = () => ["manager", "senior_tech"].includes(st.user && st.user.role);
+  function closeConcern() { const back = st.concern && st.concern.back; st.concern = null; if (back) st.jobId = back; render(); }
+  function ncClientLabel(clients) {
+    const count = new Map(); clients.forEach((c) => { const k = (c.name || "").trim().toLowerCase(); count.set(k, (count.get(k) || 0) + 1); });
+    const lab = (c) => `${c.is_new ? "NEW · " : ""}${c.name}${count.get((c.name || "").trim().toLowerCase()) > 1 && c.address ? ` — ${c.address}` : ""}`;
+    const fresh = clients.filter((c) => c.is_new).sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
+    return [...fresh, ...clients.filter((c) => !c.is_new)].map((c) => ({ id: c.id, label: lab(c) }));
+  }
+  async function renderConcern() {
+    saveBar.hidden = true;
+    const stale = () => !st.concern, C = st.concern;
+    if (!canConcern()) { st.concern = null; return render(); }
+    if (!C.data) {
+      page.innerHTML = `<button class="back" data-nc-back>← Back</button><div class="title">New Concern</div><div class="notice">Loading clients and technicians…</div>`;
+      page.querySelector("[data-nc-back]").onclick = closeConcern;
+      const d = await air.concernSetup(); if (stale()) return;
+      if (!d) { page.innerHTML = `<button class="back" data-nc-back>← Back</button><div class="title">New Concern</div><div class="notice">Open New Concern once while online so the client and technician lists can be saved on this phone.</div>`; page.querySelector("[data-nc-back]").onclick = closeConcern; return; }
+      C.data = d;
+    }
+    const d = C.data, seniors = d.techs.filter((t) => t.role === "senior_tech");
+    const opts = (list, cur, none) => `<option value="">${none}</option>` + list.map((t) => `<option value="${esc(t.id)}" ${t.id === cur ? "selected" : ""}>${esc(t.full_name)}</option>`).join("");
+    page.innerHTML = `<button class="back" data-nc-back>← Back</button><div class="title">New Concern</div><div class="msg" id="nc-msg"></div>
+      <div class="card"><div class="sec">Where</div>
+        <div class="item"><label for="nc-client">Client *</label><select id="nc-client"><option value="">— Choose a client —</option>${ncClientLabel(d.clients).map((c) => `<option value="${esc(c.id)}" ${C.client === c.id ? "selected" : ""}>${esc(c.label)}</option>`).join("")}</select></div></div>
+      <div class="card"><div class="sec">Technicians</div>
+        <div class="item"><label for="nc-senior">Senior Technician</label><select id="nc-senior">${opts(seniors, C.senior, "— Unassigned —")}</select></div>
+        <div class="item"><label for="nc-field">Field Technician</label><select id="nc-field">${opts(d.techs, C.field, "— Unassigned —")}</select></div></div>
+      <div class="card"><div class="sec">Preferred schedule</div>
+        <div class="item nc-two"><div><label for="nc-date">Preferred date</label><input id="nc-date" type="date" value="${esc(C.date || "")}"></div><div><label for="nc-time">Preferred time</label><input id="nc-time" type="time" value="${esc(C.time || "")}"></div></div></div>
+      <div class="nc-btns"><button class="btn teal" id="nc-assign">Save &amp; Assign</button><div class="nc-two"><button class="btn" id="nc-cancel">Cancel</button><button class="btn" id="nc-save">Save Concern</button></div></div>
+      ${navigator.onLine ? "" : `<small class="ae-note">You are offline. The concern is saved on this phone and sent when you reconnect.</small>`}`;
+    const g = (id) => document.getElementById(id);
+    const keep = () => { C.client = g("nc-client").value; C.senior = g("nc-senior").value; C.field = g("nc-field").value; C.date = g("nc-date").value; C.time = g("nc-time").value; };
+    page.querySelector("[data-nc-back]").onclick = closeConcern; g("nc-cancel").onclick = closeConcern;
+    const go = (assign) => (e) => withBusy(e.currentTarget, "Saving…", async () => {
+      keep();
+      try { await air.createConcern({ client_id: C.client, senior_id: C.senior, field_id: C.field, field_name: (d.techs.find((t) => t.id === C.field) || {}).full_name, date: C.date, time: C.time, assign }); }
+      catch (er) { const m = g("nc-msg"); m.style.color = "var(--bad)"; m.textContent = er.message || "Could not save the concern."; m.scrollIntoView({ block: "nearest" }); return; }
+      toast(navigator.onLine ? "Concern saved." : "Concern saved on this phone. It will send when you are online."); closeConcern();
+    });
+    g("nc-save").onclick = go(false); g("nc-assign").onclick = go(true);
   }
 
   // ---------- + New Service Job (create a visit for a client from the phone) ----------
@@ -2052,6 +2099,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     saveBar.hidden = true; saveBar.classList.remove("steps"); saveBar.style.bottom = "";
     nav.hidden = false;
 
+    if (st.concern) { nav.hidden = true; renderConcern(); return; }
     if (st.newJob) { nav.hidden = true; renderNewJob(); return; }
     if (st.vjobs) { nav.hidden = true; renderVJobs(byId(st.vjobs.visitId)); return; }
     if (st.uedit) { nav.hidden = true; renderUEdit(byId(st.uedit.visitId)); return; }
@@ -2224,6 +2272,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       return withBusy(b, "Returning…", () => returnJob(b.dataset.returnJob, notes));
     });
     page.querySelectorAll("[data-tool]").forEach((b) => b.onclick = () => pickJob(b.dataset.tool));
+    page.querySelectorAll("[data-newconcern]").forEach((b) => b.onclick = () => { st.concern = { data: null, client: "" }; render(); });
     const pwOpen = document.getElementById("set-pw-open");
     if (pwOpen) pwOpen.onclick = () => { const box = document.getElementById("set-pw-box"); box.hidden = !box.hidden; pwOpen.setAttribute("aria-expanded", String(!box.hidden)); if (!box.hidden) { document.getElementById("set-pw").focus(); box.scrollIntoView({ block: "center" }); } };
     const auto = document.getElementById("set-auto");
