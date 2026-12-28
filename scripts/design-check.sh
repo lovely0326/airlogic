@@ -127,11 +127,11 @@ if mode == "newonly":
             old_dir = APP[:-3] + "v11"
             diff = subprocess.run(
                 ["git", "diff", "--no-index", "-U0", old_dir, APP],
-                capture_output=True, text=True, cwd=root).stdout
+                capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=root).stdout
         else:
             diff = subprocess.run(
                 ["git", "diff", "-U0", os.environ.get("DESIGN_BASE", "origin/main"), "--", APP],
-                capture_output=True, text=True, cwd=root, check=True).stdout
+                capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=root, check=True).stdout
     except Exception:
         diff = ""
     changed = {}

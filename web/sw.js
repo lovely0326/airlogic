@@ -1,4 +1,4 @@
-const CACHE = "airlogic-admin-v1";
+const CACHE = "airlogic-admin-v2";
 const SHELL = ["./", "./index.html", "../config.js", "../icon.svg"];
 
 self.addEventListener("install", (e) => {

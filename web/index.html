@@ -1218,6 +1218,71 @@
   .qx-lines { width: 100%; border-collapse: collapse; font-size: 14px; margin: 6px 0; } .qx-lines th { text-align: left; font-size: 11.5px; color: var(--ink-soft); padding: 4px 6px; } .qx-lines td { padding: 5px 6px; border-top: 1px solid #eef2f7; } .qx-lines .r { text-align: right; }
   .qx-sum { margin-top: 6px; font-size: 14px; } .qx-sum div { display: flex; justify-content: space-between; padding: 3px 6px; } .qx-sum .tot { background: #e3f6ea; border-radius: 8px; font-weight: 800; font-size: 16px; padding: 8px 10px; margin-top: 4px; }
   .qx-ed .qx-tbl td { padding: 4px; }
+
+  /* ===== Quotations split-view (28 Dec 2026) ===== */
+  .qt-wrap { display: flex; gap: 0; align-items: flex-start; min-height: 0; }
+  .qt-list-col { flex: 1 1 0; min-width: 0; }
+  .qt-split .qt-list-col { max-width: 580px; }
+  /* summary pills */
+  .qt-sum-row { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; }
+  .qt-sum-pill { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--card); border: 1.5px solid var(--line); border-radius: 12px; cursor: pointer; flex: 1; min-width: 80px; transition: border-color .15s; }
+  .qt-sum-pill.on, .qt-sum-pill:hover { border-color: var(--brand); }
+  .qt-sum-pill .qt-sum-lbl { font-size: 12px; color: var(--ink-soft); font-weight: 600; }
+  .qt-sum-pill .qt-sum-num { font-size: 20px; font-weight: 800; color: var(--ink); }
+  .qt-sum-pill.draft .qt-sum-num { color: #a16207; }
+  .qt-sum-pill.pending .qt-sum-num { color: #1d4ed8; }
+  .qt-sum-pill.approved .qt-sum-num { color: #15803d; }
+  .qt-sum-pill.rejected .qt-sum-num { color: #c13a3a; }
+  /* filter bar */
+  .qt-filter-bar { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  .qt-search { flex: 1; min-width: 180px; padding: 9px 14px; border: 1.5px solid var(--line); border-radius: 10px; font: inherit; font-size: 14px; background: var(--bg); color: var(--ink); }
+  .qt-search:focus { outline: none; border-color: var(--brand); }
+  /* table */
+  .qt-tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .qt-tbl th { text-align: left; font-size: 11px; color: var(--ink-soft); font-weight: 700; padding: 8px 12px; border-bottom: 2px solid var(--line); letter-spacing: .04em; }
+  .qt-tbl td { padding: 11px 12px; border-bottom: 1px solid #eef2f7; }
+  .qt-row { cursor: pointer; transition: background .12s; }
+  .qt-row:hover { background: #f7f9fd; }
+  .qt-row-sel { background: #eef5ff !important; outline: 2px solid var(--brand); outline-offset: -1px; }
+  .qt-tbl .ref { font-size: 13px; font-weight: 700; color: var(--ink); }
+  /* status pills for quotations */
+  .pill.qt-s-draft { background: #fff3dc; color: #a16207; }
+  .pill.qt-s-pending { background: #e8eefc; color: #1d4ed8; }
+  .pill.qt-s-approved { background: #e3f6ea; color: #15803d; }
+  .pill.qt-s-rejected { background: #fde7e7; color: #c13a3a; }
+  /* pagination */
+  .qt-pager { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; font-size: 13px; }
+  .qt-pg-btns { display: flex; gap: 4px; }
+  .qt-pg-btn { min-width: 32px; height: 32px; padding: 0 8px; }
+  .qt-pg-btn.on { background: var(--brand); color: #fff; border-color: var(--brand); }
+  /* detail panel */
+  .qt-detail { width: 460px; flex-shrink: 0; border-left: 1.5px solid var(--line); background: var(--card); display: flex; flex-direction: column; max-height: calc(100vh - 90px); position: sticky; top: 72px; }
+  .qt-det-hd { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); flex-shrink: 0; background: var(--card); }
+  .qt-det-hd > div { flex: 1; min-width: 0; }
+  .qt-det-title { font-size: 15px; font-weight: 800; color: var(--ink); }
+  .qt-det-no { font-size: 13px; color: var(--ink-soft); font-weight: 600; margin-top: 2px; }
+  .qt-det-close { width: 32px; height: 32px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--bg); color: var(--ink-soft); font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .qt-det-close:hover { background: var(--line); }
+  .qt-det-acts { display: flex; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--line); flex-shrink: 0; flex-wrap: wrap; background: var(--card); position: sticky; top: 0; }
+  .qt-det-acts .btn { font-size: 13px; padding: 6px 12px; min-height: 34px; }
+  .qt-det-body { flex: 1; overflow-y: auto; padding: 14px 16px 24px; }
+  .qt-info-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+  .qt-info-box { background: var(--bg); border-radius: 10px; padding: 12px 14px; }
+  .qt-info-lbl { font-size: 11px; font-weight: 700; color: var(--ink-soft); letter-spacing: .04em; text-transform: uppercase; margin-bottom: 4px; }
+  .qt-info-name { font-size: 15px; font-weight: 800; color: var(--ink); line-height: 1.3; margin-bottom: 4px; }
+  .qt-info-line { font-size: 13px; color: var(--ink-soft); margin-top: 3px; }
+  .qt-sec-hd { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 800; color: var(--ink); background: var(--bg); border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; }
+  .qt-items-tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-bottom: 10px; }
+  .qt-items-tbl th { text-align: left; font-size: 11px; font-weight: 700; color: var(--ink-soft); padding: 6px 10px; border-bottom: 2px solid var(--line); letter-spacing: .04em; }
+  .qt-items-tbl td { padding: 8px 10px; border-bottom: 1px solid #eef2f7; }
+  .qt-items-tbl .r { text-align: right; }
+  .qt-items-tbl tbody tr:nth-child(even) td { background: #f8fafc; }
+  .qt-terms-list { margin: 6px 0 16px 20px; padding: 0; color: var(--ink-soft); font-size: 13px; line-height: 1.6; }
+  .qt-totals { background: var(--bg); border-radius: 10px; padding: 12px 14px; margin-top: 12px; }
+  .qt-tot-row { display: flex; justify-content: space-between; padding: 5px 0; font-size: 14px; border-bottom: 1px solid #eef2f7; }
+  .qt-tot-row:last-child { border-bottom: 0; }
+  .qt-tot-row.total { background: #12315e; color: #fff; border-radius: 8px; padding: 10px 12px; margin-top: 6px; font-weight: 800; font-size: 16px; }
+  @media print { body:has(.qd-doc) * { visibility: hidden; } .qd-doc, .qd-doc * { visibility: visible; } .qd-doc { position: absolute; left: 0; top: 0; width: 100%; } }
 </style>
 </head>
 <body>
@@ -1261,6 +1326,7 @@
     <button class="tab" data-route="equipment">Equipment</button>
     <button class="tab" data-route="report">Service Report</button>
     <button class="tab" data-route="invoices">Invoice</button>
+    <button class="tab" data-route="quotations" id="tab-quotations" hidden>Quotations</button>
     <button class="tab" data-route="settings">Settings</button>
     <div class="spacer"></div>
     <div class="notif-wrap" id="notif-wrap" style="display:none">
@@ -1637,7 +1703,102 @@
     },
 
     async "soon-field"() { return comingSoon("Field Entry"); },
-    async "soon-pdf"() { return comingSoon("PDF Templates"); }
+    async "soon-pdf"() { return comingSoon("PDF Templates"); },
+
+    async quotations() {
+      const qtSt = (s) => ({ saved: "Draft", submitted: "Pending", approved: "Approved", returned: "Rejected" }[s] || s);
+      const qtCls = (s) => ({ saved: "qt-s-draft", submitted: "qt-s-pending", approved: "qt-s-approved", returned: "qt-s-rejected" }[s] || "");
+      const money = (n) => Number(n || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const qref = (sv) => sv?.reference ? String(sv.reference).replace(/^SV-/, "QT-") : "—";
+
+      const { data: rows, error } = await db.from("quotations")
+        .select("id,status,quote_type,prepay,subtotal,discount_pct,discount_amount,minimum_adjust,total,updated_at,visit_id,service_visits(id,reference,visit_date,clients(name))")
+        .order("updated_at", { ascending: false });
+      if (error) throw error;
+      const all = rows || [];
+
+      const counts = { total: all.length, saved: 0, submitted: 0, approved: 0, returned: 0 };
+      for (const q of all) counts[q.status] = (counts[q.status] || 0) + 1;
+
+      const fStatus = quotState.status, fSearch = quotState.search.toLowerCase();
+      const filtered = all.filter((q) => {
+        if (fStatus !== "all" && q.status !== fStatus) return false;
+        if (fSearch) {
+          const sv = q.service_visits || {}, ref = (sv.reference || "").toLowerCase(), cl = (sv.clients?.name || "").toLowerCase();
+          if (!ref.includes(fSearch) && !cl.includes(fSearch) && !qref(sv).toLowerCase().includes(fSearch)) return false;
+        }
+        return true;
+      });
+
+      const PAGE_SIZE = 20, totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+      quotState.page = Math.min(quotState.page, totalPages);
+      const pageRows = filtered.slice((quotState.page - 1) * PAGE_SIZE, quotState.page * PAGE_SIZE);
+
+      let detail = null, hasInvoice = false;
+      if (openQuotationId) {
+        try {
+          const { data: qd } = await db.from("quotations")
+            .select("*,quotation_lines(*),service_visits(id,reference,visit_date,sublocation,clients(name,phone,email,address))")
+            .eq("id", openQuotationId).single();
+          if (qd) {
+            const { quotation_lines, ...q } = qd;
+            detail = { ...q, lines: (quotation_lines || []).slice().sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0)) };
+            if (detail.status === "approved" && detail.service_visits?.id) {
+              try { const invId = await findVisitInvoice(detail.service_visits.id, detail.service_visits.reference || ""); hasInvoice = !!invId; detail._invoiceId = invId || null; } catch (e) { /* non-fatal */ }
+            }
+          }
+        } catch (e) { openQuotationId = null; }
+      }
+
+      const fPill = (key, label, cls) => `<div class="qt-sum-pill ${cls}${quotState.status === key ? " on" : ""}" data-qt-filter="${esc(key)}"><div><div class="qt-sum-lbl">${label}</div><div class="qt-sum-num">${counts[key === "all" ? "total" : key] || 0}</div></div></div>`;
+      const sumRow = `<div class="qt-sum-row">${fPill("all","Total","")}<span class="qt-sum-pill draft${quotState.status==="saved"?" on":""}\" data-qt-filter="saved"><div><div class="qt-sum-lbl">Draft</div><div class="qt-sum-num">${counts.saved||0}</div></div></span><span class="qt-sum-pill pending${quotState.status==="submitted"?" on":""}\" data-qt-filter="submitted"><div><div class="qt-sum-lbl">Pending</div><div class="qt-sum-num">${counts.submitted||0}</div></div></span><span class="qt-sum-pill approved${quotState.status==="approved"?" on":""}\" data-qt-filter="approved"><div><div class="qt-sum-lbl">Approved</div><div class="qt-sum-num">${counts.approved||0}</div></div></span><span class="qt-sum-pill rejected${quotState.status==="returned"?" on":""}\" data-qt-filter="returned"><div><div class="qt-sum-lbl">Rejected</div><div class="qt-sum-num">${counts.returned||0}</div></div></span></div>`;
+
+      const listHtml = `
+        <div class="head" style="margin-bottom:12px"><div><h1>Quotations</h1><div class="sub">Client quotations from service visits</div></div></div>
+        ${sumRow}
+        <div class="qt-filter-bar"><input class="qt-search" id="qt-search" type="search" placeholder="Search quotation no., client or visit…" value="${esc(quotState.search)}"></div>
+        <div class="card visits"><div style="overflow-x:auto"><table class="qt-tbl">
+          <thead><tr><th>QUOTATION NO.</th><th>CLIENT</th><th>VISIT / JOB</th><th>DATE</th><th>TOTAL AMOUNT</th><th>STATUS</th></tr></thead>
+          <tbody>${pageRows.length ? pageRows.map((q) => { const sv = q.service_visits || {}, sel = q.id === openQuotationId;
+            return `<tr class="qt-row${sel ? " qt-row-sel" : ""}" data-qt-id="${esc(q.id)}"><td><b class="ref">${esc(qref(sv))}</b></td><td>${esc(sv.clients?.name || "—")}</td><td class="muted">${esc(sv.reference || "—")}</td><td class="muted">${esc(fmtDate(sv.visit_date))}</td><td><b>₱${money(q.total)}</b></td><td><span class="pill ${qtCls(q.status)}">${esc(qtSt(q.status))}</span></td></tr>`;
+          }).join("") : `<tr><td colspan="6" class="muted" style="padding:24px;text-align:center">No quotations found.</td></tr>`}</tbody>
+        </table></div>
+        <div class="qt-pager"><span class="muted">Showing ${filtered.length ? (quotState.page-1)*PAGE_SIZE+1 : 0}–${Math.min(quotState.page*PAGE_SIZE,filtered.length)} of ${filtered.length} quotation${filtered.length!==1?"s":""}</span>${totalPages>1?`<div class="qt-pg-btns">${quotState.page>1?`<button class="btn ghost qt-pg-btn" data-qt-page="${quotState.page-1}">‹</button>`:""}${Array.from({length:totalPages},(_,i)=>`<button class="btn ghost qt-pg-btn${i+1===quotState.page?" on":""}" data-qt-page="${i+1}">${i+1}</button>`).join("")}${quotState.page<totalPages?`<button class="btn ghost qt-pg-btn" data-qt-page="${quotState.page+1}">›</button>`:""}</div>`:""}</div></div>`;
+
+      let detailHtml = "";
+      if (detail) {
+        const sv = detail.service_visits || {}, st = detail.status;
+        const canEdit = st !== "approved", canApprove = st !== "approved", canReject = st === "saved" || st === "submitted";
+        const canConvert = st === "approved" && !hasInvoice, canViewInv = st === "approved" && hasInvoice;
+        const ilines = detail.lines.map((l, i) => `<tr><td class="muted">${i+1}</td><td>${esc(l.name)}</td><td class="r">${l.qty}</td><td class="r">₱${money(l.unit_price)}</td><td class="r"><b>₱${money(l.amount)}</b></td></tr>`).join("");
+        detailHtml = `<div class="qt-detail" id="qt-detail">
+          <div class="qt-det-hd"><div><div class="qt-det-title">Quotation Details</div><div class="qt-det-no">${esc(qref(sv))}</div></div><span class="pill ${qtCls(st)}">${esc(qtSt(st))}</span><button class="qt-det-close" id="qt-close" title="Close">&times;</button></div>
+          <div class="qt-det-acts">${canEdit?`<button class="btn ghost" id="qt-act-edit">Edit</button>`:""}${canApprove?`<button class="btn primary" id="qt-act-approve">Approve</button>`:""}${canReject?`<button class="btn ghost" style="color:#c0392b;border-color:#c0392b" id="qt-act-reject">Reject</button>`:""}${canConvert?`<button class="btn ghost" id="qt-act-convert">Convert to Invoice</button>`:""}${canViewInv?`<button class="btn ghost" data-open-invoice="${esc(detail._invoiceId)}">View Invoice</button>`:""}
+            <button class="btn ghost" id="qt-act-download">Download</button></div>
+          <div class="qt-det-body qd-doc">
+            <div class="qt-info-row">
+              <div class="qt-info-box"><div class="qt-info-lbl">Client</div><div class="qt-info-name">${esc(sv.clients?.name||"—")}</div>${sv.clients?.phone?`<div class="qt-info-line">${esc(sv.clients.phone)}</div>`:""} ${sv.clients?.email?`<div class="qt-info-line">${esc(sv.clients.email)}</div>`:""}</div>
+              <div class="qt-info-box"><div class="qt-info-lbl">Visit / Job</div><div class="qt-info-name">${esc(sv.reference||"—")}</div><div class="qt-info-line">Visit Date: ${esc(fmtDate(sv.visit_date))}</div>${sv.sublocation?`<div class="qt-info-line">${esc(sv.sublocation)}</div>`:""}</div>
+            </div>
+            <div class="qt-sec-hd">Quotation Items (${detail.lines.length})</div>
+            <table class="qt-items-tbl"><thead><tr><th>#</th><th>DESCRIPTION</th><th class="r">QTY</th><th class="r">UNIT PRICE</th><th class="r">AMOUNT</th></tr></thead>
+              <tbody>${ilines||`<tr><td colspan="5" class="muted" style="text-align:center;padding:16px">No items.</td></tr>`}</tbody></table>
+            ${detail.remarks?`<div class="qt-info-line" style="margin-top:4px">Remarks: ${esc(detail.remarks)}</div>`:""}
+            <div class="qt-sec-hd" style="margin-top:14px">Terms &amp; Conditions</div>
+            <ul class="qt-terms-list"><li>Valid for 30 days from the date of issue.</li><li>Prices are exclusive of applicable taxes.</li></ul>
+            <div class="qt-totals">
+              <div class="qt-tot-row"><span>Subtotal</span><span>₱${money(detail.subtotal)}</span></div>
+              ${Number(detail.discount_amount)>0?`<div class="qt-tot-row"><span>Discount (${esc(String(detail.discount_pct))}%${detail.prepay?" + prepay":""})</span><span>−₱${money(detail.discount_amount)}</span></div>`:""}
+              ${Number(detail.minimum_adjust)>0?`<div class="qt-tot-row"><span>Minimum charge adjustment</span><span>+₱${money(detail.minimum_adjust)}</span></div>`:""}
+              <div class="qt-tot-row"><span>Tax (0%)</span><span>₱0.00</span></div>
+              <div class="qt-tot-row total"><span>Total Amount</span><span>₱${money(detail.total)}</span></div>
+            </div>
+          </div>
+        </div>`;
+      }
+
+      return `<div class="qt-wrap${detail ? " qt-split" : ""}">${listHtml}${detailHtml}</div>`;
+    }
   };
 
   function comingSoon(name) {
@@ -1648,6 +1809,8 @@
   // ---------- routing ----------
   let current = "visits";
   let openInvoiceId = null;
+  let openQuotationId = null;
+  let quotState = { status: "all", search: "", page: 1 };
   let userRole = "";
   function isSeniorOrAbove() { return /senior|supervisor|manager/i.test(userRole); }
   function isManager() { return /manager/i.test(userRole); }
@@ -1661,7 +1824,7 @@
     const pill = document.getElementById("who-role-pill");
     if (pill) pill.innerHTML = label ? `<span class="role-pill ${cls}">${esc(label)}</span>` : "";
     document.querySelectorAll(".tab[data-route]").forEach((t) => {
-      t.hidden = (t.dataset.route === "invoices" && !isManager()) || ((t.dataset.route === "dispatch" || t.dataset.route === "masterlist") && !isSeniorOrAbove());
+      t.hidden = ((t.dataset.route === "invoices" || t.dataset.route === "quotations") && !isManager()) || ((t.dataset.route === "dispatch" || t.dataset.route === "masterlist") && !isSeniorOrAbove());
     });
   }
 
@@ -2786,9 +2949,59 @@
     paintSettings();
   }
 
+  function wireQuotations() {
+    const srch = document.getElementById("qt-search");
+    if (srch) { let tm; srch.addEventListener("input", () => { quotState.search = srch.value; quotState.page = 1; clearTimeout(tm); tm = setTimeout(() => render("quotations"), 150); }); }
+    document.querySelectorAll("[data-qt-filter]").forEach((el) => el.addEventListener("click", () => { quotState.status = el.dataset.qtFilter; quotState.page = 1; render("quotations"); }));
+    document.querySelectorAll(".qt-pg-btn[data-qt-page]").forEach((b) => b.addEventListener("click", () => { const p = Number(b.dataset.qtPage); if (p >= 1) { quotState.page = p; render("quotations"); } }));
+    document.querySelectorAll(".qt-row[data-qt-id]").forEach((r) => r.addEventListener("click", () => { openQuotationId = r.dataset.qtId === openQuotationId ? null : r.dataset.qtId; render("quotations"); }));
+    const close = document.getElementById("qt-close");
+    if (close) close.addEventListener("click", () => { openQuotationId = null; render("quotations"); });
+    const approve = document.getElementById("qt-act-approve");
+    if (approve) approve.addEventListener("click", () => withBusy(approve, "Approving…", async () => {
+      const uid = (await db.auth.getUser()).data?.user?.id || null;
+      const r = await db.from("quotations").update({ status: "approved", approved_by: uid, approved_at: new Date().toISOString(), review_notes: null }).eq("id", openQuotationId).in("status", ["saved", "submitted", "returned"]).select("id");
+      if (r.error) { toast(r.error.message, "error"); return; }
+      if (!r.data?.length) { toast("Quotation was already changed.", "error"); } else { toast("Quotation approved.", "ok"); }
+      render("quotations");
+    }));
+    const reject = document.getElementById("qt-act-reject");
+    if (reject) reject.addEventListener("click", () => {
+      const qid = openQuotationId;
+      openDialog(`<h1>Reject quotation</h1><label for="qt-why" style="margin-top:12px">Reason for rejection</label><textarea id="qt-why" rows="4" style="width:100%;box-sizing:border-box" placeholder="e.g. Pricing needs revision"></textarea><div class="err" id="qt-err" style="margin-top:6px"></div><div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn ghost" id="qt-c">Cancel</button><button class="btn primary" id="qt-s">Reject</button></div>`);
+      document.getElementById("qt-c").onclick = closeDialog;
+      document.getElementById("qt-s").onclick = async () => {
+        const why = document.getElementById("qt-why").value.trim(); if (!why) { document.getElementById("qt-err").textContent = "Please provide a reason."; return; }
+        const r = await withBusy(document.getElementById("qt-s"), "Rejecting…", () => db.from("quotations").update({ status: "returned", review_notes: why }).eq("id", qid).in("status", ["saved", "submitted", "returned"]).select("id"));
+        if (r.error) { document.getElementById("qt-err").textContent = r.error.message; return; }
+        if (!r.data?.length) { document.getElementById("qt-err").textContent = "Quotation could not be rejected."; return; }
+        closeDialog(); toast("Quotation rejected.", "ok"); render("quotations");
+      };
+    });
+    const edit = document.getElementById("qt-act-edit");
+    if (edit) edit.addEventListener("click", async () => {
+      const { data: q } = await db.from("quotations").select("*,service_visits(id,reference,clients(name))").eq("id", openQuotationId).single();
+      if (!q) { toast("Quotation not found.", "error"); return; }
+      _onDialogClose = () => { if (current === "quotations") render("quotations"); };
+      await qxEditor(q.visit_id, { clients: q.service_visits?.clients, reference: q.service_visits?.reference });
+    });
+    const convert = document.getElementById("qt-act-convert");
+    if (convert) convert.addEventListener("click", () => withBusy(convert, "Creating…", async () => {
+      try {
+        const { data: q } = await db.from("quotations").select("visit_id,service_visits(reference)").eq("id", openQuotationId).single();
+        const invId = await createInvoiceForVisit(q.visit_id, q.service_visits?.reference || "");
+        openInvoiceId = invId; toast("Invoice created.", "ok"); render("invoices");
+      } catch (e) { toast(e.message || String(e), "error"); }
+    }));
+    const download = document.getElementById("qt-act-download");
+    if (download) download.addEventListener("click", () => window.print());
+    document.querySelectorAll("[data-open-invoice]").forEach((b) => b.addEventListener("click", () => { openInvoiceId = b.dataset.openInvoice; render("invoices"); }));
+  }
+
   function wirePage() {
     if (current === "masterlist") { wireMasterlist(); return; }
     if (current === "visits") { wireVisits(); return; }
+    if (current === "quotations") { wireQuotations(); return; }
     if (current === "settings") wireSettings();
     const f = $("#filter");
     wireEquipment();
@@ -4144,7 +4357,8 @@
     fixHead();
     host.querySelector("#eq-sync").addEventListener("click", () => { eqSynced = true; if (onSync) onSync(); else openReport(visitId, "equip", target); });
   }
-  function closeDialog() { $("#dialog-back").classList.add("hidden"); }
+  let _onDialogClose = null;
+  function closeDialog() { $("#dialog-back").classList.add("hidden"); if (_onDialogClose) { const cb = _onDialogClose; _onDialogClose = null; cb(); } }
   $("#dialog-back").addEventListener("click", (e) => { if (e.target.id === "dialog-back") closeDialog(); });
 
   async function openForm(kind) {
