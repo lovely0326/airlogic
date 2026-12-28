@@ -605,15 +605,31 @@
   const unitPhotos = (x, j) => (x.photos || []).filter((p) => p.job_id === j.id);
   const hasFindings = (x, j) => Boolean(j.diagnosis || lines(j.work_performed).length || lines(j.recommendations).length || unitPhotos(x, j).length);
 const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
+  const unitPics = (x, j) => unitPhotos(x, j).filter((p) => !isPdfData(p.image));
+  const unitPdfs = (x, j) => unitPhotos(x, j).filter((p) => isPdfData(p.image));
+  // A PDF is stored with its file name inside the data address (data:application/pdf;name=...;base64,...), so the name survives without a new column.
+  const pdfFileName = (u) => { const m = /^data:application\/pdf;name=([^;,]+)/i.exec(String(u || "")); try { return m ? decodeURIComponent(m[1]) : "PDF report"; } catch (e) { return "PDF report"; } };
+  const namedPdfUrl = (url, name) => "data:application/pdf;name=" + encodeURIComponent(String(name || "report.pdf").replace(/[^\w.\- ()]/g, "_")) + ";base64," + String(url).slice(String(url).indexOf(",") + 1);
+  const pdfPayload = (u) => String(u || "").slice(String(u || "").indexOf(",") + 1);
+  const pdfKB = (u) => Math.max(1, Math.round(pdfPayload(u).length * 0.75 / 1024));
+  const pdfBlob = (u) => { const b = atob(pdfPayload(u)), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return new Blob([a], { type: "application/pdf" }); };
   function photoGrid(x, j) {
-    const locked = isLocked(x.visit), photos = unitPhotos(x, j);
-    const thumbs = photos.map((p) => `<div class="ph">${isPdfData(p.image) ? `<a class="ph-pdf" href="${esc(p.image)}" download="report.pdf" target="_blank" rel="noopener">📄<span>PDF report</span></a>` : `<img src="${esc(p.image)}" alt="Photo of ${esc(j.equipment?.name || "this unit")}">`}${p._pending ? `<span class="ph-tag">not sent</span>` : ""}</div>`).join("");
-    const add = !locked && photos.length < 12 ? `<button type="button" class="ph-add" data-add-photo="cam">📷<span>Take photo</span></button><button type="button" class="ph-add" data-add-photo="lib">🖼<span>Photo library</span></button><button type="button" class="ph-add" data-add-photo="pdf">📄<span>Attach PDF</span></button><input type="file" id="ph-cam" accept="image/*" capture="environment" hidden><input type="file" id="ph-lib" accept="image/*" hidden><input type="file" id="ph-pdf" accept="application/pdf" hidden>` : "";
+    const locked = isLocked(x.visit), photos = unitPics(x, j);
+    const thumbs = photos.map((p) => `<div class="ph"><img src="${esc(p.image)}" alt="Photo of ${esc(j.equipment?.name || "this unit")}">${p._pending ? `<span class="ph-tag">not sent</span>` : ""}</div>`).join("");
+    const add = !locked && photos.length < 12 ? `<button type="button" class="ph-add" data-add-photo="cam">📷<span>Take photo</span></button><button type="button" class="ph-add" data-add-photo="lib">🖼<span>Photo library</span></button><input type="file" id="ph-cam" accept="image/*" capture="environment" hidden><input type="file" id="ph-lib" accept="image/*" hidden>` : "";
     return thumbs + add;
+  }
+  // PDF Measurement Reports: kept apart from the photos. Each row is one attached file; the panel under it says what was read from it.
+  function pdfRows(x, j, locked) {
+    const pdfs = unitPdfs(x, j);
+    return pdfs.length ? pdfs.map((p) => `<div class="pdf-row" data-pdf-id="${esc(p.id)}"><span class="pdf-ic" aria-hidden="true">PDF</span><span class="pdf-meta"><b>${esc(pdfFileName(p.image))}</b><small>${p._pending ? "Waiting to send" : "Sent"} · ${pdfKB(p.image)} KB</small></span><span class="pdf-acts"><button type="button" class="pdf-b" data-pdf-view>View</button>${locked ? "" : `<button type="button" class="pdf-b" data-pdf-read>Read</button>`}</span></div>`).join("") : `<div class="pdf-empty">No report attached yet</div>`;
+  }
+  function pdfBox(x, j, locked) {
+    return `<div class="pdf-box"><div class="pdf-list" data-pdf-list>${pdfRows(x, j, locked)}</div>${locked ? "" : `<button type="button" class="pdf-attach" data-add-photo="pdf"><b>Attach PDF report</b><small>Job Link or MeasureQuick. The readings are filled in for you.</small></button>`}<div class="pdf-res-slot"></div></div>`;
   }
   // Findings & work for ONE AC unit. Everything here is saved under that unit, never under the whole visit.
   function unitFindingsCard(x, j) {
-    const locked = isLocked(x.visit), photos = unitPhotos(x, j);
+    const locked = isLocked(x.visit), photos = unitPics(x, j);
     const work = lines(j.work_performed), recs = lines(j.recommendations), ro = locked ? "readonly" : "";
     const body = locked && !j.diagnosis && !work.length && !recs.length ? `<div class="sub" style="padding:0 16px 14px;color:#6b7587">No findings were recorded for this unit.</div>` : `
       <div class="fd-f"><label for="fd-diag">Diagnosis / findings</label><textarea id="fd-diag" data-fd="diagnosis" rows="3" ${ro} placeholder="What did you find on this unit?">${esc(j.diagnosis || "")}</textarea></div>
@@ -622,18 +638,20 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     return `<div class="fd-panel" id="fd-panel" role="dialog" aria-modal="true" aria-label="Findings and work" hidden>
       <div class="fd-sheet"><div class="fd-sheet-hd"><b>Findings &amp; work · ${esc(j.equipment?.name || "this unit")}</b><button type="button" class="fd-close" id="fd-close" aria-label="Close">✕</button></div>
       <div class="card fd-card" id="fd-card">${body}
-      <div class="fd-f"><label>Photos <small>${photos.length} of 12 · saved as soon as you add them</small></label><div class="ph-grid" id="ph-grid">${photoGrid(x, j)}</div></div>
+      <div class="fd-f"><label>Photos of this Unit <small>${photos.length} of 12 · saved as soon as you add them</small></label><div class="ph-grid" id="ph-grid">${photoGrid(x, j)}</div></div>
+      <div class="fd-f"><label>PDF Measurement Reports</label>${pdfBox(x, j, locked)}${locked ? "" : `<input type="file" id="ph-pdf" accept="application/pdf" hidden>`}</div>
       ${locked ? "" : `<div class="fd-save"><button type="button" class="btn teal" id="fd-save">Save findings &amp; work</button><div class="fd-state" id="fd-state" role="status" aria-live="polite"></div></div>`}</div></div></div>`;
   }
   // Read-only version, used when a reviewer looks at a submitted report.
   function unitFindingsReadonly(x, j) {
-    const work = lines(j.work_performed), recs = lines(j.recommendations), photos = unitPhotos(x, j);
-    if (!j.diagnosis && !work.length && !recs.length && !photos.length) return `<div class="rv-unit-find muted">No findings recorded for this unit.</div>`;
+    const work = lines(j.work_performed), recs = lines(j.recommendations), photos = unitPics(x, j), pdfs = unitPdfs(x, j);
+    if (!j.diagnosis && !work.length && !recs.length && !photos.length && !pdfs.length) return `<div class="rv-unit-find muted">No findings recorded for this unit.</div>`;
     return `<div class="rv-unit-find">
       ${j.diagnosis ? `<b>Findings</b><br>${esc(j.diagnosis)}<br>` : ""}
       ${work.length ? `<b>Work performed</b><br>${work.map((t) => "• " + esc(t)).join("<br>")}<br>` : ""}
       ${recs.length ? `<b>Recommendations</b><br>${recs.map((t) => "• " + esc(t)).join("<br>")}` : ""}
-      ${photos.length ? `<div class="ph-grid">${photos.map((p) => `<div class="ph"><img src="${esc(p.image)}" alt="Unit photo"></div>`).join("")}</div>` : ""}</div>`;
+      ${photos.length ? `<div class="ph-grid">${photos.map((p) => `<div class="ph"><img src="${esc(p.image)}" alt="Unit photo"></div>`).join("")}</div>` : ""}
+      ${pdfs.length ? `<div class="pdf-box"><b>PDF Measurement Reports</b><div class="pdf-list">${pdfRows(x, j, true)}</div></div>` : ""}</div>`;
   }
   // Notes written before findings were kept per unit (whole-visit). Shown read-only so nothing is lost.
   function visitNotesLegacy(x) {
@@ -1478,8 +1496,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
 
   // MeasureQuick report PDF, right in the Line Set & Submit tab (it is stored with the unit's photos, same as before).
   function mqBlock(x, j, locked) {
-    const pdfs = unitPhotos(x, j).filter((p) => isPdfData(p.image)).length;
-    return `<div class="mq-box"><div class="mq-t">MeasureQuick report</div>${locked ? "" : `<button type="button" class="mq-attach" data-add-photo="pdf"><span>📎</span><b>Attach MeasureQuick report PDF</b><small>Pressures, temps, superheat / subcool from the PDF — do not re-enter manually</small></button>`}<div class="mq-n" id="mq-n">${pdfs ? `${pdfs} report${pdfs === 1 ? "" : "s"} attached` : "No report attached yet"}</div></div>`;
+    return `<div class="mq-box"><div class="mq-t">PDF Measurement Report</div>${pdfBox(x, j, locked)}</div>`;
   }
   // Mockup zones: which heading each reading sits under on its step.
   function rdZone(c, gname) {
@@ -1508,7 +1525,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const CIRC = ["①", "②", "③", "④", "⑤", "⑥", "⑦"];
     const gHtml = (g) => {
       const chunks = []; g.rows.forEach((c) => { const z = rdZone(c, g.name), l = chunks[chunks.length - 1]; if (l && l.z === z) l.rows.push(c); else chunks.push({ z, rows: [c] }); });
-      const isLine = g.name === "Line Set & Submit", mq = () => `<div class="ph-zone">MeasureQuick Report</div><div class="rd-card">${mqBlock(x, j, locked)}</div>`;
+      const isLine = g.name === "Line Set & Submit", mq = () => `<div class="ph-zone">PDF Measurement Report</div><div class="rd-card">${mqBlock(x, j, locked)}</div>`;
       let did = false;
       const out = chunks.map((ch) => { let pre = ""; if (isLine && ch.z === "Technician Notes") { pre = mq(); did = true; } return pre + (ch.z === g.name ? "" : `<div class="ph-zone">${esc(ch.z)}</div>`) + `<div class="rd-card">${ch.rows.map((c) => lineHtml(c, locked)).join("")}</div>`; });
       if (isLine && !did) out.push(mq());
@@ -1682,6 +1699,117 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       el.querySelectorAll("input,textarea").forEach((i) => i.addEventListener("input", upd));
     });
   }
+  // ---------- PDF report: read the measurements and fill the empty readings ----------
+  const pdfUi = { job: null, set: null, res: null, name: "", filled: [], conflicts: [], unplaced: [], notes: false, busy: false, msg: "", plan: null };
+  function refreshPdfLists(x, j) { const locked = isLocked(x.visit); document.querySelectorAll("[data-pdf-list]").forEach((el) => { el.innerHTML = pdfRows(x, j, locked); }); }
+  const pdfSlots = () => [...document.querySelectorAll(".pdf-res-slot")];
+  const pdfField = (j, key) => { const c = (j.checklist_lines || []).find((q) => q.key === key); return c ? page.querySelector(`[data-line="${c.id}"]`) : null; };
+  const pdfInput = (el) => el && el.querySelector("[data-num],[data-text]");
+  const pdfSetVal = (el, v) => { const i = pdfInput(el); if (!i) return false; i.value = v; i.dispatchEvent(new Event("input", { bubbles: true })); return true; };
+  function pdfTag(el, text, cls) {
+    const hd = el.querySelector(".rd-hd"); if (!hd) return;
+    hd.querySelectorAll(".pdf-tag").forEach((t) => t.remove());
+    const t = document.createElement("span"); t.className = "pdf-tag " + (cls || ""); t.textContent = text; hd.appendChild(t);
+  }
+  function pdfClear(el) { el.classList.remove("rd-pdf", "rd-conf"); el.querySelectorAll(".pdf-tag,.pdf-conf-note").forEach((t) => t.remove()); }
+  // Typing in a filled reading makes it the technician's own value again.
+  function pdfWatch(el) { const i = pdfInput(el); if (i) i.addEventListener("input", (e) => { if (e.isTrusted) pdfClear(el); }, { once: false }); }
+  function pdfUndo(j) {   // clears only what the PDF filled and the technician has not touched
+    pdfUi.filled.forEach((f) => { const el = pdfField(j, f.key); if (el && el.classList.contains("rd-pdf")) { pdfSetVal(el, ""); pdfClear(el); } });
+    pdfUi.conflicts.forEach((f) => { const el = pdfField(j, f.key); if (el) pdfClear(el); });
+    pdfUi.filled = []; pdfUi.conflicts = []; pdfUi.unplaced = [];
+  }
+  function pdfApply(j, set) {
+    pdfUndo(j);
+    const plan = AirPdf.plan(set, { unit: (k) => UNITS[k], current: (k) => { const el = pdfField(j, k); const i = pdfInput(el); return i ? i.value.trim() : ""; } });
+    plan.fill.forEach((f) => { const el = pdfField(j, f.key); if (!el) { pdfUi.unplaced.push(f); return; } pdfSetVal(el, f.value); el.classList.add("rd-pdf"); pdfTag(el, "From PDF"); pdfWatch(el); pdfUi.filled.push(f); });
+    plan.conflict.forEach((f) => { const el = pdfField(j, f.key); if (!el) { pdfUi.unplaced.push(f); return; } el.classList.add("rd-conf"); pdfTag(el, "PDF differs", "bad"); pdfUi.conflicts.push(f); });
+    pdfUi.plan = plan;
+  }
+  const pdfMeasured = (set) => [set.measured.date, set.measured.time].filter(Boolean).join(" ");
+  const pdfFirstSentence = (t) => { const m = /^(.+?[.!?])(\s|$)/.exec(String(t || "")); return m ? m[1] : String(t || ""); };
+  function pdfPanel() {
+    const r = pdfUi.res, set = pdfUi.set; if (!r) return "";
+    if (pdfUi.msg) return `<div class="pdf-res"><div class="pdf-res-hd"><b>${esc(pdfUi.name)}</b></div><div class="pdf-res-msg ${pdfUi.msgCls || ""}">${esc(pdfUi.msg)}</div></div>`;
+    const plan = pdfUi.plan, nF = pdfUi.filled.length, nC = pdfUi.conflicts.length, nR = (plan.review || []).length + pdfUi.unplaced.length, nS = plan.skipped.length + 0;
+    const li = (a) => a.map((t) => `<li>${t}</li>`).join("");
+    const opts = r.sets.length > 1 ? `<label class="pdf-set">Measurement set <select data-pdfres-set>${r.sets.map((q) => `<option value="${q.n}"${q.n === set.n ? " selected" : ""}>Set ${q.n}${pdfMeasured(q) ? " · " + esc(pdfMeasured(q)) : ""}</option>`).join("")}</select></label>` : "";
+    const diag = r.diagnostics.length ? r.diagnostics.map((d) => (d.title ? esc(d.title) + ": " : "") + esc(pdfFirstSentence(d.text))).join(" ") : "";
+    const hasExtra = r.notes || diag || (r.fromNotes || []).length || (set.extra || []).length;
+    return `<div class="pdf-res" role="status">
+      <div class="pdf-res-hd"><b>${esc(pdfUi.name)}</b><span>${esc(pdfMeasured(set))}</span></div>${opts}
+      <div class="pdf-sum"><span class="ok"><b>${nF}</b> filled</span><span class="${nC ? "bad" : ""}"><b>${nC}</b> to review</span><span><b>${nS + nR}</b> not filled</span></div>
+      ${nF ? `<div class="pdf-hint">Check the readings marked <i>From PDF</i>, then tap Save &amp; Next. Typing in a reading replaces the PDF value.</div>` : `<div class="pdf-hint">No empty reading needed a value from this report.</div>`}
+      ${nC ? `<details class="pdf-sec bad"${nC <= 3 ? " open" : ""}><summary><b>${nC} different from what you typed</b></summary><ul>${pdfUi.conflicts.map((c) => `<li><span>${esc(c.label)}: yours <b>${esc(c.mine)}</b>, PDF <b>${esc(c.pdf)}</b></span><span class="pdf-cb"><button type="button" class="pdf-b" data-pdfres-use="${esc(c.key)}">Use PDF</button><button type="button" class="pdf-b" data-pdfres-keep="${esc(c.key)}">Keep mine</button></span></li>`).join("")}</ul>${nC > 1 ? `<button type="button" class="pdf-b" data-pdfres-keepall>Keep all mine</button>` : ""}</details>` : ""}
+      ${nR ? `<div class="pdf-sec"><b>Not filled, needs a look</b><ul>${li([...(plan.review || []).map((c) => esc(c.label) + ": " + esc(c.pdf) + " — " + esc(c.why)), ...pdfUi.unplaced.map((c) => esc(c.label) + ": " + esc(c.show) + " — this unit's form has no such reading")])}</ul></div>` : ""}
+      ${nF ? `<div class="pdf-act"><button type="button" class="pdf-b" data-pdfres-undo>Clear PDF values</button></div>` : ""}
+      <details class="pdf-more"><summary>Not in the report (${nS})</summary><ul>${li(plan.skipped.map((c) => esc(c.label) + " — " + esc(c.why)))}</ul></details>
+      ${hasExtra ? `<details class="pdf-more"><summary>Notes and findings in the report</summary>
+        ${r.notes ? `<p><b>Technician notes</b><br>${esc(r.notes)}</p>` : ""}${diag ? `<p><b>Diagnostic</b><br>${diag}</p>` : ""}
+        ${(r.fromNotes || []).length ? `<p><b>Readings written in the notes (not filled in, the report does not say where they belong)</b><br>${r.fromNotes.map((q) => esc(q.label) + " " + esc(q.value)).join(" · ")}</p>` : ""}
+        ${(set.extra || []).length ? `<p><b>Other values in the report (no reading on the form)</b><br>${set.extra.map((q) => esc(q.label) + " " + esc(q.value)).join(" · ")}</p>` : ""}
+        ${(r.notes || diag) && !isLockedNow() ? `<button type="button" class="pdf-b" data-pdfres-notes ${pdfUi.notes ? "disabled" : ""}>${pdfUi.notes ? "Added to Technician Notes ✓" : "Add to Technician Notes"}</button>` : ""}</details>` : ""}
+    </div>`;
+  }
+  const isLockedNow = () => { const x = lastVisits && lastVisits.find((v) => v.visit.id === st.formVisit); return !x || isLocked(x.visit); };
+  const pdfPaint = () => { const h = pdfPanel(); pdfSlots().forEach((s) => { s.innerHTML = h; }); };
+  async function pdfRead(source, name) {
+    const x = (await air.view()).find((v) => v.visit.id === st.formVisit), j = x && x.jobs.find((q) => q.id === st.formJob);
+    if (!j || pdfUi.busy) return;
+    Object.assign(pdfUi, { job: st.formJob, busy: true, set: null, res: { sets: [], diagnostics: [], notes: "" }, name: name || "PDF report", notes: false, msg: "Reading the report…", msgCls: "wait", filled: [], conflicts: [], unplaced: [] });
+    pdfPaint();
+    let r;
+    try {
+      const buf = source instanceof ArrayBuffer ? source : await pdfBlob(source).arrayBuffer();
+      r = await AirPdf.read(buf);
+    } catch (e) {
+      Object.assign(pdfUi, { busy: false, msg: "Could not read this PDF on this phone. It is attached. Type the readings in, or tap Read to try again.", msgCls: "bad" }); pdfPaint(); return;
+    }
+    pdfUi.busy = false; pdfUi.res = r;
+    const withVals = r.sets.filter((q) => Object.keys(q.values).length);
+    if (!r.hasText) { pdfUi.msg = "This PDF is a picture or scan, so the readings cannot be read automatically. It is attached."; pdfUi.msgCls = "bad"; pdfPaint(); return; }
+    if (!withVals.length) { pdfUi.msg = "No Job Link measurement table was found in this PDF, so nothing was filled in. It is attached."; pdfUi.msgCls = "bad"; pdfPaint(); return; }
+    pdfUi.msg = ""; pdfUi.set = withVals.slice().sort((a, b) => Object.keys(b.values).length - Object.keys(a.values).length || b.n - a.n)[0];
+    pdfApply(j, pdfUi.set); pdfPaint();
+    const n = pdfUi.filled.length, c = pdfUi.conflicts.length;
+    toast(n ? `Read ${n} reading${n === 1 ? "" : "s"} from the PDF. Check them, then save.` + (c ? ` ${c} differ from yours.` : "") : c ? `${c} reading${c === 1 ? "" : "s"} in the PDF differ from yours. Review them.` : "Nothing new to fill in from this PDF.");
+  }
+  let pdfWired = false;
+  function wirePdfActions() {
+    if (pdfWired) return; pdfWired = true;
+    const cur = async () => { const x = (await air.view()).find((v) => v.visit.id === st.formVisit), j = x && x.jobs.find((q) => q.id === st.formJob); return { x, j }; };
+    document.addEventListener("click", async (e) => {
+      const v = e.target.closest("[data-pdf-view]"), rd = e.target.closest("[data-pdf-read]");
+      if (v || rd) {
+        const id = (v || rd).closest("[data-pdf-id]")?.dataset.pdfId, all = (await air.view()).flatMap((q) => q.photos || []), ph = all.find((p) => p.id === id);
+        if (!ph) return;
+        if (v) { const url = URL.createObjectURL(pdfBlob(ph.image)), w = window.open(url, "_blank"); if (!w) { const a = document.createElement("a"); a.href = url; a.download = pdfFileName(ph.image); document.body.appendChild(a); a.click(); a.remove(); } setTimeout(() => URL.revokeObjectURL(url), 60000); }
+        else await withBusy(rd, "Reading…", async () => { await pdfRead(await pdfBlob(ph.image).arrayBuffer(), pdfFileName(ph.image)); });
+        return;
+      }
+      const use = e.target.closest("[data-pdfres-use]"), keep = e.target.closest("[data-pdfres-keep]"), undo = e.target.closest("[data-pdfres-undo]"), nb = e.target.closest("[data-pdfres-notes]"), keepAll = e.target.closest("[data-pdfres-keepall]");
+      if (!use && !keep && !undo && !nb && !keepAll) return;
+      const { j } = await cur(); if (!j) return;
+      if (use || keep) {
+        const key = (use || keep).dataset.pdfresUse || (use || keep).dataset.pdfresKeep, c = pdfUi.conflicts.find((q) => q.key === key), el = pdfField(j, key);
+        if (c && el) { if (use) { pdfSetVal(el, c.value); el.classList.remove("rd-conf"); el.classList.add("rd-pdf"); pdfTag(el, "From PDF"); pdfWatch(el); pdfUi.filled.push(c); } else pdfClear(el); pdfUi.conflicts = pdfUi.conflicts.filter((q) => q.key !== key); pdfPaint(); }
+      } else if (keepAll) { pdfUi.conflicts.forEach((c) => { const el = pdfField(j, c.key); if (el) pdfClear(el); }); pdfUi.conflicts = []; pdfPaint(); toast("Kept everything you typed."); }
+      else if (undo) { pdfUndo(j); pdfUi.plan = { fill: [], skipped: pdfUi.plan ? pdfUi.plan.skipped : [], review: [] }; pdfPaint(); toast("PDF values cleared. Nothing you typed was touched."); }
+      else if (nb) {
+        const el = pdfField(j, "k21"), r = pdfUi.res, set = pdfUi.set, ta = el && el.querySelector("textarea"); if (!ta) { toast("This unit has no Technician Notes box."); return; }
+        const tag = "Job Link " + pdfMeasured(set), diag = r.diagnostics.map((d) => (d.title ? d.title + ": " : "") + pdfFirstSentence(d.text)).join(" ");
+        if (ta.value.includes(tag)) { toast("Already added."); return; }
+        const line = tag + (r.notes ? " — Notes: " + r.notes : "") + (diag ? " — Diagnostic: " + diag : "");
+        ta.value = (ta.value.trim() ? ta.value.trim() + "\n" : "") + line; ta.dispatchEvent(new Event("input", { bubbles: true })); pdfUi.notes = true; pdfPaint(); toast("Added to Technician Notes. Save to keep it.");
+      }
+    });
+    document.addEventListener("change", async (e) => {
+      const sel = e.target.closest("[data-pdfres-set]"); if (!sel) return;
+      const x = (await air.view()).find((v) => v.visit.id === st.formVisit), j = x && x.jobs.find((q) => q.id === st.formJob), set = pdfUi.res && pdfUi.res.sets.find((q) => q.n === Number(sel.value));
+      if (j && set) { pdfUi.set = set; pdfApply(j, set); pdfPaint(); }
+    });
+  }
+
   function wireUnitFindings() {
     const panel = document.getElementById("fd-panel"), openBtn = document.getElementById("fd-open");
     if (panel && openBtn) {
@@ -1696,27 +1824,47 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const save = document.getElementById("fd-save");
     if (save) save.onclick = () => withBusy(save, "Saving…", saveUnitFindings);
     const grid = () => document.getElementById("ph-grid");
+    const readData = (f) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error("Could not read that file.")); r.readAsDataURL(f); });
     const bindAdd = () => {
       const MAX_PDF = 3 * 1024 * 1024;   // saved as text on the phone and on the server, so keep PDFs small
-      const readPdf = (f) => new Promise((res, rej) => { if (f.size > MAX_PDF) return rej(new Error("That PDF is over 3 MB. Attach a smaller one.")); const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error("Could not read that file.")); r.readAsDataURL(f); });
       document.querySelectorAll("[data-add-photo]").forEach((btn) => {
         const input = document.getElementById("ph-" + btn.dataset.addPhoto); if (!input) return;
         btn.onclick = () => input.click();
         input.onchange = async () => {
           const f = input.files && input.files[0]; input.value = ""; if (!f) return;
+          const isPdf = btn.dataset.addPhoto === "pdf" || f.type === "application/pdf";
+          let readNow = null;
           try {
-            const isPdf = btn.dataset.addPhoto === "pdf" || f.type === "application/pdf";
-            await air.addPhoto(st.formVisit, isPdf ? await readPdf(f) : await shrinkPhoto(f), st.formJob);
-            await air.startVisit(st.formVisit);
-            st.fdSaved = true; toast(isPdf ? "PDF saved for this unit." : "Photo saved for this unit.");
+            if (isPdf) {
+              if (f.size > MAX_PDF) throw new Error("That PDF is over 3 MB. Attach a smaller one.");
+              const url = namedPdfUrl(await readData(f), f.name), x0 = (await air.view()).find((v) => v.visit.id === st.formVisit), j0 = x0 && x0.jobs.find((q) => q.id === st.formJob);
+              const dup = j0 && unitPdfs(x0, j0).some((p) => pdfPayload(p.image) === pdfPayload(url));
+              if (!dup) { await air.addPhoto(st.formVisit, url, st.formJob); await air.startVisit(st.formVisit); }
+              st.fdSaved = true; toast(dup ? "That PDF is already attached to this unit." : "PDF saved for this unit.");
+              readNow = { buf: await f.arrayBuffer(), name: f.name };
+            } else {
+              await air.addPhoto(st.formVisit, await shrinkPhoto(f), st.formJob);
+              await air.startVisit(st.formVisit);
+              st.fdSaved = true; toast("Photo saved for this unit.");
+            }
           } catch (e) { toast(e.message || "Could not add the file."); }
           const x = (await air.view()).find((v) => v.visit.id === st.formVisit), j = x && x.jobs.find((q) => q.id === st.formJob);
-          if (j && grid()) { grid().innerHTML = photoGrid(x, j); bindAdd(); const mq = document.getElementById("mq-n"), n = unitPhotos(x, j).filter((p) => isPdfData(p.image)).length; if (mq) mq.textContent = n ? `${n} report${n === 1 ? "" : "s"} attached` : "No report attached yet"; }   // only the files redraw, typed text stays
+          if (j && grid()) { grid().innerHTML = photoGrid(x, j); bindAdd(); refreshPdfLists(x, j); }   // only the files redraw, typed text stays
           fdState();
+          if (readNow) await pdfRead(readNow.buf, readNow.name);
         };
       });
     };
-    bindAdd(); fdState();
+    bindAdd(); fdState(); wirePdfActions(); pdfRestore();
+  }
+  // The form was drawn again (for example after Save): show the panel only for the same unit, and re-mark the readings that still hold the PDF value.
+  async function pdfRestore() {
+    if (pdfUi.job !== st.formJob) { Object.assign(pdfUi, { job: st.formJob, set: null, res: null, filled: [], conflicts: [], unplaced: [], notes: false, msg: "", plan: null, busy: false }); return; }
+    if (!pdfUi.res) return;
+    const x = (await air.view()).find((v) => v.visit.id === st.formVisit), j = x && x.jobs.find((q) => q.id === st.formJob); if (!j) return;
+    pdfUi.filled = pdfUi.filled.filter((f) => { const el = pdfField(j, f.key), i = pdfInput(el); if (!el || !i || i.value.trim() !== f.value) return false; el.classList.add("rd-pdf"); pdfTag(el, "From PDF"); pdfWatch(el); return true; });
+    pdfUi.conflicts = pdfUi.conflicts.filter((f) => { const el = pdfField(j, f.key), i = pdfInput(el); if (!el || !i || i.value.trim() === f.value) return false; el.classList.add("rd-conf"); pdfTag(el, "PDF differs", "bad"); return true; });
+    pdfPaint();
   }
 
   function shrinkPhoto(file) {

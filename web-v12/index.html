@@ -2807,6 +2807,39 @@
     if (vsUi.sel) vsOpenPanel(vsUi.sel);
   }
 
+  // PDF reports are kept apart from photos. The file name travels inside the saved data address (data:application/pdf;name=...;base64,...).
+  const isPdfImg = (u) => /^data:application\/pdf/i.test(String(u || ""));
+  const pdfNameOf = (u) => { const m = /^data:application\/pdf;name=([^;,]+)/i.exec(String(u || "")); try { return m ? decodeURIComponent(m[1]) : "PDF report"; } catch (e) { return "PDF report"; } };
+  const pdfPayloadOf = (u) => String(u || "").slice(String(u || "").indexOf(",") + 1);
+  const pdfKbOf = (u) => Math.max(1, Math.round(pdfPayloadOf(u).length * 0.75 / 1024));
+  const pdfBlobOf = (u) => { const b = atob(pdfPayloadOf(u)), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return new Blob([a], { type: "application/pdf" }); };
+  const attPics = (list) => (list || []).filter((p) => !isPdfImg(p.image));
+  const attPdfs = (list) => (list || []).map((p, k) => ({ p, k })).filter((x) => isPdfImg(x.p.image));   // k = place in the full list, so Remove and Replace hit the right file
+  // scope: "u:<unit index>" for one unit, "v" for the whole-visit list
+  function pdfSection(list, scope, edit) {
+    const items = attPdfs(list);
+    const rows = items.map(({ p, k }) => `<div class="rpdf-row" data-pdf-ref="${scope}:${k}"><span class="rpdf-ic" aria-hidden="true">PDF</span>
+        <span class="rpdf-meta"><b title="${esc(pdfNameOf(p.image))}">${esc(pdfNameOf(p.image))}</b><small><span class="rpdf-st ${p.id ? "ok" : "wait"}">${p.id ? "Uploaded" : "Not saved yet"}</span>${p.at ? " · " + esc(new Date(p.at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })) : ""} · ${pdfKbOf(p.image)} KB</small></span>
+        <span class="rpdf-acts"><button type="button" class="ds-btn sm" data-pdf-open="${scope}:${k}">View</button><button type="button" class="ds-btn sm" data-pdf-dl="${scope}:${k}">Download</button>
+        ${edit ? `<label class="ds-btn sm rpdf-rep">Replace<input type="file" accept="application/pdf" data-pdf-rep="${scope}:${k}" hidden></label><button type="button" class="ds-btn sm rpdf-rm" data-rdelph="${scope === "v" ? k : scope + ":" + k}">Remove</button>` : ""}</span></div>`).join("");
+    return rows || `<div class="muted rpdf-none">No PDF report attached</div>`;
+  }
+  const pdfCard = (list, scope, edit) => `<div class="rc rpdf"><div class="rc-hd"><span class="rc-title"><span class="rc-ico">${rsIco.pdf}</span>PDF Measurement Reports</span>
+      ${edit ? `<label class="rc-add" style="margin:0;cursor:pointer">+ Attach PDF<input type="file" accept="application/pdf" data-pdf-add="${scope}" hidden></label>` : ""}</div>
+      <div class="rpdf-list">${pdfSection(list, scope, edit)}</div></div>`;
+  // The saved copy of a PDF is a data address: open it from a temporary file address so browsers allow it.
+  function pdfShow(image, download) {
+    const url = URL.createObjectURL(pdfBlobOf(image));
+    if (download) { const a = document.createElement("a"); a.href = url; a.download = pdfNameOf(image); document.body.appendChild(a); a.click(); a.remove(); }
+    else if (!window.open(url, "_blank")) { toast("Your browser blocked the new tab. Use Download instead.", "error"); }
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  const pdfRead = (file) => new Promise((resolve, reject) => {
+    if (file.size > 3 * 1024 * 1024) return reject(new Error("That PDF is over 3 MB. Attach a smaller one."));
+    const r = new FileReader(); r.onload = () => resolve("data:application/pdf;name=" + encodeURIComponent(String(file.name || "report.pdf").replace(/[^\w.\- ()]/g, "_")) + ";base64," + String(r.result).slice(String(r.result).indexOf(",") + 1));
+    r.onerror = () => reject(new Error("Could not read that file.")); r.readAsDataURL(file);
+  });
+  const pdfList = (scope) => { const d = rpt.draft; if (!d) return null; if (scope === "v") return d.photos; const m = /^u:(\d+)$/.exec(scope); return m && d.units[Number(m[1])] ? d.units[Number(m[1])].photos : null; };
   // A saved attachment is a photo, or a PDF report attached on the phone.
   function phTag(image, alt) {
     return /^data:application\/pdf/i.test(String(image || "")) ? `<a class="rc-pdf" href="${image}" download="report.pdf" target="_blank" rel="noopener">📄 PDF report</a>` : `<img src="${image}" alt="${alt}">`;
@@ -3628,7 +3661,7 @@
       return r;
     };
     const loadPhotos = async () => {
-      let r = await db.from("service_report_photos").select("id,image,job_id").eq("visit_id", id).order("created_at");
+      let r = await db.from("service_report_photos").select("id,image,job_id,created_at").eq("visit_id", id).order("created_at");
       if (dspMissingCol(r.error)) { r = await db.from("service_report_photos").select("id,image").eq("visit_id", id).order("created_at"); r.noJob = true; }
       return r;
     };
@@ -3638,20 +3671,20 @@
     if (rpt.sel !== id) return;
     rpt.perUnit = !pr.noJob && !ur.noCols && Boolean(ur.data?.length);
     const work = Array.isArray(v.work_performed) && v.work_performed.length ? v.work_performed : (v.work_done ? [v.work_done] : []);
-    const allPhotos = (pr.data || []).map((p) => ({ id: p.id, key: p.id, image: p.image, job_id: p.job_id || null }));
+    const allPhotos = (pr.data || []).map((p) => ({ id: p.id, key: p.id, image: p.image, job_id: p.job_id || null, at: p.created_at || null }));
     const units = rpt.perUnit ? (ur.data || []).slice()
       .sort((x, y) => (x.equipment?.sublocations?.name || "").localeCompare(y.equipment?.sublocations?.name || "") || (x.equipment?.name || "").localeCompare(y.equipment?.name || ""))
       .map((j) => ({
         job_id: j.id, equipment_id: j.equipment_id, updated_at: j.updated_at, name: j.equipment?.name || "AC unit", eq: rptEqOf(j.equipment),
         diagnosis: j.diagnosis || "", work: rptArr(j.work_performed), recs: rptArr(j.recommendations),
-        photos: allPhotos.filter((p) => p.job_id === j.id).map(({ id: pid, key, image }) => ({ id: pid, key, image }))
+        photos: allPhotos.filter((p) => p.job_id === j.id).map(({ id: pid, key, image, at }) => ({ id: pid, key, image, at }))
       })) : [];
     rpt.draft = {
       client_id: v.client_id, site: v.sublocation || "", tech: v.technician_id || (v.technician_name ? "__legacy" : ""),
       date: v.visit_date ? dspYmd(v.visit_date) : "", time: v.visit_date ? rptClock(v.visit_date) : "", techCustom: "", concern: rptConcern(v), diagnosis: v.diagnosis || "",
       work: [...work], recs: Array.isArray(v.recommendations) ? [...v.recommendations] : [],
       eq: { ...rptEqOf(v.equipment || jr.data?.[0]?.equipment), ...(v.report_equipment || {}) },
-      photos: allPhotos.filter((p) => !rpt.perUnit || !p.job_id).map(({ id: pid, key, image }) => ({ id: pid, key, image })),
+      photos: allPhotos.filter((p) => !rpt.perUnit || !p.job_id).map(({ id: pid, key, image, at }) => ({ id: pid, key, image, at })),
       units
     };
     rpt.saved = JSON.parse(JSON.stringify(rpt.draft)); rpt.loading = false;
@@ -3979,10 +4012,10 @@
         <div><label>Visit Date &amp; Time</label><b>${d.date ? esc(dspFmtDay(d.date)) : "Not set"}${d.time ? " · " + esc(d.time) : ""}</b>${v.started_at || v.finished_at ? `<small class="rc-times">${v.started_at ? "Started " + esc(rptClock(v.started_at)) : ""}${v.started_at && v.finished_at ? " · " : ""}${v.finished_at ? "Finished " + esc(rptClock(v.finished_at)) : ""}</small>` : ""}</div></div>
       ${rpt.perUnit ? `
       <div class="rc-grid2">${card(rptIco.chat, "Customer concern", txt(d.concern, "concern"))}</div>
-      ${d.units.map((u) => rptUnitView(v, u, card, txt, list)).join("")}
+      ${d.units.map((u, vi) => rptUnitView(v, u, card, txt, list, vi)).join("")}
       ${rptLegacyShown(d) ? `<section class="rpt-unit"><h3 class="ru-hd">Notes for the whole visit <span class="muted">· written before findings were kept per unit</span></h3><div class="rc-grid2">
         ${card(rptIco.search, "Diagnosis", txt(d.diagnosis, "diagnosis"))}${card(rptIco.wrench, "Work performed", list(d.work, "work"))}${card(rptIco.bulb, "Recommendations", list(d.recs, "recommendations"))}
-        ${d.photos.length ? card(rptIco.cam, "Photos", `<div class="rc-photos sm">${d.photos.map((p, i) => `<div class="rc-ph">${phTag(p.image, `Visit photo ${i + 1}`)}</div>`).join("")}</div>`) : ""}</div></section>` : ""}
+        ${attPics(d.photos).length ? card(rptIco.cam, "Photos", `<div class="rc-photos sm">${attPics(d.photos).map((p, i) => `<div class="rc-ph">${phTag(p.image, `Visit photo ${i + 1}`)}</div>`).join("")}</div>`) : ""}${attPdfs(d.photos).length ? pdfCard(d.photos, "v", false) : ""}</div></section>` : ""}
       </div>` : `
       <div class="rc-grid2">
         ${card(rptIco.chat, "Customer concern", txt(d.concern, "concern"))}
@@ -3992,19 +4025,21 @@
       </div>
       <div class="rc rc-s"><div class="rc-h"><span class="rc-ico">${rptIco.cam}</span>Equipment</div>
         <div class="rc-val">${eqLine.length ? eqLine.map(esc).join(" &nbsp;·&nbsp; ") : `<span class="muted">No equipment recorded.</span>`}</div>
-        ${d.photos.length ? `<div class="rc-photos sm">${d.photos.map((p, i) => `<div class="rc-ph">${phTag(p.image, `Visit photo ${i + 1}`)}</div>`).join("")}</div>` : `<div class="muted rc-nophoto">No photos uploaded</div>`}</div></div>`}`;
+        ${attPics(d.photos).length ? `<div class="rc-photos sm">${attPics(d.photos).map((p, i) => `<div class="rc-ph">${phTag(p.image, `Visit photo ${i + 1}`)}</div>`).join("")}</div>` : `<div class="muted rc-nophoto">No photos uploaded</div>`}</div></div>
+      ${pdfCard(d.photos, "v", false)}`}`;
   }
 
   const rptUnitLine = (u) => [u.eq.type, [u.eq.brand, u.eq.model].filter(Boolean).join(" "), u.eq.location, u.eq.serial && `SN ${u.eq.serial}`].filter(Boolean);
   // One AC unit's findings, shown under the unit's own heading.
-  function rptUnitView(v, u, card, txt, list) {
+  function rptUnitView(v, u, card, txt, list, vi) {
     return `<section class="rpt-unit" data-unit="${esc(u.job_id)}"><h3 class="ru-hd">${rptIco.wrench}${esc(u.name)} <span class="muted">${rptUnitLine(u).map(esc).join(" · ")}</span></h3>
       <div class="rc-grid2" style="grid-template-columns:1fr">${card(rptIco.search, "Diagnosis / findings", txt(u.diagnosis, "diagnosis"))}</div>
       <div class="rc-grid2">
         ${card(rptIco.wrench, "Work performed", list(u.work, "work"))}
         ${card(rptIco.bulb, "Recommendations", list(u.recs, "recommendations"))}
       </div>
-      <div class="rc-grid2" style="grid-template-columns:1fr">${card(rptIco.cam, "Photos", u.photos.length ? `<div class="rc-photos sm">${u.photos.map((p, i) => `<div class="rc-ph">${phTag(p.image, `${esc(u.name)} photo ${i + 1}`)}</div>`).join("")}</div>` : `<div class="rc-val muted">No photos uploaded</div>`)}</div></section>`;
+      <div class="rc-grid2" style="grid-template-columns:1fr">${card(rptIco.cam, "Photos of this Unit", attPics(u.photos).length ? `<div class="rc-photos sm">${attPics(u.photos).map((p, i) => `<div class="rc-ph">${phTag(p.image, `${esc(u.name)} photo ${i + 1}`)}</div>`).join("")}</div>` : `<div class="rc-val muted">No photos uploaded</div>`)}</div>
+      <div class="rc-grid2" style="grid-template-columns:1fr">${pdfCard(u.photos, "u:" + vi, false)}</div></section>`;
   }
   function rptUnitEdit(u, i) {
     return `<section class="rpt-unit" data-unit="${esc(u.job_id)}"><h3 class="ru-hd">${rptIco.wrench}${esc(u.name)} <span class="muted">${rptUnitLine(u).map(esc).join(" · ")}</span></h3>
@@ -4012,9 +4047,10 @@
         <textarea data-rf="u:${i}:diagnosis" rows="2">${esc(u.diagnosis)}</textarea></div>
       <div class="rpt-two"><div class="rc rc-row"><div class="rc-title"><span class="rc-ico">${rptIco.wrench}</span>Work performed</div>${rptItems(`u:${i}:work`, u.work, "Add work performed")}</div>
       <div class="rc rc-row"><div class="rc-title"><span class="rc-ico">${rptIco.bulb}</span>Recommendations</div>${rptItems(`u:${i}:recs`, u.recs, "Add a recommendation")}</div></div>
-      <div class="rc"><div class="rc-hd"><span class="rc-title"><span class="rc-ico">${rptIco.cam}</span>Photos of this unit</span>
+      <div class="rc"><div class="rc-hd"><span class="rc-title"><span class="rc-ico">${rptIco.cam}</span>Photos of this Unit</span>
         <label class="rc-add" style="margin:0;cursor:pointer">+ Add photos<input type="file" data-ufile="${i}" accept="image/*" multiple hidden></label></div>
-        <div class="rc-photos">${u.photos.length ? u.photos.map((p, k) => `<div class="rc-ph">${phTag(p.image, `${esc(u.name)} photo ${k + 1}`)}<button type="button" class="rc-x" data-rdelph="u:${i}:${k}" aria-label="Remove photo">&times;</button></div>`).join("") : `<div class="muted" style="grid-column:1/-1">No photos yet.</div>`}</div></div>
+        <div class="rc-photos">${attPics(u.photos).length ? u.photos.map((p, k) => isPdfImg(p.image) ? "" : `<div class="rc-ph">${phTag(p.image, `${esc(u.name)} photo ${k + 1}`)}<button type="button" class="rc-x" data-rdelph="u:${i}:${k}" aria-label="Remove photo">&times;</button></div>`).join("") : `<div class="muted" style="grid-column:1/-1">No photos yet.</div>`}</div></div>
+      ${pdfCard(u.photos, "u:" + i, true)}
     </section>`;
   }
 
@@ -4108,7 +4144,8 @@
               <label>Serial No.</label><input data-rf="eq.serial" value="${esc(d.eq.serial)}"></div></div>
           <div class="rc"><div class="rc-hd"><span class="rc-title"><span class="rc-ico">${rptIco.cam}</span>Visit photos</span>
             <label class="rc-add" style="margin:0;cursor:pointer">+ Add photos<input id="rpt-file" type="file" accept="image/*" multiple hidden></label></div>
-            <div class="rc-photos">${d.photos.length ? d.photos.map((p, i) => `<div class="rc-ph">${phTag(p.image, `Visit photo ${i + 1}`)}<button type="button" class="rc-x" data-rdelph="${i}" aria-label="Remove photo">&times;</button></div>`).join("") : `<div class="muted" style="grid-column:1/-1">No photos yet.</div>`}</div></div>
+            <div class="rc-photos">${attPics(d.photos).length ? d.photos.map((p, i) => isPdfImg(p.image) ? "" : `<div class="rc-ph">${phTag(p.image, `Visit photo ${i + 1}`)}<button type="button" class="rc-x" data-rdelph="${i}" aria-label="Remove photo">&times;</button></div>`).join("") : `<div class="muted" style="grid-column:1/-1">No photos yet.</div>`}</div></div>
+          ${pdfCard(d.photos, "v", true)}
         </div>
 `}
       </div>`;
@@ -4299,12 +4336,12 @@
         <div class="pp-sec"><h3>Diagnosis</h3><p>${u.diagnosis.trim() ? esc(u.diagnosis) : `<span class="muted">${esc(rptEmpty(v, "diagnosis"))}</span>`}</p></div>
         <div class="pp-sec"><h3>Work performed</h3>${list(u.work, "work")}</div>
         <div class="pp-sec"><h3>Recommendations</h3>${list(u.recs, "recommendations")}</div>
-        <div class="pp-sec"><h3>Photos</h3>${u.photos.length ? `<div class="pp-ph">${u.photos.map((p) => `${phTag(p.image, ``)}`).join("")}</div>` : `<p class="muted">No photos uploaded</p>`}</div></div>`).join("")}${rptLegacyShown(d) ? `<div class="pp-unit"><h3 class="pp-unit-hd">Notes for the whole visit</h3><div class="pp-sec"><h3>Diagnosis</h3><p>${esc(d.diagnosis) || "—"}</p></div><div class="pp-sec"><h3>Work performed</h3>${list(d.work, "work")}</div><div class="pp-sec"><h3>Recommendations</h3>${list(d.recs, "recommendations")}</div>${d.photos.length ? `<div class="pp-ph">${d.photos.map((p) => `${phTag(p.image, ``)}`).join("")}</div>` : ""}</div>` : ""}` : `
+        <div class="pp-sec"><h3>Photos</h3>${attPics(u.photos).length ? `<div class="pp-ph">${attPics(u.photos).map((p) => `${phTag(p.image, ``)}`).join("")}</div>` : `<p class="muted">No photos uploaded</p>`}</div>${attPdfs(u.photos).length ? `<div class="pp-sec"><h3>PDF Measurement Reports</h3><p>${attPdfs(u.photos).map((x) => esc(pdfNameOf(x.p.image))).join("<br>")}</p></div>` : ""}</div>`).join("")}${rptLegacyShown(d) ? `<div class="pp-unit"><h3 class="pp-unit-hd">Notes for the whole visit</h3><div class="pp-sec"><h3>Diagnosis</h3><p>${esc(d.diagnosis) || "—"}</p></div><div class="pp-sec"><h3>Work performed</h3>${list(d.work, "work")}</div><div class="pp-sec"><h3>Recommendations</h3>${list(d.recs, "recommendations")}</div>${d.photos.length ? `<div class="pp-ph">${d.photos.map((p) => `${phTag(p.image, ``)}`).join("")}</div>` : ""}</div>` : ""}` : `
       <div class="pp-sec"><h3>Diagnosis</h3><p>${d.diagnosis.trim() ? esc(d.diagnosis) : `<span class="muted">${esc(rptEmpty(v, "diagnosis"))}</span>`}</p></div>
       <div class="pp-sec"><h3>Work performed</h3>${list(d.work, "work")}</div>
       <div class="pp-sec"><h3>Recommendations</h3>${list(d.recs, "recommendations")}</div>
       <div class="pp-two"><div class="pp-sec"><h3>Equipment details</h3><table>${eqRows.map(([k, x]) => `<tr><td>${k}</td><td>${esc(x) || "—"}</td></tr>`).join("")}</table></div>
-        <div class="pp-sec"><h3>Visit photos</h3>${d.photos.length ? `<div class="pp-ph">${d.photos.map((p) => `${phTag(p.image, ``)}`).join("")}</div>` : `<p class="muted">No photos uploaded</p>`}</div></div>`}
+        <div class="pp-sec"><h3>Visit photos</h3>${attPics(d.photos).length ? `<div class="pp-ph">${attPics(d.photos).map((p) => `${phTag(p.image, ``)}`).join("")}</div>` : `<p class="muted">No photos uploaded</p>`}${attPdfs(d.photos).length ? `<h3>PDF Measurement Reports</h3><p>${attPdfs(d.photos).map((x) => esc(pdfNameOf(x.p.image))).join("<br>")}</p>` : ""}</div></div>`}
       ${rsPaperBottom(v)}<div class="pp-foot">Printed ${esc(dspFmtDay(dspYmd(new Date())))} · ${esc(v.reference || "")}</div></div>`;
   }
 
@@ -4359,14 +4396,28 @@
       }
       if (el.id === "rs-eqpick") { const id = el.value; if (!id) return; await rptSelect(id); if (rpt.sel === id) { rpt.tab = "equip"; rptRender(); rptLoadJobs(id); } return; }
       if (el.id === "rpt-file" && rpt.draft) {
-        const room = 12 - rpt.draft.photos.length;
+        const room = 12 - attPics(rpt.draft.photos).length;
         const files = [...el.files].slice(0, Math.max(0, room));
         if (el.files.length > room) toast("A report can hold up to 12 photos.", "error");
         for (const f of files) { try { rpt.draft.photos.push({ id: null, key: "n" + (++rptKey), image: await rptShrink(f) }); } catch (err) { toast(err.message, "error"); } }
         rptRender(); return;
       }
+      if ((el.dataset.pdfAdd != null || el.dataset.pdfRep != null) && rpt.draft) {
+        const f = el.files && el.files[0]; if (!f) return;
+        const rep = el.dataset.pdfRep != null, ref = rep ? el.dataset.pdfRep : el.dataset.pdfAdd, at = ref.lastIndexOf(":"), scope = rep ? ref.slice(0, at) : ref, k = rep ? Number(ref.slice(at + 1)) : -1, list = pdfList(scope);
+        if (!list) return;
+        try {
+          if (!/pdf/i.test(f.type) && !/\.pdf$/i.test(f.name)) throw new Error("Only PDF files can go in this section. Use Add photos for pictures.");
+          const image = await pdfRead(f);
+          if (list.some((q, qi) => qi !== k && isPdfImg(q.image) && pdfPayloadOf(q.image) === pdfPayloadOf(image))) throw new Error("That PDF is already attached here.");
+          const item = { id: null, key: "n" + (++rptKey), image, at: null };
+          if (rep && list[k]) list[k] = item; else list.push(item);
+          toast("PDF ready. Save the report to upload it.", "ok");
+        } catch (err) { toast(err.message, "error"); }
+        rptRender(); return;
+      }
       if (el.dataset.ufile != null && rpt.draft) {
-        const u = rpt.draft.units[Number(el.dataset.ufile)], room = 12 - u.photos.length;
+        const u = rpt.draft.units[Number(el.dataset.ufile)], room = 12 - attPics(u.photos).length;
         const files = [...el.files].slice(0, Math.max(0, room));
         if (el.files.length > room) toast("A unit can hold up to 12 photos.", "error");
         for (const f of files) { try { u.photos.push({ id: null, key: "n" + (++rptKey), image: await rptShrink(f) }); } catch (err) { toast(err.message, "error"); } }
@@ -4396,6 +4447,8 @@
       if (t.closest("#rpt-pdf")) { rptEnsureJobs().then(rptPreview); return; }
       const d = rpt.draft;
       const add = t.closest("[data-radd]"), del = t.closest("[data-rdel]"), delph = t.closest("[data-rdelph]");
+      const pdfOpen = t.closest("[data-pdf-open],[data-pdf-dl]");
+      if (pdfOpen && d) { const dl = pdfOpen.dataset.pdfDl != null, ref = dl ? pdfOpen.dataset.pdfDl : pdfOpen.dataset.pdfOpen, at = ref.lastIndexOf(":"), list = pdfList(ref.slice(0, at)), it = list && list[Number(ref.slice(at + 1))]; if (it) pdfShow(it.image, dl); return; }
       if (del && d) { rptListOf(d, del.dataset.rdel).splice(Number(del.dataset.i), 1); rptRender(); return; }
       if (delph && d) { const m = /^u:(\d+):(\d+)$/.exec(delph.dataset.rdelph); if (m) d.units[Number(m[1])].photos.splice(Number(m[2]), 1); else d.photos.splice(Number(delph.dataset.rdelph), 1); rptRender(); return; }
       const tab = t.closest("[data-rtab2]");
