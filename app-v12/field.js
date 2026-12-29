@@ -617,7 +617,7 @@
       <div class="c-hero-hi">${greet}${first ? ", " + esc(first) : ""}</div></div>`;
     return hero + `<div class="jobs-top${st.jobFilter === "custom" ? " tall" : ""}">
       <div class="jsearch">${JIC.search}<input id="job-q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Client, job no., location, issue" aria-label="Search jobs by client, job number, location or issue" value="${esc(st.jobQuery)}"><button type="button" class="jclear" id="job-qx" aria-label="Clear search"${st.jobQuery ? "" : " hidden"}>${JIC.x}</button></div>
-      <div class="job-filters" role="group" aria-label="Date filter">${chip("today", "Today")}${chip("upcoming", "Upcoming")}${chip("all", "All")}${chip("custom", "Custom", JIC.cal)}</div>
+      <div class="job-filters" role="group" aria-label="Date filter">${chip("all", "All")}${chip("today", "Today")}${chip("upcoming", "Upcoming")}${chip("custom", "Custom", JIC.cal)}</div>
       ${range}
     </div><div id="job-results">${jobResults(all)}</div>`;
   }
