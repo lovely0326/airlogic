@@ -231,7 +231,8 @@
   async function fetchUnitServiceLog(equipmentId) {
     if (!navigator.onLine) return null;
     const ask = (cols) => sb.from("service_jobs").select(cols).eq("equipment_id", equipmentId).order("visit_date", { foreignTable: "service_visits", ascending: false }).limit(100);
-    let { data, error } = await ask("id, tech_notes, work_done, service_visits(id, state, dispatch_status, reference, visit_date, technician_name)");
+    let { data, error } = await ask("id, tech_notes, work_done, service_visits(id, state, dispatch_status, reference, visit_date, technician_name, service_details, work_done)");
+    if (error) ({ data, error } = await ask("id, tech_notes, work_done, service_visits(id, state, dispatch_status, reference, visit_date, technician_name)"));
     if (error) ({ data, error } = await ask("id, tech_notes, work_done, service_visits(id, state, reference, visit_date, technician_name)"));
     if (error) throw error;
     return (data || []).filter((j) => ["review", "approved", "invoiced", "closed"].includes(j.service_visits?.state));
@@ -1082,12 +1083,10 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     return { clients, cur, mineAll, subs, sub: st.histSub, q };
   }
   function histUnitRow(d, eq) {
-    const n = d.info.counts?.[eq.id] ?? (unitPast(d, eq.id).length || null);
-    const last = d.info.last?.[eq.id] || unitPast(d, eq.id).map((v) => v.d).filter(Boolean).sort().pop();
+    const type = eq.equipment_categories?.name || "";
     return `<button type="button" class="hx-row" data-hist-unit="${esc(eq.id)}"><span class="hx-ic">${HI.ac}</span>
-      <span class="hx-main"><b>${esc(histName(eq))}</b><small>${esc(histSN(eq))}</small></span>
-      <span class="hx-last"><small>Last service</small><b>${esc(fmtDay(last) || "—")}</b></span>
-      <span class="hx-badge" title="${esc(visitsLabel(n))}">${HX.doc}${n == null ? "…" : n}<span class="hx-word">${n === 1 ? "Visit" : "Visits"}</span></span><span class="hx-go">${HI.chev}</span></button>`;
+      <span class="hx-main"><b>${esc(histName(eq))}</b><small>${esc([type, histSN(eq)].filter(Boolean).join(" · "))}</small></span>
+      <span class="hx-go">${HI.chev}</span></button>`;
   }
   function histEquipmentHtml(d, s) {
     let mine = s.mineAll;
@@ -1279,12 +1278,14 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     if (!eq) return;
     const wrap = document.createElement("div");
     wrap.id = "hist-sheet"; wrap.className = "sheet-wrap";
-    const nh = nav.hidden ? 0 : nav.offsetHeight;
-    wrap.style.bottom = nh + "px";
-    const meta = [sub, eq.model].filter(Boolean).join(" · ");
-    wrap.innerHTML = `<div class="sheet-back" data-close-sheet></div><div class="sheet" role="dialog" aria-label="Service visits for ${esc(eq.name)}"><div class="sheet-grip"></div>
-      <div class="sheet-hd"><b>${esc(eq.name)} ${esc(histServe(eq))}</b><button class="sheet-x" data-close-sheet aria-label="Close">✕</button></div>
-      <div class="sheet-meta">${esc(meta)}</div><div class="sheet-title">Service visits</div>
+    wrap.style.bottom = (nav.hidden ? 0 : nav.offsetHeight) + "px";
+    const fact = (ic, label, val) => `<div class="us-fact"><span class="us-fic">${ic}</span><small>${esc(label)}</small><b>${esc(val || "—")}</b></div>`;
+    const model = [eq.equipment_brands?.name, eq.model].filter(Boolean).join(" ");
+    wrap.innerHTML = `<div class="sheet-back" data-close-sheet></div><div class="sheet" role="dialog" aria-label="Equipment history for ${esc(eq.name)}"><div class="sheet-grip"></div>
+      <div class="sheet-hd"><div class="us-title"><b>${esc(eq.name)}</b>${model ? `<small>${esc(model)}</small>` : ""}</div><button class="sheet-x" data-close-sheet aria-label="Close">✕</button></div>
+      <div class="us-sn"><span>Serial number</span><b>${esc(eq.serial_number || "—")}</b></div>
+      <div class="us-facts">${fact(HI.ac, "Aircon Type", eq.equipment_categories?.name)}${fact(JIC.cal, "Install Year", eq.install_year)}${fact(HX.pin, "Location", sub)}</div>
+      <div class="sheet-title">Service History</div>
       <div class="sheet-body" id="sheet-body">${skeletonHTML}</div></div>`;
     document.querySelector(".app").appendChild(wrap);
     wrap.querySelectorAll("[data-close-sheet]").forEach((b) => b.onclick = () => closeSheet(true));
@@ -1295,19 +1296,15 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       if (!document.getElementById("hist-sheet")) return;
       if (logs === null) { body.innerHTML = `<div class="notice">Service history needs an internet connection.</div>`; return; }
       const list = logs.filter((j) => j.service_visits).sort((a, b) => new Date(b.service_visits.visit_date || 0) - new Date(a.service_visits.visit_date || 0));
-      if (!list.length) { body.innerHTML = `<div class="notice">No service visits recorded for this unit yet.</div>`; return; }
+      if (!list.length) { body.innerHTML = `<div class="notice">No service history for this unit yet.</div>`; return; }
+      const short = (t) => { t = String(t || "").replace(/\s+/g, " ").trim(); return t.length > 110 ? t.slice(0, 107) + "…" : t; };
       body.innerHTML = list.map((j) => {
-        const v = j.service_visits, [cls, label] = histStatus(v);
-        return `<button class="h-visit" data-hist-visit="${esc(v.id || "")}"><span class="h-vic">${JIC.cal}</span>
-          <span class="h-vmain"><b>${esc(fmtDay(v.visit_date) || "Date not recorded")}</b><small>Job ${esc(v.reference || "—")}</small><small class="h-tech">${HI.person} ${esc(v.technician_name || "Technician not recorded")}</small></span>
-          <span class="job-badge ${cls}">${esc(label)}</span><span class="h-chev">${HI.chev}</span></button>`;
+        const v = j.service_visits, d = v.visit_date ? new Date(v.visit_date) : null;
+        const when = d && !isNaN(d) ? d.toLocaleDateString("en", { month: "short", year: "numeric", timeZone: "Asia/Manila" }) : "Date not recorded";
+        const what = short(j.work_done || j.tech_notes || v.work_done || v.service_details) || "Service visit";
+        return `<div class="us-hrow"><b>${esc(when)}</b><span>${esc(what)}</span></div>`;
       }).join("");
-      body.querySelectorAll("[data-hist-visit]").forEach((b) => b.onclick = () => {
-        if (!b.dataset.histVisit) return;
-        st.histReport = { visit: b.dataset.histVisit, unit: equipId };
-        closeSheet(); render();
-      });
-    } catch (e) { if (document.getElementById("sheet-body")) document.getElementById("sheet-body").innerHTML = `<div class="notice">Could not load visits.</div>`; }
+    } catch (e) { if (document.getElementById("sheet-body")) document.getElementById("sheet-body").innerHTML = `<div class="notice">Could not load the service history.</div>`; }
   }
 
   // ---- A past service report, read-only, loaded from the saved visit ----
