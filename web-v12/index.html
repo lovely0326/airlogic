@@ -4959,7 +4959,17 @@
     host.querySelector("#eq-sync")?.addEventListener("click", () => { eqSynced = true; if (onSync) onSync(); else openReport(visitId, "equip", target); });
   }
   function closeDialog() { $("#dialog-back").classList.add("hidden"); }
-  $("#dialog-back").addEventListener("click", (e) => { if (e.target.id === "dialog-back") closeDialog(); });
+  // Closes only on a real tap on the dark area: the press AND the release must both be there, and never while the form has something typed in it
+  // (selecting text in a field and letting go outside the box used to close the dialog and lose what was typed).
+  let dlgDown = false;
+  $("#dialog-back").addEventListener("pointerdown", (e) => { dlgDown = e.target.id === "dialog-back"; });
+  $("#dialog-back").addEventListener("click", (e) => {
+    const down = dlgDown; dlgDown = false;
+    if (e.target.id !== "dialog-back" || !down) return;
+    const typed = [...$("#dialog").querySelectorAll("input:not([type=checkbox]):not([type=radio]):not([disabled]),textarea")].some((i) => String(i.value || "").trim() && i.value !== i.defaultValue);
+    if (typed) return;
+    closeDialog();
+  });
 
   async function openForm(kind) {
     if (kind === "dispatch-new") return openDispatchEditor(null);
