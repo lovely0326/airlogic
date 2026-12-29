@@ -1055,6 +1055,7 @@
   .dsp-hi-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
   .dsp-hi dl { display: grid; grid-template-columns: 82px 1fr; gap: 2px 8px; margin: 0; }
   .dsp-hi dt { color: #64748b; font-size: 12px; } .dsp-hi dd { margin: 0; }
+  .dsp-presets { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; } .dsp-arange { grid-column: 1 / -1; display: flex; gap: 8px; } .dsp-arange[hidden] { display: none; } .dsp-arange input { flex: 1; min-width: 0; min-height: 36px; border: 1px solid var(--line, var(--sep)); border-radius: 8px; padding: 0 8px; font: inherit; }
   .dsp-pop-act { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; }
   @media (max-width: 700px) { .dsp-clipop { grid-template-columns: 1fr; } .dsp-cli-pick { border-right: 0; border-bottom: 1px solid #eef2f7; } .dsp-cli-list { max-height: 120px; } }
   .dsp-quick { display: inline-flex; }
@@ -1821,7 +1822,7 @@
           <div class="vs-f"><label for="vs-status">Status</label><select id="vs-status"><option value="">All Statuses</option>${VS_ORDER.map((k) => `<option value="${k}">${VS_STAGES[k][0]}</option>`).join("")}</select></div>
           <div class="vs-f"><label>Date range</label><div class="dsp-datewrap">
             <button type="button" class="vs-datebtn" id="vs-datebtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" style="stroke:var(--teal)" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg><span id="vs-rlabel"></span></button>
-            <div class="dsp-datepop hidden" id="vs-datepop"><label>From</label><input id="vs-from" type="date" value="${vsUi.from}"><label>To</label><input id="vs-to" type="date" value="${vsUi.to}"><div class="dsp-pop-act"><button type="button" class="btn ghost small" id="vs-alldates">All dates</button><button type="button" class="btn primary small" id="vs-dateok">Done</button></div></div></div></div>
+            <div class="dsp-datepop hidden" id="vs-datepop">${dpRow("vs")}<label>From</label><input id="vs-from" type="date" value="${vsUi.from}"><label>To</label><input id="vs-to" type="date" value="${vsUi.to}"><div class="dsp-pop-act"><button type="button" class="btn primary small" id="vs-dateok">Done</button></div></div></div></div>
           <div class="vs-f vs-fc"><button type="button" class="vs-clear" id="vs-clear">Clear</button></div>
         </div>
         <div class="vs-main" id="vs-main"><div class="vs-tablewrap"><div id="vs-table"></div></div><aside class="vs-panel" id="vs-panel" hidden aria-label="Visit details"></aside></div>
@@ -2623,7 +2624,7 @@
   }
   function vsPaintTop() {
     const st = document.getElementById("vs-status"); if (st) st.value = vsUi.status;
-    document.getElementById("vs-rlabel").textContent = vsUi.from && vsUi.to ? (vsUi.from === vsUi.to ? dspFmtDay(vsUi.to) : `${dspFmtDay(vsUi.from).replace(/, \d{4}$/, "")} – ${dspFmtDay(vsUi.to)}`) : "All dates";
+    document.getElementById("vs-rlabel").textContent = vsUi.from && vsUi.to ? (dpName(vsUi.from, vsUi.to) || (vsUi.from === vsUi.to ? dspFmtDay(vsUi.to) : `${dspFmtDay(vsUi.from).replace(/, \d{4}$/, "")} – ${dspFmtDay(vsUi.to)}`)) : "All dates";
   }
   function vsPaintTable() {
     const rows = vsFiltered(false), { key, dir } = vsUi.sort;
@@ -2792,6 +2793,7 @@
     const range = () => { let f = document.getElementById("vs-from").value, t = document.getElementById("vs-to").value; if (!f || !t) return; if (f > t) [f, t] = [t, f]; vsUi.from = f; vsUi.to = t; vsPaintTop(); vsPaintTable(); };
     ["vs-from", "vs-to"].forEach((i) => document.getElementById(i).addEventListener("change", range));
     document.getElementById("vs-dateok").onclick = () => pop.classList.add("hidden");
+    pop.querySelectorAll("[data-vsdp]").forEach((b) => b.onclick = () => { const k = b.dataset.vsdp; if (k === "custom") { document.getElementById("vs-from").focus(); return; } const [f, t] = dpRange(k); vsUi.from = f; vsUi.to = t; document.getElementById("vs-from").value = f; document.getElementById("vs-to").value = t; vsPaintTop(); vsPaintTable(); });
     document.getElementById("vs-alldates").onclick = () => { vsUi.from = ""; vsUi.to = ""; document.getElementById("vs-from").value = ""; document.getElementById("vs-to").value = ""; vsPaintTop(); vsPaintTable(); };
     set("vs-clear", (el) => el.onclick = () => {
       const t = dspYmd(new Date()); Object.assign(vsUi, { q: "", tech: "", status: "", from: dspAddDays(t, -7), to: dspAddDays(t, 7) });
@@ -3815,7 +3817,11 @@
     document.querySelectorAll("[data-rs-vw]").forEach((b) => b.classList.toggle("on", b.dataset.rsVw === rs.view));
   }
   const rsPaint = () => { if (!document.getElementById("rs-table")) return false; rsPaintTable(); return true; };
-  const rsRangeLabel = () => rs.from && rs.to ? (rs.from === rs.to ? dspFmtDay(rs.to) : `${dspFmtDay(rs.from).replace(/, \d{4}$/, "")} – ${dspFmtDay(rs.to)}`) : "All dates";
+  // Quick ranges shared by the date pickers: All, Today, Upcoming (from tomorrow on), Custom (the From/To boxes).
+  const dpRange = (k) => { const t = dspYmd(new Date()); return k === "today" ? [t, t] : k === "up" ? [dspAddDays(t, 1), dspAddDays(t, 730)] : ["", ""]; };
+  const dpName = (f, t) => { if (!f || !t) return ""; const [a, b] = dpRange("today"), [c, d] = dpRange("up"); return f === a && t === b ? "Today" : f === c && t === d ? "Upcoming" : ""; };
+  const dpRow = (id) => `<div class="dsp-presets"><button type="button" class="btn ghost small" id="${id}-alldates">All</button><button type="button" class="btn ghost small" data-${id}dp="today">Today</button><button type="button" class="btn ghost small" data-${id}dp="up">Upcoming</button><button type="button" class="btn ghost small" data-${id}dp="custom">Custom</button></div>`;
+  const rsRangeLabel = () => rs.from && rs.to ? (dpName(rs.from, rs.to) || (rs.from === rs.to ? dspFmtDay(rs.to) : `${dspFmtDay(rs.from).replace(/, \d{4}$/, "")} – ${dspFmtDay(rs.to)}`)) : "All dates";
 
   function rsHeadHtml() {
     const eq = rpt.tab === "equip";
@@ -3830,7 +3836,7 @@
       <div class="rs-bar">
         <div class="rs-field rs-fs">${rsIco.search}<input id="rs-q" type="search" placeholder="Search report no., client, or site…" value="${esc(rs.q)}" aria-label="Search reports"></div>
         <div class="rs-datewrap dsp-datewrap"><button type="button" class="rs-field rs-datebtn" id="rs-datebtn">${rsIco.cal}<span id="rs-rlabel">${esc(rsRangeLabel())}</span><span class="rs-caret">⌄</span></button>
-          <div class="dsp-datepop hidden" id="rs-datepop"><label>From</label><input id="rs-from" type="date" value="${esc(rs.from)}"><label>To</label><input id="rs-to" type="date" value="${esc(rs.to)}"><div class="dsp-pop-act"><button type="button" class="btn ghost small" id="rs-alldates">All dates</button><button type="button" class="btn primary small" id="rs-dateok">Done</button></div></div></div>
+          <div class="dsp-datepop hidden" id="rs-datepop">${dpRow("rs")}<label>From</label><input id="rs-from" type="date" value="${esc(rs.from)}"><label>To</label><input id="rs-to" type="date" value="${esc(rs.to)}"><div class="dsp-pop-act"><button type="button" class="btn primary small" id="rs-dateok">Done</button></div></div></div>
         <label class="rs-field rs-sel">${rsIco.user}<select id="rs-tech" aria-label="Technician"><option value="">All Technicians</option>${rpt.techs.map((t) => `<option value="${esc(t.id)}" ${rs.tech === t.id ? "selected" : ""}>${esc(t.full_name)}</option>`).join("")}</select></label>
         <label class="rs-field rs-sel"><select id="rs-status" aria-label="Status"><option value="">All Status</option><option value="review" ${rs.status === "review" ? "selected" : ""}>For Review</option><option value="approved" ${rs.status === "approved" ? "selected" : ""}>Approved</option><option value="rejected" ${rs.status === "rejected" ? "selected" : ""}>Rejected</option><option value="pending" ${rs.pend ? "selected" : ""}>With Pending Works</option></select></label>
         <div class="rs-vw"><button type="button" data-rs-vw="table" class="${rs.view === "table" ? "on" : ""}" title="Table view" aria-label="Table view">${rsIco.list}</button><button type="button" data-rs-vw="grid" class="${rs.view === "grid" ? "on" : ""}" title="Grid view" aria-label="Grid view">${rsIco.grid}</button></div>
@@ -4440,6 +4446,7 @@
       if (pop && !t.closest("#rs-datepop") && !t.closest("#rs-datebtn")) pop.classList.add("hidden");
       if (t.closest("#rs-datebtn")) { pop.classList.toggle("hidden"); return; }
       if (t.closest("#rs-dateok")) { pop.classList.add("hidden"); return; }
+      const rdp = t.closest("[data-rsdp]"); if (rdp) { const k = rdp.dataset.rsdp; if (k === "custom") { document.getElementById("rs-from").focus(); return; } const [f, tt] = dpRange(k); rs.from = f; rs.to = tt; document.getElementById("rs-from").value = f; document.getElementById("rs-to").value = tt; document.getElementById("rs-rlabel").textContent = rsRangeLabel(); rs.page = 1; rsPaint(); return; }
       if (t.closest("#rs-alldates")) { rs.from = rs.to = ""; document.getElementById("rs-from").value = document.getElementById("rs-to").value = ""; document.getElementById("rs-rlabel").textContent = rsRangeLabel(); rs.page = 1; rsPaint(); return; }
       const so = t.closest("[data-rs-sort]"); if (so) { const k = so.dataset.rsSort; rs.sort = { key: k, dir: rs.sort.key === k ? -rs.sort.dir : (k === "date" || k === "pend" || k === "units" ? -1 : 1) }; rsPaint(); return; }
       const pg = t.closest("[data-rs-page]"); if (pg && !pg.disabled) { rs.page = Number(pg.dataset.rsPage); rsPaint(); document.querySelector(".rs-tablewrap")?.scrollTo(0, 0); return; }
@@ -5161,7 +5168,7 @@
   // priority is a real column from migration 029. Until a job has one, it is read from the concern.
   const dspPriority = (v) => v.priority || (/cool|leak|water|electric/i.test(v.service_details || "") ? "high" : "medium");
   const dspPriLabel = (p) => (DSP_PRIORITIES.find(([k]) => k === p) || [0, "Medium"])[1];
-  const dspMgmt = { jobs: [], q: "", concern: "", priority: "", status: "", aq: "", atech: "", ast: "", aconcern: "", adate: "" };
+  const dspMgmt = { jobs: [], q: "", concern: "", priority: "", status: "", aq: "", atech: "", ast: "", aconcern: "", adate: "", afrom: "", ato: "" };
   const dspIsAssigned = (v) => Boolean(v.technician_id || v.senior_technician_id);
   // Waiting to Schedule = no date yet. Needs Technician = date set, nobody assigned.
   const dspWaiting = (v) => (v.scheduled_at ? "needs" : "wait");
@@ -5211,7 +5218,7 @@
       && (!atech || v.tech?.full_name === atech || v.senior?.full_name === atech)
       && (!ast || dspJobStatus(v)[0] === ast)
       && (!aconcern || v.service_details === aconcern)
-      && (!adate || (adate === "none" ? !v.scheduled_at : adate === "today" ? v.scheduled_at && day(v.scheduled_at) === today : adate === "week" ? v.scheduled_at && day(v.scheduled_at) >= today && day(v.scheduled_at) <= week : v.scheduled_at && day(v.scheduled_at) < today)))
+      && (!adate || (adate === "none" ? !v.scheduled_at : adate === "today" ? v.scheduled_at && day(v.scheduled_at) === today : adate === "upcoming" ? v.scheduled_at && day(v.scheduled_at) > today : adate === "custom" ? (!dspMgmt.afrom || !dspMgmt.ato || (v.scheduled_at && day(v.scheduled_at) >= dspMgmt.afrom && day(v.scheduled_at) <= dspMgmt.ato)) : v.scheduled_at && day(v.scheduled_at) < today)))
       .sort((a, b) => (a.v.scheduled_at ? new Date(a.v.scheduled_at).getTime() : Infinity) - (b.v.scheduled_at ? new Date(b.v.scheduled_at).getTime() : Infinity));
   }
   function dspAssignedHtml() {
@@ -5259,7 +5266,8 @@
             ${sel("dsp-atech", "All Techs", techNames.map((x) => [x, x]), dspMgmt.atech)}
             ${sel("dsp-ast", "All Status", [["scheduled", "Scheduled"], ["in_progress", "In Progress"], ["assigned", "Not Scheduled"]], dspMgmt.ast)}
             ${sel("dsp-aconcern", "All Concerns", concerns.map((x) => [x, x]), dspMgmt.aconcern)}
-            ${sel("dsp-adate", "All Dates", [["today", "Today"], ["week", "Next 7 days"], ["past", "Past"], ["none", "Not scheduled"]], dspMgmt.adate)}
+            ${sel("dsp-adate", "All", [["today", "Today"], ["upcoming", "Upcoming"], ["custom", "Custom"], ["past", "Past"], ["none", "Not scheduled"]], dspMgmt.adate)}
+            <span class="dsp-arange" id="dsp-arange" ${dspMgmt.adate === "custom" ? "" : "hidden"}><input type="date" id="dsp-afrom" value="${esc(dspMgmt.afrom)}" aria-label="From date"><input type="date" id="dsp-ato" value="${esc(dspMgmt.ato)}" aria-label="To date"></span>
           </div>
           <div class="dsp-scroll" id="dsp-alist">${dspAssignedHtml()}</div>
         </section>
@@ -5310,6 +5318,8 @@
     const arelist = () => { document.getElementById("dsp-alist").innerHTML = dspAssignedHtml(); };
     const abind = (id, key) => document.getElementById(id).addEventListener(key === "aq" ? "input" : "change", (e) => { dspMgmt[key] = e.target.value; arelist(); });
     abind("dsp-aq", "aq"); abind("dsp-atech", "atech"); abind("dsp-ast", "ast"); abind("dsp-aconcern", "aconcern"); abind("dsp-adate", "adate");
+    document.getElementById("dsp-adate").addEventListener("change", (e) => { document.getElementById("dsp-arange").hidden = e.target.value !== "custom"; });
+    ["dsp-afrom", "dsp-ato"].forEach((id) => document.getElementById(id).addEventListener("change", (e) => { let f = document.getElementById("dsp-afrom").value, t = document.getElementById("dsp-ato").value; if (f && t && f > t) [f, t] = [t, f]; dspMgmt.afrom = f; dspMgmt.ato = t; arelist(); }));
     root.addEventListener("click", async (e) => {
       const del = e.target.closest("[data-dsp-del]");
       if (del) {
