@@ -2878,13 +2878,13 @@
   function pdfSection(list, scope, edit) {
     const items = attPdfs(list);
     const rows = items.map(({ p, k }) => `<div class="rpdf-row" data-pdf-ref="${scope}:${k}"><span class="rpdf-ic" aria-hidden="true">PDF</span>
-        <span class="rpdf-meta"><b title="${esc(pdfNameOf(p.image))}">${esc(pdfNameOf(p.image))}</b><small><span class="rpdf-st ${p.id ? "ok" : "wait"}">${p.id ? "Uploaded" : "Not saved yet"}</span>${p.at ? " · " + esc(new Date(p.at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })) : ""} · ${pdfKbOf(p.image)} KB</small></span>
+        <span class="rpdf-meta"><b title="${esc(pdfNameOf(p.image))}"><span class="rpdf-stage ${p.stage === "after" ? "after" : "before"}">${p.stage === "after" ? "After" : "Before"}</span>${esc(pdfNameOf(p.image))}</b><small><span class="rpdf-st ${p.id ? "ok" : "wait"}">${p.id ? "Uploaded" : "Not saved yet"}</span>${p.at ? " · " + esc(new Date(p.at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })) : ""} · ${pdfKbOf(p.image)} KB</small></span>
         <span class="rpdf-acts"><button type="button" class="ds-btn sm" data-pdf-open="${scope}:${k}">View</button><button type="button" class="ds-btn sm" data-pdf-dl="${scope}:${k}">Download</button>
         ${edit ? `<label class="ds-btn sm rpdf-rep">Replace<input type="file" accept="application/pdf" data-pdf-rep="${scope}:${k}" hidden></label><button type="button" class="ds-btn sm rpdf-rm" data-rdelph="${scope === "v" ? k : scope + ":" + k}">Remove</button>` : ""}</span></div>`).join("");
     return rows || `<div class="muted rpdf-none">No PDF report attached</div>`;
   }
   const pdfCard = (list, scope, edit) => `<div class="rc rpdf"><div class="rc-hd"><span class="rc-title"><span class="rc-ico">${rsIco.pdf}</span>PDF Measurement Reports</span>
-      ${edit ? `<label class="rc-add" style="margin:0;cursor:pointer">+ Attach PDF<input type="file" accept="application/pdf" data-pdf-add="${scope}" hidden></label>` : ""}</div>
+      ${edit ? `<span class="rpdf-addrow"><label class="rc-add" style="margin:0;cursor:pointer">+ Before PDF<input type="file" accept="application/pdf" data-pdf-add="${scope}" data-pdf-stage="before" hidden></label><label class="rc-add" style="margin:0;cursor:pointer">+ After PDF<input type="file" accept="application/pdf" data-pdf-add="${scope}" data-pdf-stage="after" hidden></label></span>` : ""}</div>
       <div class="rpdf-list">${pdfSection(list, scope, edit)}</div></div>`;
   // The saved copy of a PDF is a data address: open it from a temporary file address so browsers allow it.
   function pdfShow(image, download) {
@@ -4433,8 +4433,8 @@
           const keep = new Set(now.filter((p) => p.id).map((p) => p.id));
           const gone = was.filter((p) => !keep.has(p.id)).map((p) => p.id);
           if (gone.length) { const x = await db.from("service_report_photos").delete().in("id", gone); if (x.error) return x; }
-          const fresh = now.filter((p) => !p.id).map((p) => ({ visit_id: v.id, ...(jobId ? { job_id: jobId } : {}), image: p.image }));
-          if (fresh.length) { const x = await db.from("service_report_photos").insert(fresh); if (x.error) return x; }
+          const fresh = now.filter((p) => !p.id).map((p) => ({ visit_id: v.id, ...(jobId ? { job_id: jobId } : {}), ...(p.stage === "after" ? { stage: "after" } : {}), image: p.image }));
+          if (fresh.length) { const x = await db.from("service_report_photos").insert(fresh); if (x.error) return /stage/.test(x.error.message || "") ? { error: { message: "Saving an After Service PDF needs migration 055 on the database." } } : x; }
         };
         const e0 = await syncPhotos(d.photos, rpt.saved.photos, null); if (e0) return e0;
         for (let i = 0; i < d.units.length; i++) { const e1 = await syncPhotos(d.units[i].photos, rpt.saved.units[i].photos, d.units[i].job_id); if (e1) return e1; }
@@ -4564,8 +4564,9 @@
         try {
           if (!/pdf/i.test(f.type) && !/\.pdf$/i.test(f.name)) throw new Error("Only PDF files can go in this section. Use Add photos for pictures.");
           const image = await pdfRead(f);
-          if (list.some((q, qi) => qi !== k && isPdfImg(q.image) && pdfPayloadOf(q.image) === pdfPayloadOf(image))) throw new Error("That PDF is already attached here.");
-          const item = { id: null, key: "n" + (++rptKey), image, at: null };
+          const stg = rep ? (list[k]?.stage === "after" ? "after" : "before") : (el.dataset.pdfStage === "after" ? "after" : "before");
+          if (list.some((q, qi) => qi !== k && isPdfImg(q.image) && (q.stage === "after" ? "after" : "before") === stg && pdfPayloadOf(q.image) === pdfPayloadOf(image))) throw new Error("That PDF is already attached as " + (stg === "after" ? "After" : "Before") + " Service.");
+          const item = { id: null, key: "n" + (++rptKey), image, at: null, stage: stg };
           if (rep && list[k]) list[k] = item; else list.push(item);
           toast("PDF ready. Save the report to upload it.", "ok");
         } catch (err) { toast(err.message, "error"); }

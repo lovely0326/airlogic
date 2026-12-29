@@ -489,3 +489,6 @@ td, th { transition: background-color var(--ds-dur-fast) var(--ds-ease); }
 .vr-tbl { min-width: 560px; }
 .eqh-tbl thead .eqh-h2 { top: 58px; font-size: var(--ds-fs-sm); font-weight: 600; text-align: center; background: var(--ds-teal); }
 .eqt-h2 { text-align: center; }
+.rpdf-stage { display: inline-block; margin-right: 8px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; vertical-align: 1px; background: var(--ds-teal-soft); color: var(--ds-teal); }
+.rpdf-stage.after { background: var(--ds-bg); color: var(--ds-text); border: 1px solid var(--ds-line); }
+.rpdf-addrow { display: inline-flex; gap: 8px; flex-wrap: wrap; }
