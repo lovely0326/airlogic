@@ -3433,7 +3433,7 @@
       return `<tr class="${on ? "" : "off"}"><td><div class="set-nm"><span class="set-av sm">${setInit(u.full_name)}</span><b>${esc(u.full_name || "—")}</b>${self ? '<span class="muted"> (you)</span>' : ""}</div></td>
         <td class="muted">${esc(u.email || (self ? setUi.email : "") || "—")}</td><td><span class="set-role ${esc(u.role)}" style="margin:0">${esc(setRoleLabel(u.role))}</span></td>
         <td><span class="set-st ${on ? "on" : ""}">${on ? "Active" : "Inactive"}</span></td>
-        <td class="set-ac"><button class="btn ghost sm" data-su-edit="${esc(u.id)}">Edit</button>${self ? "" : `<button class="btn ghost sm ${on ? "danger" : ""}" data-su-tog="${esc(u.id)}" ${setUi.cols.active ? "" : "disabled title='Needs migration 046'"}>${on ? "Deactivate" : "Activate"}</button>`}</td></tr>`; }).join("");
+        <td class="set-ac"><button class="btn ghost sm" data-su-edit="${esc(u.id)}">Edit</button>${self ? "" : `<button class="btn ghost sm ${on ? "danger" : ""}" data-su-tog="${esc(u.id)}" ${setUi.cols.active ? "" : "disabled title='Needs migration 046'"}>${on ? "Deactivate" : "Activate"}</button><button class="btn ghost sm danger" data-su-del="${esc(u.id)}">Delete</button>`}</td></tr>`; }).join("");
     return `<div class="set-card set-users"><div class="set-uh"><div><h2>User &amp; Access</h2><div class="sub">${list.length} ${list.length === 1 ? "person" : "people"} can sign in to AirLogic.</div></div><button class="btn primary" id="su-add">+ Add User</button></div>
       <div class="set-tw"><table class="set-tbl"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th class="set-ac">Actions</th></tr></thead><tbody>${rows || `<tr><td colspan="5" class="muted" style="padding:20px;text-align:center">No users yet.</td></tr>`}</tbody></table></div>
       <div class="muted" style="font-size:12.5px;margin-top:10px">Managers manage everything. Senior Technicians review and approve reports. Regular Technicians work their own visits. Inactive people cannot sign in.</div></div>`;
@@ -3466,9 +3466,9 @@
         if (u.error) { err.textContent = u.error.message; return; }
         if (npw) {
           const { data: { session } } = await db.auth.getSession();
-          const res = await fetch(`${cfg.supabaseUrl}/functions/v1/admin-set-password`, { method: "POST",
+          const res = await fetch(`${cfg.supabaseUrl}/functions/v1/admin-user-actions`, { method: "POST",
             headers: { "Content-Type": "application/json", "apikey": cfg.supabaseAnonKey, "Authorization": `Bearer ${session?.access_token || ""}` },
-            body: JSON.stringify({ user_id: p.id, password: npw }) }).catch(() => null);
+            body: JSON.stringify({ action: "set_password", user_id: p.id, password: npw }) }).catch(() => null);
           const out = res ? await res.json().catch(() => ({})) : {};
           if (!res || !res.ok || !out.success) { err.textContent = "Details saved, but the password was not changed: " + (out.error || (res ? "server returned " + res.status : "could not reach the server") + ". The password function may not be set up yet."); return { error: true }; }
           closeDialog(); toast("User updated and password changed.", "ok"); await setLoadUsers(); paintSettings(); return;
@@ -3499,6 +3499,22 @@
       const r = await db.from("profiles").update({ active: next }).eq("id", u.id);
       if (r.error) { toast(r.error.message, "err"); return; }
       toast(next ? "User activated." : "User deactivated.", "ok"); await setLoadUsers(); paintSettings();
+    });
+    document.querySelectorAll("[data-su-del]").forEach((b) => b.onclick = () => {
+      const u = setUi.users.find((x) => x.id === b.dataset.suDel); if (!u) return;
+      if (u.role === "manager" && !otherActiveManager(u.id)) { toast("There must be at least one active manager.", "err"); return; }
+      openDialog(`<h1>Delete ${esc(u.full_name || "this user")}?</h1><div class="muted" style="margin:6px 0 14px">This permanently removes the account and its sign-in. It cannot be undone. If the person has visits or jobs on record, the account is kept and you should Deactivate it instead.</div>
+        <div class="err" id="sd-err"></div><div class="row" style="justify-content:flex-end"><button class="btn ghost" id="sd-c">Cancel</button><button class="btn ghost danger" id="sd-o">Delete user</button></div>`);
+      $("#sd-c").onclick = closeDialog;
+      $("#sd-o").onclick = () => withBusy($("#sd-o"), "Deleting…", async () => {
+        const { data: { session } } = await db.auth.getSession();
+        const res = await fetch(`${cfg.supabaseUrl}/functions/v1/admin-user-actions`, { method: "POST",
+          headers: { "Content-Type": "application/json", "apikey": cfg.supabaseAnonKey, "Authorization": `Bearer ${session?.access_token || ""}` },
+          body: JSON.stringify({ action: "delete", user_id: u.id }) }).catch(() => null);
+        const out = res ? await res.json().catch(() => ({})) : {};
+        if (!res || !res.ok || !out.success) { $("#sd-err").textContent = out.error || (res ? "The server returned " + res.status + ". The user function may not be set up yet." : "Could not reach the server."); return { error: true }; }
+        closeDialog(); toast("User deleted.", "ok"); await setLoadUsers(); paintSettings();
+      });
     });
   }
   // ----- Sync -----
