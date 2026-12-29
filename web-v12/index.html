@@ -1417,7 +1417,7 @@
       <div class="head"><div><h1>Billing</h1></div></div>
       <div id="bill-root">
         <div class="ds-toprow"><div class="ds-seg" role="tablist" aria-label="Billing">${tabBtn("quotations", "Quotations")}${tabBtn("invoices", "Invoices")}</div>
-          <button type="button" class="ds-btn primary" data-bill-new>+ New Quotation</button></div>
+          ${tab === "quotations" ? `<button type="button" class="ds-btn primary" data-bill-new>+ New Quotation</button>` : ""}</div>
         <div class="ds-filterbar" id="bill-bar">
           <label class="ds-search">${BILL_ICO.search}<input class="ds-field" id="bill-q" type="search" placeholder="${tab === "quotations" ? "Search quotation no., client or visit" : "Search invoice no., client or visit"}" value="${esc(billUi.q)}" aria-label="Search"></label>
           <select class="ds-field" id="bill-st" aria-label="Status">${opt("", "All statuses", billUi.st)}${sts.map(([v, t]) => opt(v, t, billUi.st)).join("")}</select>
