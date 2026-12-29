@@ -2096,7 +2096,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   const eqLast4 = (e) => (e.serial_number ? String(e.serial_number).slice(-4) : "");
   const eqLabel = (e) => `${[eqBrand(e), e.model].filter(Boolean).join(" ") || e.name}${eqLast4(e) ? " · SN ending " + eqLast4(e) : ""}`;
   async function loadAddEq(x) {
-    const cid = x.visit.client_id, onJob = new Set(x.jobs.map((j) => j.equipment && j.equipment.id).filter(Boolean));
+    const cid = x.visit.client_id;
     let eq = null, brands = [], cats = [];
     if (navigator.onLine) {
       try {
@@ -2107,7 +2107,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       } catch (e) { /* offline or a bad connection: use the copy kept on the phone */ }
     }
     if (!eq) { const k = await air.unitCatalog(); eq = k.equip.filter((e) => e.client_id === cid); brands = k.brands; cats = k.cats; }
-    return { units: eq.filter((e) => !onJob.has(e.id)), all: eq, cats, brands };
+    return { units: eq, all: eq, cats, brands };
   }
   function addEqView(x, d) {
     const c = x.visit.client_name || x.client?.name || x.visit.clients?.name || "";
@@ -2126,11 +2126,21 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
           <small class="ae-note">A new unit is saved to this client's equipment list, so it can be picked on future jobs.</small>
           <div class="item"><button class="btn teal" id="ae-save" style="width:100%">Save &amp; Add to Job</button></div></div>`;
     }
+    // Equipment already on this visit is worked out fresh on every draw, so Used / Available flips the moment a unit is added or removed.
+    const onJob = new Set(x.jobs.map((j) => j.equipment && j.equipment.id).filter(Boolean));
+    if (st.addEq.pick && onJob.has(st.addEq.pick)) st.addEq.pick = "";
     const sel = d.units.find((e) => e.id === st.addEq.pick);
     const ro = (label, val) => `<div class="item"><label>${label}</label><input value="${esc(val || "")}" disabled></div>`;
+    const EQI = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="8" rx="2"/><path d="M6 10h12M7 17c1 1 1 2 0 3M12 17c1 1 1 2 0 3M17 17c1 1 1 2 0 3"/></svg>`;
+    const rowsOf = (q) => d.units.filter((e) => !q || [eqLabel(e), e.name, e.sublocations?.name, e.equipment_categories?.name].join(" ").toLowerCase().includes(q)).map((e) => {
+      const used = onJob.has(e.id), where = e.sublocations?.name || c || "";
+      return `<button type="button" class="ae-opt${used ? " used" : ""}${sel && sel.id === e.id ? " on" : ""}" role="option" data-eq="${esc(e.id)}" aria-disabled="${used}" aria-selected="${!!(sel && sel.id === e.id)}"${used ? " disabled" : ""}><span class="ae-ic">${EQI}</span><span class="ae-tx"><b>${esc([eqBrand(e), e.model].filter(Boolean).join(" ") || e.name)}</b><small>${used ? "Used in: " : ""}${esc(where)}${eqLast4(e) ? " · SN ···" + esc(eqLast4(e)) : ""}</small></span><span class="ae-bd ${used ? "ok" : "av"}">${used ? "✓ Used" : "○ Available"}</span></button>`;
+    }).join("") || `<div class="ae-none">${d.units.length ? "No saved equipment matches your search." : "No saved equipment for this client yet. Tap + to create one."}</div>`;
+    st.addEq.rowsOf = rowsOf;
     return `${head}<div class="title">${title}</div><div class="msg" id="ae-msg"></div>
       <div class="card"><div class="sec">Brand + Model</div>
-        <div class="item ae-pick"><select id="ae-pick"><option value="">${d.units.length ? "Select saved equipment…" : "No saved equipment left for this client"}</option>${d.units.map((e) => `<option value="${esc(e.id)}"${sel && sel.id === e.id ? " selected" : ""}>${esc(eqLabel(e))}${e.sublocations?.name ? " · " + esc(e.sublocations.name) : ""}</option>`).join("")}</select>
+        <div class="item ae-pick"><div class="ae-cb" id="ae-cb"><button type="button" class="ae-trig" id="ae-trig" aria-haspopup="listbox" aria-expanded="false"><span class="${sel ? "" : "ae-ph"}">${esc(sel ? eqLabel(sel) : "Select saved equipment…")}</span><span class="ae-chev" aria-hidden="true">⌄</span></button>
+          <div class="ae-pop" id="ae-pop" hidden><div class="ae-sr"><input id="ae-q" type="search" placeholder="Search saved equipment…" autocomplete="off" aria-label="Search saved equipment"></div><div class="ae-list" id="ae-list" role="listbox">${rowsOf("")}</div></div></div>
           <button type="button" class="ae-plus" id="ae-plus" aria-label="Create new equipment" title="Create new equipment">+</button></div>
         ${ro("Serial No.", sel ? (eqLast4(sel) ? "···" + eqLast4(sel) : "") : "")}
         ${ro("Purchase Date", sel ? (sel.install_year || "") : "")}
@@ -2158,14 +2168,24 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   function wireAddEq(x) {
     const d = st.addEq.data, vid = x.visit.id;
     page.querySelector("[data-ae-back]").onclick = closeAddEq;
-    const pick = document.getElementById("ae-pick");
-    if (pick) pick.onchange = () => { st.addEq.pick = pick.value; page.innerHTML = addEqView(x, d); wireAddEq(x); };
+    const trig = document.getElementById("ae-trig"), pop = document.getElementById("ae-pop"), q = document.getElementById("ae-q"), list = document.getElementById("ae-list");
+    if (trig) {
+      const setOpen = (o) => { pop.hidden = !o; trig.setAttribute("aria-expanded", String(o)); if (o) { q.value = ""; list.innerHTML = st.addEq.rowsOf(""); setTimeout(() => { try { q.focus({ preventScroll: true }); } catch (e) { q.focus(); } }, 0); const sc = list.querySelector(".on"); if (sc) sc.scrollIntoView({ block: "nearest" }); } };
+      trig.onclick = () => setOpen(pop.hidden);
+      q.oninput = () => { list.innerHTML = st.addEq.rowsOf(q.value.trim().toLowerCase()); };
+      list.onclick = (ev) => { const b = ev.target.closest("[data-eq]"); if (!b || b.disabled) return; st.addEq.pick = b.dataset.eq; page.innerHTML = addEqView(x, d); wireAddEq(x); };
+      const esc1 = (ev) => { if (!document.body.contains(trig)) return document.removeEventListener("keydown", esc1, true); if (ev.key === "Escape" && !pop.hidden) { setOpen(false); trig.focus(); } };
+      document.addEventListener("keydown", esc1, true);
+      const away = (ev) => { if (!document.body.contains(trig)) return document.removeEventListener("pointerdown", away, true); if (!pop.hidden && !document.getElementById("ae-cb").contains(ev.target)) setOpen(false); };
+      document.addEventListener("pointerdown", away, true);
+    }
     const plus = document.getElementById("ae-plus");
     if (plus) plus.onclick = () => { st.addEq.mode = "new"; page.innerHTML = addEqView(x, d); wireAddEq(x); };
     const done = (r, msg) => { if (!r.ok) return aeMsg(r.message); toast(msg); st.addEq = null; render(); };
     const add = document.getElementById("ae-add");
     if (add) add.onclick = () => withBusy(add, "Adding…", async () => {
       if (!st.addEq.pick) return aeMsg("Choose the equipment.");
+      if (x.jobs.some((j) => j.equipment && j.equipment.id === st.addEq.pick)) return aeMsg("That equipment is already on this visit.");
       const u = d.units.find((e) => e.id === st.addEq.pick);
       done(await air.addUnitToVisit(vid, { equipmentId: st.addEq.pick, display: u ? { name: u.name, model: u.model, serial_number: u.serial_number, install_year: u.install_year, sublocation: u.sublocations?.name || "", brand: eqBrand(u) } : {} }), "Unit added. It is saved on this phone and shows in the list.");
     });

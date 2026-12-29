@@ -18,7 +18,7 @@
     --accent: #044332; --brand: var(--accent); --accent-soft: #e4efe9; --accent-line: #b9d3c8; --amber-mark: #f5b50a;
     --bg: #f2f2f7; --card: #ffffff; --sep: #e5e5ea;
     --text: #111827; --sub: #6b7280; --hint: #9ca3af;
-    --ok: #15803d; --ok-soft: #dcfce7; --warn: #a16207; --warn-soft: #fef3c7; --bad: #b91c1c;
+    --info: #1d4ed8; --info-soft: #e8eefc; --ok: #15803d; --ok-soft: #dcfce7; --warn: #a16207; --warn-soft: #fef3c7; --bad: #b91c1c;
     --radius: 14px;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -354,7 +354,7 @@
   .nj-unit { display: flex; gap: 10px; align-items: center; }
   .nj-unit input { width: 22px; height: 22px; flex: none; }
   .jd-addeq { width: 100%; margin: 4px 0 6px; }
-  .ae-pick { display: flex; gap: 10px; align-items: center; } .ae-pick select { flex: 1; min-width: 0; }
+  .ae-pick { display: flex; gap: 10px; align-items: flex-start; position: relative; }
   .ae-plus { flex: none; width: 44px; height: 44px; border-radius: 12px; border: 1.5px solid var(--accent); background: #fff; color: var(--accent); font-size: 26px; line-height: 1; font-weight: 600; cursor: pointer; }
   .card input:disabled { background: #e9ecef; color: #1f2937; -webkit-text-fill-color: #1f2937; opacity: 1; }
   .ae-note { display: block; padding: 4px 16px 8px; color: #64748b; }

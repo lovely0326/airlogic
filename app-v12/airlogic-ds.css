@@ -581,3 +581,31 @@ main:has(.pl-page) { padding: 0; }
 .pl-done .pl-line { animation: none; opacity: .45; }
 .pl-done .pl-form { animation: none; opacity: 1; }
 body:has(.pl-page) header.top { display: none; }
+
+/* Add saved equipment: searchable dropdown (replaces the native select) */
+.ae-cb { flex: 1; min-width: 0; position: relative; }
+.ae-trig { width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 14px; border: 1.5px solid var(--sep); border-radius: 12px; background: var(--card); color: var(--text); font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
+.ae-trig > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ae-trig[aria-expanded="true"] { border-color: var(--accent); }
+.ae-ph { color: var(--sub); }
+.ae-chev { flex: none; font-size: 20px; line-height: 1; color: var(--text); transition: transform .18s ease; }
+.ae-trig[aria-expanded="true"] .ae-chev { transform: rotate(180deg); }
+.ae-pop { position: absolute; z-index: 20; left: 0; right: -54px; top: calc(100% + 6px); background: var(--card); border: 1px solid var(--sep); border-radius: 14px; box-shadow: 0 10px 28px rgba(15,23,42,.18); overflow: hidden; animation: ae-in .16s ease-out; }
+@keyframes ae-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.ae-sr { padding: 10px; }
+.ae-sr input { width: 100%; min-height: 40px; border: 0; border-radius: 10px; background: var(--bg); padding: 0 12px; font: inherit; font-size: 15px; }
+.ae-list { max-height: 264px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.ae-opt { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 12px; min-height: 56px; border: 0; border-top: 1px solid var(--sep); background: var(--card); font: inherit; text-align: left; color: var(--text); cursor: pointer; }
+.ae-opt.on { background: var(--accent-soft); }
+.ae-opt.used { cursor: not-allowed; }
+.ae-opt.used .ae-ic, .ae-opt.used .ae-tx { opacity: .6; }
+.ae-ic { flex: none; width: 38px; height: 38px; border-radius: 10px; background: var(--bg); color: var(--sub); display: grid; place-items: center; }
+.ae-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ae-tx b { font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ae-tx b, .ae-tx small { flex: none; display: block; margin: 0; }
+.ae-tx small { font-size: 12px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ae-bd { flex: none; font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 999px; white-space: nowrap; }
+.ae-bd.ok { background: var(--ok-soft); color: var(--ok); }
+.ae-bd.av { background: var(--info-soft); color: var(--info); }
+.ae-none { padding: 16px; color: var(--sub); font-size: 14px; border-top: 1px solid var(--sep); }
+@media (prefers-reduced-motion: reduce) { .ae-pop { animation: none; } .ae-chev { transition: none; } }
