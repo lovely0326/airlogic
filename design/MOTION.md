@@ -56,15 +56,14 @@ After a success the check stays 500 ms before the form closes or the page moves 
 PDF attach has three visible stages: **Uploading PDF…** (button), **Extracting readings…** (panel), then the "Readings extracted" notice.
 
 ## Launch splash (`.boot`, one component on phone and website)
-A compass. Shown on first launch, a full reload, signing in and signing out. Never on tab changes or small actions.
+Your own logo, animated. The logo file is split into its three real parts (`logo-arc.png`, `logo-needle.png`, `logo-word.png`, cut from `logo.png`; stacked together they match it). Nothing is redrawn. Shown on first launch, a full reload, signing in and signing out. Never on tab changes or small actions.
 | Part | Timing |
 |---|---|
-| Dial ring draws itself (stroke) | 550 ms |
-| 36 tick marks appear around the ring (four gold cardinal marks), one after another | from 150 ms |
-| Needle (gold north, white tail) swings in from the left, overshoots and settles at the logo needle's angle | 200 to 1,050 ms |
-| Needle fades out while the logo fades in inside the ring | logo 400 ms from 850 ms |
-| Name and version fade in while the letters settle from wide to normal spacing | 450 ms from 950 ms |
-| Thin gold bar grows from the centre, then keeps moving until the app is really ready | from 800 ms |
+| Gauge arc sweeps on, left over the top to the right | 650 ms from 50 ms |
+| The needle swings in from the left like a compass needle, overshoots, wobbles and settles exactly where the logo has it | 1,050 ms from 250 ms |
+| A thin gold ripple leaves the needle's pivot twice, like air moving | 900 ms from 1,050 ms and 1,250 ms |
+| Wordmark (AIRLOGIC / AIRCON SERVICES) wipes on, left to right | 500 ms from 950 ms |
+| Gold "v1.2" fades in; a thin gold bar grows, then keeps moving until the app is really ready | from 800 to 1,200 ms |
 | Minimum on screen | 1.8 s (`SPLASH_MIN`; the brief asked for at least 1.5 s) |
 | Fade out to the page | 300 ms |
-The dial is drawn in code around the unchanged logo image. `showSplash()` / `hideSplash()` in `field.js` and `index.html`. Reduced motion: no animation; the ring, ticks and logo are shown still, without the needle.
+`showSplash()` / `hideSplash()` in `field.js` and `index.html`. Reduced motion: no animation; the whole logo is shown still.
