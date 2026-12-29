@@ -2722,10 +2722,21 @@
           const part = ids.slice(k, k + 100), seen = new Set();
           // Two plain queries (the box is line k21; some old forms only have the label), so one failing filter can never hide the notes.
           const got = [];
-          for (const q of [() => db.from("checklist_lines").select("id,job_id,key,label,value,note").in("job_id", part).eq("key", "k21"), () => db.from("checklist_lines").select("id,job_id,key,label,value,note").in("job_id", part).ilike("label", "%technician notes%")]) {
-            try { const lr = await q(); if (!lr.error) got.push(...(lr.data || [])); else console.warn("technician notes query:", lr.error.message); } catch (e) { /* try the other one */ }
+          // Before / After Service (migration 053): each stage has its own Technician Notes line. Try with the stage columns first, then without.
+          const sel = (c, f) => db.from("checklist_lines").select(c).in("job_id", part).eq("key", "k21");
+          const sel2 = (c) => db.from("checklist_lines").select(c).in("job_id", part).ilike("label", "%technician notes%");
+          for (const q of [() => sel("id,job_id,key,label,value,note,stage,recorded_at"), () => sel2("id,job_id,key,label,value,note,stage,recorded_at"), () => sel("id,job_id,key,label,value,note"), () => sel2("id,job_id,key,label,value,note")]) {
+            try { const lr = await q(); if (!lr.error) got.push(...(lr.data || [])); else if (!/stage|recorded_at/.test(lr.error.message || "")) console.warn("technician notes query:", lr.error.message); } catch (e) { /* try the other one */ }
           }
-          for (const l of got) { if (seen.has(l.id)) continue; seen.add(l.id); const j = jobs.find((q) => q.id === l.job_id); if (j) (j._tn = j._tn || []).push(...[l.value, l.note]); }
+          const stamp = (t) => { const d = t ? new Date(t) : null; return d && !isNaN(d) ? d.toLocaleString("en-PH", { timeZone: "Asia/Manila", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : ""; };
+          const order = { before: 0, after: 1 };
+          const byId = new Map(); for (const l of got) if (!byId.has(l.id) || (l.stage && !byId.get(l.id).stage)) byId.set(l.id, l);
+          const uniq = [...byId.values()].sort((a, b) => (order[a.stage] ?? 0) - (order[b.stage] ?? 0));
+          for (const l of uniq) {
+            if (seen.has(l.id)) continue; seen.add(l.id); const j = jobs.find((q) => q.id === l.job_id); if (!j) continue;
+            const tag = l.stage === "after" ? "After Service" : l.stage === "before" ? "Before Service" : "", at = stamp(l.recorded_at);
+            [l.value, l.note].forEach((t) => { if (t && String(t).trim()) (j._tn = j._tn || []).push(tag ? `${tag}${at ? " · " + at : ""}: ${String(t).trim()}` : t); });
+          }
         }
       } catch (e) { /* the unit findings above still show */ }
       vsUi.jobs.set(id, jobs);
