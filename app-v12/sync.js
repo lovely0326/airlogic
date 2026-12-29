@@ -413,8 +413,8 @@
       await putOp({ opId: id, type: "status", action: "submit", visitId, at: at || now(), createdAt: now(), state: "pending", error: null });
       touched(); return true;
     }
-    async function addPhoto(visitId, image, jobId) {
-      const user = getUser() || {}, photo = { id: uuid(), visit_id: visitId, job_id: jobId || null, image, created_by: user.id || null, created_at: now() };
+    async function addPhoto(visitId, image, jobId, stage) {
+      const user = getUser() || {}, photo = { id: uuid(), visit_id: visitId, job_id: jobId || null, stage: stage === "after" ? "after" : "before", image, created_by: user.id || null, created_at: now() };
       await putOp({ opId: "photo:" + photo.id, type: "photo", photo, createdAt: now(), state: "pending", error: null });
       touched(); return photo.id;
     }
@@ -647,7 +647,9 @@
       const p = op.photo;
       const row = { id: p.id, visit_id: p.visit_id, image: p.image, created_by: p.created_by, created_at: p.created_at };
       if (p.job_id) row.job_id = p.job_id;
+      if (p.stage === "after") row.stage = "after";   // Before is the database default (migration 055)
       let w = await sb.from("service_report_photos").upsert(row, { onConflict: "id", ignoreDuplicates: true });
+      if (w.error && row.stage && isMissingCol(w.error)) { caps.photoStage = false; return hold(op, "failed", "Attaching an After Service PDF needs migration 055 on the database. It stays on this phone until then."); }
       if (w.error && p.job_id && isMissingCol(w.error)) {   // database not updated yet: keep the photo on the visit rather than losing it
         const { job_id, ...plain } = row;
         w = await sb.from("service_report_photos").upsert(plain, { onConflict: "id", ignoreDuplicates: true });
@@ -657,7 +659,7 @@
         if (isDenied(w.error)) return hold(op, "denied", "You are not allowed to add photos to this visit." + (why ? " (" + why + ")" : ""));
         throw w.error;
       }
-      await patchServer((s) => { const x = findVisit(s, p.visit_id); if (x && !(x.photos || []).some((q) => q.id === p.id)) (x.photos = x.photos || []).push({ id: p.id, job_id: p.job_id || null, image: p.image, created_at: p.created_at }); });
+      await patchServer((s) => { const x = findVisit(s, p.visit_id); if (x && !(x.photos || []).some((q) => q.id === p.id)) (x.photos = x.photos || []).push({ id: p.id, job_id: p.job_id || null, stage: p.stage || "before", image: p.image, created_at: p.created_at }); });
       return done(op);
     }
 
@@ -742,7 +744,8 @@
       }
       const photoRows = [];
       if (ids.length) {
-        let pr = caps.photoJob ? await sb.from("service_report_photos").select("id,visit_id,job_id,created_at").in("visit_id", ids).order("created_at") : { error: { code: "42703" } };
+        let pr = caps.photoStage !== false && caps.photoJob ? await sb.from("service_report_photos").select("id,visit_id,job_id,stage,created_at").in("visit_id", ids).order("created_at") : { error: { code: "42703" } };
+        if (pr.error && isMissingCol(pr.error) && caps.photoStage !== false) { caps.photoStage = false; pr = caps.photoJob ? await sb.from("service_report_photos").select("id,visit_id,job_id,created_at").in("visit_id", ids).order("created_at") : { error: { code: "42703" } }; }
         if (pr.error && isMissingCol(pr.error)) { caps.photoJob = false; pr = await sb.from("service_report_photos").select("id,visit_id,created_at").in("visit_id", ids).order("created_at"); }
         if (!pr.error) photoRows.push(...(pr.data || []));
       }
@@ -794,7 +797,7 @@
         visit: v,
         jobs: jobs.filter((j) => j.visit_id === v.id).map((j) => ({ id: j.id, equipment: j.equipment, checklist_lines: (j.checklist_lines || []).filter((c) => c.stage !== "after"), after_lines: (j.checklist_lines || []).filter((c) => c.stage === "after"), diagnosis: j.diagnosis ?? null, work_performed: j.work_performed ?? [], recommendations: j.recommendations ?? [], completed_at: j.completed_at ?? null, completed_by: j.completed_by ?? null, completed_by_name: j.completed_by_name ?? null, updated_at: j.updated_at || null, ...(() => { const a = audit.find((q) => q.id === j.id); return a ? { added_by_name: a.added_by_name || null, added_at: a.added_at || null, updated_by_name: a.updated_by_name || null } : {}; })() })),
         vjobs: vjobRows ? vjobRows.filter((r) => r.visit_id === v.id) : ((prev.visits.find((p) => p.visit.id === v.id) || {}).vjobs || []),
-        photos: photoRows.filter((p) => p.visit_id === v.id && have.has(p.id)).map((p) => ({ id: p.id, job_id: p.job_id || null, image: have.get(p.id).image, created_at: p.created_at })),
+        photos: photoRows.filter((p) => p.visit_id === v.id && have.has(p.id)).map((p) => ({ id: p.id, job_id: p.job_id || null, stage: p.stage === "after" ? "after" : "before", image: have.get(p.id).image, created_at: p.created_at })),
         quote: (() => { const q = quoteRows.find((r) => r.visit_id === v.id); if (!q) return null; const { quotation_lines, ...rest } = q; return { ...rest, lines: (quotation_lines || []).slice().sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0)) }; })(),
       }));
       await saveServer({ userId: me.id, pulledAt: now(), visits: out, quotePrices, quoteCfg, catalog });

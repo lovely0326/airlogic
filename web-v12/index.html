@@ -463,7 +463,9 @@
   .rpt-sheet .pp-info { display: flex; } .rpt-sheet .pp-info > div { flex: 1 1 0; min-width: 0; } .rpt-sheet .pp-info > div:first-child { flex: 1.4 1 0; }
   .rpt-paper table.pp-wrap > thead > tr > td.pp-wc, .rpt-paper table.pp-wrap > tbody > tr > td.pp-wc { border: 0; }
   .rpt-sheet .pp-unit-hd { font-size: 16px; margin: 0 0 10px; padding: 6px 10px; background: var(--teal-soft); border-left: 4px solid var(--teal); } .rpt-sheet .pp-unit-hd span { margin-top: 2px; }
-  .rpt-paper .pp-rd { table-layout: fixed; } .rpt-paper .pp-rd th:nth-child(1), .rpt-paper .pp-rd td:first-child { width: 46%; color: inherit; } .rpt-paper .pp-rd th:nth-child(2) { width: 27%; } .rpt-paper .pp-rd td, .rpt-paper .pp-rd th { padding: 3px 6px; }
+  .rpt-paper .pp-rd { table-layout: fixed; } .rpt-paper .pp-rd th:nth-child(1), .rpt-paper .pp-rd td:first-child { width: 46%; color: inherit; } .rpt-paper .pp-rd th:nth-child(2) { width: 27%; }
+  .rpt-paper .pp-ba th:nth-child(1), .rpt-paper .pp-ba td:first-child { width: 30%; } .rpt-paper .pp-ba th:nth-child(2), .rpt-paper .pp-ba th:nth-child(3) { width: 17%; } .rpt-paper .pp-ba th:nth-child(4) { width: 9%; } .rpt-paper .pp-ba th:nth-child(5) { width: 27%; }
+  .pp-ba small { display: block; font-size: 10px; color: var(--ds-sub); } .pp-ba td.pp-nr { color: var(--ds-sub); font-style: italic; } .rpt-paper .pp-rd td, .rpt-paper .pp-rd th { padding: 3px 6px; }
   .rpt-sheet .pp-rd tr { break-inside: avoid; } .rpt-sheet .pp-rdsec { break-inside: auto; } .rpt-sheet .pp-rd thead { display: table-header-group; }
   .rpt-sheet .pp-ph img { break-inside: avoid; }
   #rpt-print-root { display: none; }
@@ -3738,7 +3740,8 @@
       return r;
     };
     const loadPhotos = async () => {
-      let r = await db.from("service_report_photos").select("id,image,job_id,created_at").eq("visit_id", id).order("created_at");
+      let r = await db.from("service_report_photos").select("id,image,job_id,stage,created_at").eq("visit_id", id).order("created_at");   // stage: Before / After Service PDFs (migration 055)
+      if (dspMissingCol(r.error)) r = await db.from("service_report_photos").select("id,image,job_id,created_at").eq("visit_id", id).order("created_at");
       if (dspMissingCol(r.error)) { r = await db.from("service_report_photos").select("id,image").eq("visit_id", id).order("created_at"); r.noJob = true; }
       return r;
     };
@@ -3748,13 +3751,13 @@
     if (rpt.sel !== id) return;
     rpt.perUnit = !pr.noJob && !ur.noCols && Boolean(ur.data?.length);
     const work = Array.isArray(v.work_performed) && v.work_performed.length ? v.work_performed : (v.work_done ? [v.work_done] : []);
-    const allPhotos = (pr.data || []).map((p) => ({ id: p.id, key: p.id, image: p.image, job_id: p.job_id || null, at: p.created_at || null }));
+    const allPhotos = (pr.data || []).map((p) => ({ id: p.id, key: p.id, image: p.image, job_id: p.job_id || null, stage: p.stage === "after" ? "after" : "before", at: p.created_at || null }));
     const units = rpt.perUnit ? (ur.data || []).slice()
       .sort((x, y) => (x.equipment?.sublocations?.name || "").localeCompare(y.equipment?.sublocations?.name || "") || (x.equipment?.name || "").localeCompare(y.equipment?.name || ""))
       .map((j) => ({
         job_id: j.id, equipment_id: j.equipment_id, updated_at: j.updated_at, name: j.equipment?.name || "AC unit", eq: rptEqOf(j.equipment),
         diagnosis: j.diagnosis || "", work: rptArr(j.work_performed), recs: rptArr(j.recommendations),
-        photos: allPhotos.filter((p) => p.job_id === j.id).map(({ id: pid, key, image, at }) => ({ id: pid, key, image, at }))
+        photos: allPhotos.filter((p) => p.job_id === j.id).map(({ id: pid, key, image, at, stage }) => ({ id: pid, key, image, at, stage }))
       })) : [];
     rpt.draft = {
       client_id: v.client_id, site: v.sublocation || "", tech: v.technician_id || (v.technician_name ? "__legacy" : ""),
@@ -3952,20 +3955,30 @@
       ${st === "approved" && v.report_approved_at ? ` · Approved by ${esc(rs.names.get(v.report_approved_by) || "manager")} on ${esc(rsWhen(v.report_approved_at))}` : ""}</div>
       ${st === "rejected" ? `<div class="pp-note">Rejected${v.report_rejected_at ? " on " + esc(rsWhen(v.report_rejected_at)) : ""}${v.report_rejected_by ? " by " + esc(rs.names.get(v.report_rejected_by) || "manager") : ""}: ${esc(v.report_reject_reason || "")}</div>` : ""}`;
   }
-  // One unit's readings & inspection table (null when jobs are not loaded yet).
+  // One unit's readings & inspection table (null when jobs are not loaded yet). Before Service and After Service side by side.
+  // Only this unit's lines are used, so units never mix. A reading that was not taken shows "Not Recorded", never zero.
   function rsUnitReadings(v, j, chunk) {
-    const rows = [...(j.reading_lines || []).filter((r) => r.value != null && r.measurement_fields).sort((a, b) => (a.measurement_fields.sequence ?? 0) - (b.measurement_fields.sequence ?? 0)).map((r) => [r.measurement_fields.name, `${r.value}${r.measurement_fields.unit ? " " + r.measurement_fields.unit : ""}`, r.measurement_fields.standard || "", r.is_out_of_range]),
-      ...(j.checklist_lines || []).filter((c) => rdKeep(c) && c.value != null && String(c.value).trim() !== "").sort((a, b) => (a.phase ?? 0) - (b.phase ?? 0) || String(a.key).localeCompare(String(b.key))).map((c) => [c.label, String(c.value), c.standard || "", RS_FLAG.test(String(c.value))])];
+    const has = (c) => c.value != null && String(c.value).trim() !== "";
+    const A = new Map((j.after_lines || []).filter((c) => rdKeep(c) && has(c)).map((c) => [c.key, c]));
+    const rows = [...(j.reading_lines || []).filter((r) => r.value != null && r.measurement_fields).sort((a, b) => (a.measurement_fields.sequence ?? 0) - (b.measurement_fields.sequence ?? 0)).map((r) => ({ label: r.measurement_fields.name, b: String(r.value), a: "", unit: r.measurement_fields.unit || "", std: r.measurement_fields.standard || "", bad: r.is_out_of_range, bn: "", an: "" })),
+      ...(() => { const seen = new Set(), out = [];
+        const mk = (c) => { const ca = A.get(c.key), pb = has(c) ? vrParts(c) : null, pa = ca ? vrParts(ca) : null; return { label: c.label, b: pb ? pb.result : "", a: pa ? pa.result : "", unit: (pb && pb.unit) || (pa && pa.unit) || "", std: c.standard || "", bad: (pb && RS_FLAG.test(pb.result)) || (pa && RS_FLAG.test(pa.result)), bn: pb ? pb.note : "", an: pa ? pa.note : "" }; };
+        (j.checklist_lines || []).filter((c) => rdKeep(c)).forEach((c) => { if (has(c) || A.has(c.key)) { seen.add(c.key); out.push([c, mk(c)]); } });
+        A.forEach((ca, k) => { if (!seen.has(k)) out.push([ca, mk({ ...ca, value: null })]); });
+        return out.sort((x, y) => (x[0].phase ?? 0) - (y[0].phase ?? 0) || String(x[0].key).localeCompare(String(y[0].key))).map((x) => x[1]); })()];
     if (!rows.length) return chunk ? [] : "";
     const title = `${esc(j.equipment?.name || "Unit")} · readings &amp; inspection`;
-    const tbl = (rs, h) => `<div class="pp-sec pp-rdsec"><h3>${h}</h3><table class="pp-rd"><thead><tr><th>Item</th><th>Result</th><th>Standard</th></tr></thead><tbody>${rs.map(([a, b, c, bad]) => `<tr class="${bad ? "bad" : ""}"><td>${esc(a)}</td><td>${esc(b)}</td><td>${esc(c)}</td></tr>`).join("")}</tbody></table></div>`;
+    const cell = (t, n) => t === "" ? `<td class="pp-nr">Not Recorded</td>` : `<td>${esc(t)}${n ? `<small>${esc(n)}</small>` : ""}</td>`;
+    const tbl = (rs, h) => `<div class="pp-sec pp-rdsec"><h3>${h}</h3><table class="pp-rd pp-ba"><thead><tr><th>Parameter</th><th>Before</th><th>After</th><th>Unit</th><th>Mfr. Standard</th></tr></thead><tbody>${rs.map((r) => `<tr class="${r.bad ? "bad" : ""}"><td>${esc(r.label)}</td>${cell(r.b, r.bn)}${cell(r.a, r.an)}<td>${esc(r.unit) || "—"}</td><td>${esc(r.std) || "—"}</td></tr>`).join("")}</tbody></table></div>`;
     if (!chunk) return tbl(rows, title);
     const out = []; for (let i = 0; i < rows.length; i += chunk) out.push(tbl(rows.slice(i, i + chunk), i ? title + " (continued)" : title));
     return out;
   }
+  // Unresolved concerns for one unit: from the After readings when there are any, else the Before readings.
+  const rsFlags = (j) => { const af = (j?.after_lines || []).filter((c) => rdKeep(c) && c.value != null && String(c.value).trim() !== ""), src = af.length ? af : (j?.checklist_lines || []); return src.filter((c) => rdKeep(c) && RS_FLAG.test(String(c.value || ""))).map((c) => `${c.label}: ${c.value}`); };
   // Pending works for one unit only.
   function rsUnitPending(u, j) {
-    const fl = (j?.checklist_lines || []).filter((c) => rdKeep(c) && RS_FLAG.test(String(c.value || ""))).map((c) => `${c.label}: ${c.value}`);
+    const fl = rsFlags(j);
     const rc = (u.recs || []).map((t) => t.trim()).filter(Boolean);
     const items = [...fl, ...rc];
     return `<div class="pp-sec"><h3>Pending works</h3>${items.length ? `<ul>${items.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p class="muted">No unresolved concerns.</p>`}</div>`;
@@ -3977,7 +3990,7 @@
       out += blocks || `<div class="pp-sec"><h3>Readings &amp; inspection results</h3><p class="muted">None recorded.</p></div>`;
     }
     const pend = [];
-    (d?.units || []).forEach((u) => { const j = jobs?.find((x) => x.id === u.job_id); const fl = (j?.checklist_lines || []).filter((c) => rdKeep(c) && RS_FLAG.test(String(c.value || ""))).map((c) => `${c.label}: ${c.value}`); const rc = (u.recs || []).map((t) => t.trim()).filter(Boolean); if (fl.length || rc.length) pend.push(`<li><b>${esc(u.name)}</b>${[...fl, ...rc].map((t) => `<div>${esc(t)}</div>`).join("")}</li>`); });
+    (d?.units || []).forEach((u) => { const j = jobs?.find((x) => x.id === u.job_id); const fl = rsFlags(j); const rc = (u.recs || []).map((t) => t.trim()).filter(Boolean); if (fl.length || rc.length) pend.push(`<li><b>${esc(u.name)}</b>${[...fl, ...rc].map((t) => `<div>${esc(t)}</div>`).join("")}</li>`); });
     out += `<div class="pp-sec"><h3>Pending works</h3>${pend.length ? `<ul>${pend.join("")}</ul>` : `<p class="muted">No unresolved concerns.</p>`}</div>`;
     return out;
   }
@@ -4432,7 +4445,7 @@
     const list = (a, what) => { const items = a.map((t) => t.trim()).filter(Boolean); return items.length ? `<ul>${items.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p class="muted">${esc(rptEmpty(v, what))}</p>`; };
     const eqTable = (eq) => `<table>${[["Type", eq.type], ["Brand", eq.brand], ["Model", eq.model], ["Location", eq.location], ["Serial No.", eq.serial]].map(([k, x]) => `<tr><td>${k}</td><td>${esc(x) || "—"}</td></tr>`).join("")}</table>`;
     const pics = (ph) => attPics(ph).length ? `<div class="pp-ph">${attPics(ph).map((p) => `${phTag(p.image, ``)}`).join("")}</div>` : `<p class="muted">No photos uploaded</p>`;
-    const pdfs = (ph) => attPdfs(ph).length ? `<div class="pp-sec"><h3>PDF Measurement Reports</h3><p>${attPdfs(ph).map((x) => esc(pdfNameOf(x.p.image))).join("<br>")}</p></div>` : "";
+    const pdfs = (ph) => attPdfs(ph).length ? `<div class="pp-sec"><h3>PDF Measurement Reports</h3><p>${attPdfs(ph).map((x) => (x.p.stage === "after" ? "After Service: " : attPdfs(ph).some((y) => y.p.stage === "after") ? "Before Service: " : "") + esc(pdfNameOf(x.p.image))).join("<br>")}</p></div>` : "";
     const printed = `<div class="pp-foot">Printed ${esc(dspFmtDay(dspYmd(new Date())))} · ${esc(v.reference || "")}</div>`;
     // Header block that repeats on every page of every unit.
     const head = `<div class="pp-top"><span class="pp-brand">AirLogic</span><span class="pp-kind">Service Report<small>Report No. <b>${esc(v.reference || "—")}</b></small></span></div>

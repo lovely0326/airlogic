@@ -634,7 +634,9 @@
   const hasFindings = (x, j) => Boolean(j.diagnosis || lines(j.work_performed).length || lines(j.recommendations).length || unitPhotos(x, j).length);
 const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   const unitPics = (x, j) => unitPhotos(x, j).filter((p) => !isPdfData(p.image));
-  const unitPdfs = (x, j) => unitPhotos(x, j).filter((p) => isPdfData(p.image));
+  // Before / After Service: each stage keeps its own PDF reports. With no stage asked for, all of the unit's PDFs are returned.
+  const unitPdfs = (x, j, stage) => unitPhotos(x, j).filter((p) => isPdfData(p.image) && (!stage || (p.stage === "after" ? "after" : "before") === stage));
+  const pdfStageOf = (j) => ((j.after_lines || []).length && st.rdStage === "after" ? "after" : "before");
   // A PDF is stored with its file name inside the data address (data:application/pdf;name=...;base64,...), so the name survives without a new column.
   const pdfFileName = (u) => { const m = /^data:application\/pdf;name=([^;,]+)/i.exec(String(u || "")); try { return m ? decodeURIComponent(m[1]) : "PDF report"; } catch (e) { return "PDF report"; } };
   const namedPdfUrl = (url, name) => "data:application/pdf;name=" + encodeURIComponent(String(name || "report.pdf").replace(/[^\w.\- ()]/g, "_")) + ";base64," + String(url).slice(String(url).indexOf(",") + 1);
@@ -649,7 +651,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   }
   // PDF Measurement Reports: kept apart from the photos. Each row is one attached file; the panel under it says what was read from it.
   function pdfRows(x, j, locked) {
-    const pdfs = unitPdfs(x, j);
+    const pdfs = unitPdfs(x, j, (j.after_lines || []).length ? pdfStageOf(j) : undefined);
     return pdfs.length ? pdfs.map((p) => `<div class="pdf-row" data-pdf-id="${esc(p.id)}"><span class="pdf-ic" aria-hidden="true">PDF</span><span class="pdf-meta"><b>${esc(pdfFileName(p.image))}</b><small>${p._pending ? "Waiting to send" : "Sent"} · ${pdfKB(p.image)} KB</small></span><span class="pdf-acts"><button type="button" class="pdf-b" data-pdf-view>View</button>${locked ? "" : `<button type="button" class="pdf-b" data-pdf-read>Read</button>`}</span></div>`).join("") : `<div class="pdf-empty">No report attached yet</div>`;
   }
   function pdfBox(x, j, locked) {
@@ -1579,7 +1581,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
 
   // MeasureQuick report PDF, right in the Line Set & Submit tab (it is stored with the unit's photos, same as before).
   function mqBlock(x, j, locked) {
-    return `<div class="mq-box"><div class="mq-t">PDF Measurement Report</div>${pdfBox(x, j, locked)}</div>`;
+    return `<div class="mq-box"><div class="mq-t">PDF Measurement Report${(j.after_lines || []).length ? " — " + (pdfStageOf(j) === "after" ? "After" : "Before") + " Service" : ""}</div>${pdfBox(x, j, locked)}</div>`;
   }
   // Mockup zones: which heading each reading sits under on its step.
   function rdZone(c, gname) {
@@ -1942,8 +1944,8 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
             if (isPdf) {
               if (f.size > MAX_PDF) throw new Error("That PDF is over 3 MB. Attach a smaller one.");
               const url = namedPdfUrl(await readData(f), f.name), x0 = (await air.view()).find((v) => v.visit.id === st.formVisit), j0 = x0 && x0.jobs.find((q) => q.id === st.formJob);
-              const dup = j0 && unitPdfs(x0, j0).some((p) => pdfPayload(p.image) === pdfPayload(url));
-              if (!dup) { await air.addPhoto(st.formVisit, url, st.formJob); await air.startVisit(st.formVisit); }
+              const stg = j0 ? pdfStageOf(j0) : "before", dup = j0 && unitPdfs(x0, j0, stg).some((p) => pdfPayload(p.image) === pdfPayload(url));
+              if (!dup) { await air.addPhoto(st.formVisit, url, st.formJob, stg); await air.startVisit(st.formVisit); }
               st.fdSaved = true; toast(dup ? "That PDF is already attached to this unit." : "PDF saved for this unit.");
               readNow = { buf: await f.arrayBuffer(), name: f.name };
             } else {
