@@ -2711,8 +2711,13 @@
       try {
         const ids = jobs.map((j) => j.id).filter(Boolean);
         for (let k = 0; k < ids.length; k += 100) {
-          const lr = await db.from("checklist_lines").select("job_id,key,label,value,note").in("job_id", ids.slice(k, k + 100)).or("key.eq.k21,label.ilike.*technician notes*");
-          for (const l of lr.data || []) { if (!(l.key === "k21" || /technician notes/i.test(String(l.label || "")))) continue; const j = jobs.find((q) => q.id === l.job_id); if (j) (j._tn = j._tn || []).push(...[l.value, l.note]); }
+          const part = ids.slice(k, k + 100), seen = new Set();
+          // Two plain queries (the box is line k21; some old forms only have the label), so one failing filter can never hide the notes.
+          const got = [];
+          for (const q of [() => db.from("checklist_lines").select("id,job_id,key,label,value,note").in("job_id", part).eq("key", "k21"), () => db.from("checklist_lines").select("id,job_id,key,label,value,note").in("job_id", part).ilike("label", "%technician notes%")]) {
+            try { const lr = await q(); if (!lr.error) got.push(...(lr.data || [])); else console.warn("technician notes query:", lr.error.message); } catch (e) { /* try the other one */ }
+          }
+          for (const l of got) { if (seen.has(l.id)) continue; seen.add(l.id); const j = jobs.find((q) => q.id === l.job_id); if (j) (j._tn = j._tn || []).push(...[l.value, l.note]); }
         }
       } catch (e) { /* the unit findings above still show */ }
       vsUi.jobs.set(id, jobs);
