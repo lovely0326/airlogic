@@ -2677,7 +2677,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       showSplash();
       await signOutHere();
       await air.reset();
-      st.user = null; st.tab = "jobs"; st.jobId = null; st.reviewId = null; st.formVisit = null; st.formJob = null; st.histClient = null; st.histSub = null; st.histQ = ""; st.histReport = null; st.histView = "equipment"; st.histFrom = st.histTo = ""; st.histOpen = null; st.histShut = []; st.histScroll = 0; st.histFetched = false; st.ad = null;
+      ntStop(); st.user = null; st.tab = "jobs"; st.jobId = null; st.reviewId = null; st.formVisit = null; st.formJob = null; st.histClient = null; st.histSub = null; st.histQ = ""; st.histReport = null; st.histView = "equipment"; st.histFrom = st.histTo = ""; st.histOpen = null; st.histShut = []; st.histScroll = 0; st.histFetched = false; st.ad = null;
       nav.innerHTML = "";
       loginView();
     };
@@ -2809,6 +2809,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     buildNav();
     showStatus();
     render();
+    ntStart();
     if (navigator.onLine && session) {
       air.sync("start").then(() => downloadRegistry()).catch(() => {}).then(() => { showStatus(); softRender(); });
     }
@@ -2819,6 +2820,160 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   // Keep the phone current while it's open: look for website changes every 30 seconds.
   setInterval(() => { if (st.user && document.visibilityState === "visible" && navigator.onLine) air.sync("poll").catch(() => {}); }, 30000);
   
+
+  // ---------- notifications: bell, counter, panel, real-time ----------
+  // Rows come from the notifications table (made by database triggers from real changes). Each person sees only their own.
+  const NT_IC = {
+    job: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 11h6M9 15h4"/></svg>',
+    edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    swap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h12l-3-3M17 17H5l3 3"/></svg>',
+    no: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>',
+    ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></svg>',
+    back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>',
+    quote: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg>',
+    at: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg>',
+    bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>',
+  };
+  const NT_KIND = {
+    job_assigned: ["job", "info", "New job"], job_updated: ["edit", "warn", "Job updated"], job_reassigned: ["swap", "warn", "Reassigned"], job_cancelled: ["no", "bad", "Cancelled"],
+    job_approved: ["ok", "ok", "Approved"], job_revision: ["back", "warn", "Revision needed"], quote_approved: ["quote", "ok", "Quotation approved"], quote_rejected: ["quote", "bad", "Quotation returned"], mention: ["at", "info", "Mention"],
+  };
+  const nt = { list: [], open: false, chan: null, uid: null, fresh: new Set(), seen: new Set(), wide: true };
+  const bellEl = document.getElementById("nbell"), badgeEl = document.getElementById("nbadge");
+  const ntAgo = (iso) => {
+    const t = new Date(iso).getTime(); if (!t) return ""; const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+    if (m < 1) return "Just now"; if (m < 60) return m + " min ago"; const h = Math.round(m / 60); if (h < 24) return h + " hr ago";
+    const d = Math.round(h / 24); if (d < 7) return d + (d === 1 ? " day ago" : " days ago");
+    return new Date(iso).toLocaleDateString("en-PH", { month: "short", day: "numeric" });
+  };
+  const ntUnread = () => nt.list.filter((n) => !n.read_at).length;
+  function ntBadge(pop) {
+    const n = ntUnread();
+    badgeEl.hidden = !n; badgeEl.textContent = n > 99 ? "99+" : String(n);
+    bellEl.setAttribute("aria-label", n ? `Notifications, ${n} unread` : "Notifications");
+    if (n && pop) { badgeEl.classList.remove("pop"); void badgeEl.offsetWidth; badgeEl.classList.add("pop"); }
+  }
+  const ntRing = () => { bellEl.classList.remove("ring"); void bellEl.offsetWidth; bellEl.classList.add("ring"); };
+  const ntSave = () => { if (nt.uid) kvSet("notes:" + nt.uid, nt.list.slice(0, 60)).catch(() => {}); };
+  async function ntQueueGet() { return (await kvGet("noteReadQ")) || []; }
+  async function ntFlush() {
+    if (!navigator.onLine || !nt.uid) return;
+    const q = await ntQueueGet(); if (!q.length) return;
+    const { error } = await sb.from("notifications").update({ read_at: new Date().toISOString() }).in("id", q).eq("recipient_id", nt.uid);
+    if (!error) await kvSet("noteReadQ", []);
+  }
+  async function ntLoad() {
+    if (!nt.uid) return;
+    const cached = (await kvGet("notes:" + nt.uid)) || [];
+    if (!nt.list.length) nt.list = cached;
+    if (navigator.onLine) {
+      await ntFlush();
+      const base = "id,kind,title,body,read_at,created_at";
+      let r = await sb.from("notifications").select(base + ",visit_id,quotation_id").eq("recipient_id", nt.uid).order("created_at", { ascending: false }).limit(60);
+      if (r.error) r = await sb.from("notifications").select(base).eq("recipient_id", nt.uid).order("created_at", { ascending: false }).limit(60);   // before migration 051 the link columns do not exist
+      if (!r.error) { const q = new Set(await ntQueueGet()); nt.list = (r.data || []).map((n) => (q.has(n.id) && !n.read_at ? { ...n, read_at: new Date().toISOString() } : n)); ntSave(); }
+    }
+    nt.list.forEach((n) => nt.seen.add(n.id));
+    ntBadge(false); if (nt.open) ntPaint();
+  }
+  async function ntMarkRead(ids) {
+    const now = new Date().toISOString(), todo = nt.list.filter((n) => ids.includes(n.id) && !n.read_at);
+    if (!todo.length) return;
+    todo.forEach((n) => { n.read_at = now; }); ntSave(); ntBadge(false);
+    try {
+      if (!navigator.onLine) throw new Error("offline");
+      const { error } = await sb.from("notifications").update({ read_at: now }).in("id", todo.map((n) => n.id)).eq("recipient_id", nt.uid);
+      if (error) throw error;
+    } catch (e) { await kvSet("noteReadQ", [...new Set([...(await ntQueueGet()), ...todo.map((n) => n.id)])]); }   // sent when the phone is online again
+  }
+  function ntItemHtml(n) {
+    const k = NT_KIND[n.kind] || ["bell", "info", "Notification"];
+    return `<div class="nt-item ${n.read_at ? "" : "unread"} ${nt.fresh.has(n.id) ? "fresh" : ""}" role="button" tabindex="0" data-nt="${esc(n.id)}">
+      <span class="nt-ico ${k[1]}">${NT_IC[k[0]]}</span>
+      <span class="nt-tx"><b>${esc(n.title)}</b>${n.body ? `<span>${esc(n.body)}</span>` : ""}<time datetime="${esc(n.created_at)}">${esc(ntAgo(n.created_at))}</time>${n.read_at ? "" : `<button type="button" class="nt-mark" data-nt-read="${esc(n.id)}">Mark as read</button>`}</span>
+      ${n.read_at ? "" : `<i class="nt-dot" aria-label="Unread"></i>`}</div>`;
+  }
+  function ntPaint() {
+    const box = document.getElementById("nt-list"); if (!box) return;
+    const u = ntUnread();
+    box.innerHTML = nt.list.length ? nt.list.map(ntItemHtml).join("") : `<div class="nt-empty"><b>You're all caught up</b>New jobs, approvals and mentions will show up here.</div>`;
+    const sub = document.getElementById("nt-sub"), all = document.getElementById("nt-all");
+    if (sub) sub.textContent = u ? `${u} unread` : "No unread notifications";
+    if (all) all.disabled = !u;
+    box.querySelectorAll("[data-nt-read]").forEach((b) => b.onclick = (e) => { e.stopPropagation(); ntMarkRead([b.dataset.ntRead]).then(ntPaint); });
+    box.querySelectorAll("[data-nt]").forEach((b) => { b.onclick = () => ntGo(b.dataset.nt); b.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ntGo(b.dataset.nt); } }; });
+    nt.fresh.clear();
+  }
+  function ntClose() {
+    if (!nt.open) return; nt.open = false;
+    const back = document.getElementById("nt-back"), sh = document.getElementById("nt-sheet");
+    if (back) back.classList.add("out"); if (sh) sh.classList.add("out");
+    setTimeout(() => { back && back.remove(); sh && sh.remove(); }, 190);
+  }
+  function ntOpen() {
+    if (nt.open) { ntClose(); return; }
+    nt.open = true; const app = document.querySelector(".app");
+    const back = document.createElement("div"); back.className = "nt-back"; back.id = "nt-back"; back.onclick = ntClose;
+    const sh = document.createElement("section"); sh.className = "nt-sheet"; sh.id = "nt-sheet"; sh.setAttribute("role", "dialog"); sh.setAttribute("aria-label", "Notifications");
+    sh.innerHTML = `<div class="nt-hd"><div><h2>Notifications</h2><small id="nt-sub"></small></div><button type="button" class="nt-all" id="nt-all">Mark all as read</button><button type="button" class="nt-x" id="nt-x" aria-label="Close">×</button></div><div class="nt-list" id="nt-list"></div>`;
+    app.appendChild(back); app.appendChild(sh);
+    document.getElementById("nt-x").onclick = ntClose;
+    document.getElementById("nt-all").onclick = async () => { await ntMarkRead(nt.list.filter((n) => !n.read_at).map((n) => n.id)); ntPaint(); };
+    ntPaint(); ntLoad();   // show what the phone has, then refresh
+  }
+  // Open the job or quotation the notification is about.
+  async function ntGo(id) {
+    const n = nt.list.find((x) => x.id === id); if (!n) return;
+    ntMarkRead([n.id]);
+    let vid = n.visit_id;
+    if (!vid) { const m = /\b(SV-[\w-]+)/i.exec(n.title || ""); const hit = m && lastVisits.find((v) => String(v.visit.reference || "").toLowerCase() === m[1].toLowerCase()); if (hit) vid = hit.visit.id; }
+    if (!vid) { ntClose(); toast("This notification has nothing to open."); return; }
+    const has = () => lastVisits.some((v) => v.visit.id === vid);
+    if (!has()) { toast("Getting this job…"); try { await air.sync("manual"); lastVisits = await cachedVisits(); } catch (e) { /* offline */ } }
+    if (!has()) { ntClose(); toast("This job is not on the phone yet. It will appear after the next sync."); return; }
+    ntClose();
+    Object.assign(st, { tab: "jobs", histReport: null, reviewId: null, formVisit: null, formJob: null, equip: null, concern: null, newJob: null, vjobs: null, uedit: null, addEq: null, quote: null, jobId: vid, eqFilter: "all", jdInfo: false });
+    buildNav(); await render();
+    if (n.kind === "quote_approved" || n.kind === "quote_rejected") openQuote(vid);
+  }
+  function ntBanner(n) {
+    const k = NT_KIND[n.kind] || ["bell", "info", ""];
+    document.querySelectorAll(".nt-banner").forEach((e) => e.remove());
+    const b = document.createElement("button"); b.type = "button"; b.className = "nt-banner";
+    b.innerHTML = `<span class="nt-ico ${k[1]}">${NT_IC[k[0]]}</span><span class="nt-tx"><b>${esc(n.title)}</b><span>${esc(n.body || "")}</span></span>`;
+    b.onclick = () => { b.remove(); ntGo(n.id); };
+    document.querySelector(".app").appendChild(b); setTimeout(() => b.remove(), 4300);
+  }
+  // A new row arrived (instantly over the live connection, or found by the 30-second check).
+  function ntIncoming(row, announce) {
+    if (!row || nt.list.some((n) => n.id === row.id)) return;
+    nt.list.unshift(row); nt.list.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    nt.fresh.add(row.id); ntSave(); ntBadge(true);
+    if (announce) { ntRing(); if (!nt.open) ntBanner(row); if (navigator.vibrate) try { navigator.vibrate(30); } catch (e) { /* not supported */ } }
+    if (nt.open) ntPaint();
+    if (announce && navigator.onLine) air.sync("poll").catch(() => {});   // the job itself changed: fetch it so tapping opens the latest
+  }
+  function ntSubscribe() {
+    ntStop(true);
+    nt.chan = sb.channel("notes-" + nt.uid)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: "recipient_id=eq." + nt.uid }, (p) => ntIncoming(p.new, true))
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "notifications", filter: "recipient_id=eq." + nt.uid }, (p) => {   // read on another device
+        const n = nt.list.find((x) => x.id === p.new.id); if (n && p.new.read_at && !n.read_at) { n.read_at = p.new.read_at; ntSave(); ntBadge(false); if (nt.open) ntPaint(); } })
+      .subscribe();
+  }
+  function ntStop(keepUser) { if (nt.chan) { try { sb.removeChannel(nt.chan); } catch (e) { /* already closed */ } nt.chan = null; } if (!keepUser) { nt.uid = null; nt.list = []; nt.open = false; bellEl.hidden = true; badgeEl.hidden = true; document.getElementById("nt-back")?.remove(); document.getElementById("nt-sheet")?.remove(); } }
+  async function ntStart() {
+    if (!st.user) return;
+    if (nt.uid !== st.user.id) { ntStop(); nt.uid = st.user.id; }
+    bellEl.hidden = false; bellEl.onclick = ntOpen;
+    await ntLoad();
+    if (navigator.onLine) ntSubscribe();
+  }
+  window.addEventListener("online", () => { if (st.user) { ntLoad().then(() => { if (!nt.chan) ntSubscribe(); }); } });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") ntClose(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && st.user && navigator.onLine) ntLoad(); });
+  setInterval(() => { if (st.user && document.visibilityState === "visible" && navigator.onLine) ntLoad().then(() => { if (!nt.chan) ntSubscribe(); }); }, 30000);   // safety net if the live connection drops
+
 
   start();
 })();
