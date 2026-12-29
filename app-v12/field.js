@@ -1329,7 +1329,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     return { visit: r.data, jobs: jr.data || [], photos: pr.error ? [] : pr.data || [] };
   }
   function histReadings(j) {
-    const got = (j.checklist_lines || []).filter((c) => c.value != null && String(c.value).trim() !== "");
+    const got = (j.checklist_lines || []).filter((c) => rdKeep(c) && c.value != null && String(c.value).trim() !== "");
     if (!got.length) return `<div class="rv-unit-find muted">No readings recorded for this unit.</div>`;
     const by = new Map();
     got.forEach((c) => { const s = rdSection(c); if (!by.has(s)) by.set(s, []); by.get(s).push(c); });
@@ -1414,7 +1414,8 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   const UNITS = { k09: "V", k10: "A", k11: "A", k12: "A", k13: "CFM", k22: "°C", k23: "°C", k24: "°C", k25: "°C", k26: "°C", k27: "%", k28: "%", k29: "°C", k30: "°C", k31: "Btu/lbm", k32: "Btu/lbm",
     k33: "CFM", k34: "BTU/h", k35: "CFM", k36: "BTU/h", k37: "°C", k39: "°C", k40: "psi", k41: "psi", k42: "°C", k43: "°C", k44: "°C", k45: "°C", k46: "°C", k47: "°C", k48: "°C", k49: "°C", k50: "psi", k51: "psi", k52: "psi", k56: "MΩ", k57: "MΩ", k58: "MΩ", k59: "CFM" };
   const keyNo = (c) => Number(String(c.key || "").replace(/\D/g, "")) || 0;
-  const rdKeep = (c) => !(/^k\d+$/.test(String(c && c.key || "")) && keyNo(c) > 52);   // the inspection list is exactly k01-k52; older extra rows (k53+) are never shown
+  const RD_HIDE = new Set([7, 8, 11, 12]);   // Wires & Terminals, Cable Ties/Paste/Grommets, Amp Draw L2, Amp Draw L3
+  const rdKeep = (c) => !(/^k\d+$/.test(String(c && c.key || "")) && (keyNo(c) > 52 || RD_HIDE.has(keyNo(c))));   // the inspection list is exactly k01-k52; older extra rows (k53+) are never shown
   // Screen order: Drain Line / Blower Fan / Fan Motor sit before Wires, as on the mockup.
   const ordNo = (c) => { const n = keyNo(c); return n === 53 ? 15.1 : n === 54 ? 15.2 : n === 55 ? 15.3 : n; };
   function lineKind(c) {
