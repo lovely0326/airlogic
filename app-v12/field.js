@@ -2695,7 +2695,6 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
         const move = stage.animate([{ transform: "none" }, { transform: `translate(${tr.left - sr.left}px, ${tr.top - sr.top}px) scale(${tr.width / sr.width})` }], { duration: MS, easing: EASE, fill: "forwards" });
         s.animate([{ backgroundColor: getComputedStyle(s).backgroundColor }, { backgroundColor: "rgba(0, 0, 0, 0)" }], { duration: MS, easing: EASE, fill: "forwards" });
         s.querySelectorAll(".boot-name, .boot-bar").forEach((e) => e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, easing: "ease-in-out", fill: "forwards" }));
-        document.body.classList.add("pl-head");     // header, fields and button slide in behind the fading background
         pg.classList.add("pl-run");
         move.finished.then(() => {
           fx.forEach((a) => a.cancel()); move.cancel();
@@ -2703,7 +2702,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
           stage.style.cssText = "width:100%;height:100%";   // same box as the slot, so nothing moves at the hand-over
           slot.appendChild(stage);
           s.remove();
-          setTimeout(() => { document.body.classList.remove("pl-head"); pg.classList.remove("pl-t", "pl-run"); pg.classList.add("pl-done"); }, 900);
+          setTimeout(() => { pg.classList.remove("pl-t", "pl-run"); pg.classList.add("pl-done"); }, 900);
         }).catch(plain);
       } catch (e) { plain(); }
     };
