@@ -2652,9 +2652,14 @@
     const draw = (jobs) => {
       const c = v.clients || {};
       const notes = [];
-      if (jobs?.some((j) => j.diagnosis || (j.work_performed || []).length || (j.recommendations || []).length)) {
-        jobs.forEach((j) => { const w = (j.work_performed || []).filter(Boolean), r = (j.recommendations || []).filter(Boolean); if (!j.diagnosis && !w.length && !r.length) return;
-          notes.push(`<div class="vs-note"><b>${esc(j.equipment?.name || "Unit")}</b>${j.diagnosis ? `<p>${esc(j.diagnosis)}</p>` : ""}${w.length ? `<ul>${w.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}${r.length ? `<div class="vs-t">Recommendations: ${r.map(esc).join("; ")}</div>` : ""}</div>`); });
+      // Every kind of note the technician can save: per-unit findings, the "Technician Notes" box on the inspection form, and older note fields.
+      const jobNotes = (j) => [...(j._tn || []), j.tech_notes, j.work_done].map((t) => String(t || "").trim()).filter((t, k, a) => t && a.indexOf(t) === k);
+      const whenTxt = (t) => { const d = t ? new Date(t) : null; return d && !isNaN(d) ? d.toLocaleString("en-PH", { timeZone: "Asia/Manila", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : ""; };
+      if (jobs?.some((j) => j.diagnosis || (j.work_performed || []).length || (j.recommendations || []).length || jobNotes(j).length)) {
+        jobs.forEach((j) => { const w = (j.work_performed || []).filter(Boolean), r = (j.recommendations || []).filter(Boolean), tn = jobNotes(j); if (!j.diagnosis && !w.length && !r.length && !tn.length) return;
+          const by = j.completed_by_name || j.updated_by_name || j.added_by_name || v.tech?.full_name || v.technician_name || "", at = whenTxt(j.completed_at || j.updated_at || j.added_at);
+          const who = [by && "by " + by, at].filter(Boolean).join(" · ");
+          notes.push(`<div class="vs-note"><b>${esc(j.equipment?.name || "Unit")}</b>${who ? ` <span class="vs-t">· ${esc(who)}</span>` : ""}${tn.map((t) => `<p>${esc(t).replace(/\n/g, "<br>")}</p>`).join("")}${j.diagnosis ? `<p>${esc(j.diagnosis)}</p>` : ""}${w.length ? `<ul>${w.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}${r.length ? `<div class="vs-t">Recommendations: ${r.map(esc).join("; ")}</div>` : ""}</div>`); });
       } else {
         const work = v.work_done || (Array.isArray(v.work_performed) ? v.work_performed.join("; ") : "");
         if (v.diagnosis || work) notes.push(`<div class="vs-note">${v.diagnosis ? `<p>${esc(v.diagnosis)}</p>` : ""}${work ? `<p>${esc(work)}</p>` : ""}</div>`);
@@ -2687,9 +2692,17 @@
     };
     draw(vsUi.jobs.has(id) ? vsUi.jobs.get(id) : null);
     if (!vsUi.jobs.has(id)) {
-      const cols = ["id,diagnosis,work_performed,recommendations,completed_at,completed_by_name,added_by_name,added_at,updated_by_name,equipment(name,model,sublocations(name))", "id,diagnosis,work_performed,recommendations,completed_at,completed_by_name,equipment(name,model,sublocations(name))", "id,diagnosis,work_performed,recommendations,equipment(name,model,sublocations(name))", "id,equipment(name,model,sublocations(name))"];
+      const cols = ["id,diagnosis,work_performed,recommendations,tech_notes,work_done,completed_at,completed_by_name,added_by_name,added_at,updated_by_name,equipment(name,model,sublocations(name))", "id,diagnosis,work_performed,recommendations,tech_notes,completed_at,completed_by_name,added_by_name,added_at,updated_by_name,equipment(name,model,sublocations(name))", "id,diagnosis,work_performed,recommendations,completed_at,completed_by_name,added_by_name,added_at,updated_by_name,equipment(name,model,sublocations(name))", "id,diagnosis,work_performed,recommendations,completed_at,completed_by_name,equipment(name,model,sublocations(name))", "id,diagnosis,work_performed,recommendations,equipment(name,model,sublocations(name))", "id,equipment(name,model,sublocations(name))"];
       const r = await dspTry(cols, (c) => db.from("service_jobs").select(c).eq("visit_id", id));
       const jobs = (r.data || []).sort((a, b) => (a.equipment?.sublocations?.name || "").localeCompare(b.equipment?.sublocations?.name || "") || (a.equipment?.name || "").localeCompare(b.equipment?.name || ""));
+      // The phone's "Technician Notes" box lives on the inspection form (checklist line k21): bring those in, one entry per unit, nothing overwritten.
+      try {
+        const ids = jobs.map((j) => j.id).filter(Boolean);
+        for (let k = 0; k < ids.length; k += 100) {
+          const lr = await db.from("checklist_lines").select("job_id,key,label,value,note").in("job_id", ids.slice(k, k + 100)).or("key.eq.k21,label.ilike.*technician notes*");
+          for (const l of lr.data || []) { if (!(l.key === "k21" || /technician notes/i.test(String(l.label || "")))) continue; const j = jobs.find((q) => q.id === l.job_id); if (j) (j._tn = j._tn || []).push(...[l.value, l.note]); }
+        }
+      } catch (e) { /* the unit findings above still show */ }
       vsUi.jobs.set(id, jobs);
       if (vsUi.sel === id) draw(jobs);
     }
