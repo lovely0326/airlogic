@@ -807,22 +807,23 @@
   }
   /* ---- Invoice details: clean white page, navy accents ---- */
   .ivd-actions { display: flex; gap: 8px; justify-content: flex-end; margin-bottom: 10px; }
-  .ivd { background: #fff; border: 1px solid #e3e8ef; border-radius: 12px; padding: 22px 26px; color: #12315e; }
+  .ivd { background: var(--ds-white); border: 1px solid var(--ds-line); border-radius: 12px; padding: 22px 26px; color: var(--ds-teal); }
   .ivd-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
-  .ivd-brand { display: flex; align-items: center; gap: 12px; } .ivd-co { font-size: 22px; font-weight: 800; color: #12315e; line-height: 1.15; } .ivd-tag { color: #3d5a80; font-size: 13px; }
-  .ivd-id { text-align: right; } .ivd-h { font-size: 30px; font-weight: 800; letter-spacing: .12em; color: #12315e; line-height: 1; }
-  .ivd-no { margin: 8px 0; padding: 6px 12px; background: #eaf1f9; border-radius: 8px; font-size: 14px; } .ivd-no b { font-weight: 700; }
-  .ivd-st { display: inline-block; padding: 5px 16px; border-radius: 8px; font-weight: 700; font-size: 14px; background: #eef2f7; color: #475569; }
-  .ivd-st.s-unpaid { background: #fde7e7; color: #c13a3a; } .ivd-st.s-paid { background: #e1f5e7; color: #237a41; } .ivd-st.s-draft { background: #eef2f7; color: #475569; } .ivd-st.s-cancelled { background: #f1f1f1; color: #6b7280; text-decoration: line-through; }
-  .ivd-meta { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 12px 0 14px; padding-bottom: 14px; border-bottom: 1px solid #cfdbe9; font-size: 14px; } .ivd-meta b { font-weight: 700; }
-  .ivd-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 0; padding-bottom: 14px; border-bottom: 1px solid #cfdbe9; font-size: 14px; }
-  .ivd-parties > div { padding: 0 20px; line-height: 1.5; } .ivd-parties > div:first-child { padding-left: 0; } .ivd-parties > div + div { border-left: 1px solid #cfdbe9; }
-  .ivd-parties b { display: block; font-size: 17px; } .ivd-lbl { display: inline-block; margin-bottom: 4px; padding: 2px 10px; background: #eaf1f9; border-radius: 6px; font-size: 12px; font-weight: 700; text-transform: uppercase; }
-  .ivd-sec { margin: 16px 0 8px; padding: 7px 12px; background: #dbe7f5; border-radius: 8px; font-size: 15px; text-transform: uppercase; letter-spacing: .03em; color: #12315e; }
-  .ivd-t { width: 100%; border-collapse: collapse; font-size: 13.5px; } .ivd-t thead th { background: #12315e; color: #fff; text-align: left; padding: 8px 12px; font-size: 12.5px; text-transform: uppercase; }
-  .ivd-t td { padding: 7px 12px; border: 1px solid #dbe3ee; color: #1b2b44; } .ivd-t tbody tr:nth-child(even) td { background: #f6f9fd; } .ivd-t .r { text-align: right; } .ivd-t .c { text-align: center; } .ivd-t .nw { white-space: nowrap; }
+  .ivd-brand { display: flex; align-items: center; gap: 12px; } .ivd-co { font-size: 22px; font-weight: 800; color: var(--ds-teal); line-height: 1.15; } .ivd-tag { color: var(--ds-sub); font-size: 13px; }
+  .ivd-logo { position: relative; display: block; flex: none; width: 64px; aspect-ratio: 284 / 238; overflow: hidden; } .ivd-logo img { position: absolute; left: -40.8%; top: -27.7%; width: 180.3%; height: auto; display: block; max-width: none; }
+  .ivd-id { text-align: right; } .ivd-h { font-size: 30px; font-weight: 800; letter-spacing: .12em; color: var(--ds-teal); line-height: 1; }
+  .ivd-no { margin: 8px 0; padding: 6px 12px; background: var(--ds-teal-soft); border-radius: 8px; font-size: 14px; } .ivd-no b { font-weight: 700; }
+  .ivd-st { display: inline-block; padding: 5px 16px; border-radius: 8px; font-weight: 700; font-size: 14px; background: var(--ds-line-soft); color: var(--ds-sub); }
+  .ivd-st.s-unpaid { background: var(--ds-bad-soft); color: var(--ds-bad); } .ivd-st.s-paid { background: var(--ds-ok-soft); color: var(--ds-ok); } .ivd-st.s-draft { background: var(--ds-line-soft); color: var(--ds-sub); } .ivd-st.s-cancelled { background: var(--ds-line-soft); color: var(--ds-sub); text-decoration: line-through; }
+  .ivd-meta { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 12px 0 14px; padding-bottom: 14px; border-bottom: 1px solid var(--ds-teal-line); font-size: 14px; } .ivd-meta b { font-weight: 700; }
+  .ivd-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 0; padding-bottom: 14px; border-bottom: 1px solid var(--ds-teal-line); font-size: 14px; }
+  .ivd-parties > div { padding: 0 20px; line-height: 1.5; } .ivd-parties > div:first-child { padding-left: 0; } .ivd-parties > div + div { border-left: 1px solid var(--ds-teal-line); }
+  .ivd-parties b { display: block; font-size: 17px; } .ivd-lbl { display: inline-block; margin-bottom: 4px; padding: 2px 10px; background: var(--ds-teal-soft); border-radius: 6px; font-size: 12px; font-weight: 700; text-transform: uppercase; }
+  .ivd-sec { margin: 16px 0 8px; padding: 7px 12px; background: var(--ds-teal-soft); border-radius: 8px; font-size: 15px; text-transform: uppercase; letter-spacing: .03em; color: var(--ds-teal); }
+  .ivd-t { width: 100%; border-collapse: collapse; font-size: 13.5px; } .ivd-t thead th { background: var(--ds-teal); color: var(--ds-white); text-align: left; padding: 8px 12px; font-size: 12.5px; text-transform: uppercase; }
+  .ivd-t td { padding: 7px 12px; border: 1px solid var(--ds-line); color: var(--ds-text); } .ivd-t tbody tr:nth-child(even) td { background: var(--ds-strip); } .ivd-t .r { text-align: right; } .ivd-t .c { text-align: center; } .ivd-t .nw { white-space: nowrap; }
   .ivd-tot { display: flex; justify-content: flex-end; margin-top: 10px; } .ivd-tot table { width: auto; min-width: 340px; border-collapse: collapse; font-size: 14px; }
-  .ivd-tot td { padding: 6px 12px; border: 1px solid #dbe3ee; } .ivd-tot td.r { text-align: right; } .ivd-tot tr.grand td { background: #12315e; color: #fff; font-weight: 800; font-size: 17px; padding: 9px 12px; border-color: #12315e; }
+  .ivd-tot td { padding: 6px 12px; border: 1px solid var(--ds-line); } .ivd-tot td.r { text-align: right; } .ivd-tot tr.grand td { background: var(--ds-teal); color: var(--ds-white); font-weight: 800; font-size: 17px; padding: 9px 12px; border-color: var(--ds-teal); }
   @media (max-width: 760px) { .ivd-parties { grid-template-columns: 1fr; } .ivd-parties > div + div { border-left: 0; padding-left: 0; padding-top: 10px; } .ivd-id { text-align: left; } }
   @media print { body:has(.inv-doc) * { visibility: hidden; } .inv-doc, .inv-doc * { visibility: visible; } .inv-doc { position: absolute; left: 0; top: 0; width: 100%; border: 0; } }
   /* no width caps: use the full window */
@@ -1584,7 +1585,7 @@
     openDialog(`<a class="back" data-close-invoice>← Close</a>
       <div class="actions ivd-actions"><button class="btn primary" id="bq-print">↓ Download PDF</button></div>
       <div class="ivd inv-doc">
-        <div class="ivd-top"><div class="ivd-brand"><img src="emblem.png" width="40" height="40" alt=""><div><div class="ivd-co">Standard Airlogic Service Co.</div><div class="ivd-tag">HVAC Service • Maintenance • Repair</div></div></div>
+        <div class="ivd-top"><div class="ivd-brand"><span class="ivd-logo" aria-hidden="true"><img src="logo-dark-arc.png" alt=""><img src="logo-needle.png" alt=""></span><div><div class="ivd-co">Standard Airlogic</div><div class="ivd-tag">HVAC Service • Maintenance • Repair</div></div></div>
           <div class="ivd-id"><div class="ivd-h">QUOTATION</div><div class="ivd-no">Quotation No. <b>${esc(billQNo(q))}</b></div><span class="ivd-st">${esc(lab)}</span></div></div>
         <div class="ivd-meta"><span>Date: <b>${esc(fmtDate(String(q.created_at || "").slice(0, 10)))}</b></span><span>Visit: <b>${esc(v.reference || "—")}</b></span><span>Type: <b>${esc(qxTypeLabel(full.quote_type))}${full.prepay ? " · quarterly prepay" : ""}</b></span></div>
         <div class="ivd-parties"><div><span class="ivd-lbl">Prepared for</span><b>${esc(billUi.clients.get(q.client_id) || "")}</b></div></div>
@@ -1978,14 +1979,14 @@
       <div class="actions ivd-actions"><button class="btn ghost" data-inv-print>↓ Download PDF</button> ${isManager() ? `<button class="btn primary" data-inv-send data-inv-id="${esc(inv.id)}" data-inv-token="${esc(inv.view_token)}" data-inv-number="${esc(inv.number)}" data-inv-email="${esc(inv.clients?.email)}" data-inv-client="${esc(inv.clients?.name)}" data-inv-due="${esc(fmtDate(inv.due_date))}">✉ Send to client</button> <button class="btn ghost" data-inv-paid="${esc(inv.id)}" ${st === "paid" || st === "cancelled" ? "disabled" : ""}>✔ Mark as paid</button>` : ""}</div>
       <div class="ivd inv-doc">
         <div class="ivd-top">
-          <div class="ivd-brand"><svg width="54" height="40" viewBox="0 0 54 40" fill="none" aria-hidden="true"><path d="M2 14c9-9 17-9 25-4s17 4 25-5" stroke="#4a90d9" stroke-width="5" stroke-linecap="round"/><path d="M2 25c9-9 17-9 25-4s17 4 25-5" stroke="#1f5fa8" stroke-width="5" stroke-linecap="round"/><path d="M2 36c9-9 17-9 25-4s17 4 25-5" stroke="#12315e" stroke-width="5" stroke-linecap="round"/></svg>
-            <div><div class="ivd-co">${esc(inv.from_name || "Standard Airlogic Service Co.")}</div><div class="ivd-tag">HVAC Service • Maintenance • Repair</div></div></div>
+          <div class="ivd-brand"><span class="ivd-logo" aria-hidden="true"><img src="logo-dark-arc.png" alt=""><img src="logo-needle.png" alt=""></span>
+            <div><div class="ivd-co">Standard Airlogic</div><div class="ivd-tag">HVAC Service • Maintenance • Repair</div></div></div>
           <div class="ivd-id"><div class="ivd-h">INVOICE</div><div class="ivd-no">Invoice No. <b>#${esc(inv.number)}</b></div>
             <span class="ivd-st s-${esc(st === "canceled" ? "cancelled" : st)}">${esc(stLabel)}</span></div>
         </div>
         <div class="ivd-meta"><span>Issue: <b>${esc(fmtDate(inv.issue_date)) || "—"}</b></span><span>Due: <b>${esc(fmtDate(inv.due_date)) || "—"}</b></span><span>Period: <b>${esc(period) || "—"}</b></span></div>
         <div class="ivd-parties">
-          <div><span class="ivd-lbl">From</span><b>${esc(inv.from_name || "Standard Airlogic Service Co.")}</b><div>${esc(inv.from_address || "")}</div><div>${inv.vat_reg ? "VAT Reg: " + esc(inv.vat_reg) : ""}</div></div>
+          <div><span class="ivd-lbl">From</span><b>${esc("Standard Airlogic")}</b><div>${esc(inv.from_address || "")}</div><div>${inv.vat_reg ? "VAT Reg: " + esc(inv.vat_reg) : ""}</div></div>
           <div><span class="ivd-lbl">Bill to</span><b>${esc(inv.clients?.name || "")}</b>${inv.clients?.contact_person ? `<div>Attn: ${esc(inv.clients.contact_person)}</div>` : ""}<div>${esc(inv.clients?.address || "")}</div><div>${esc(inv.clients?.email || "")}</div></div>
         </div>
         <h2 class="ivd-sec">Service Summary</h2>
@@ -3311,7 +3312,7 @@
       const lines = filled().map((l) => `<tr><td>${esc(l.name)}</td><td class="r">${esc(l.qty)}</td><td class="r">${esc(billMoney(l.unit_price))}</td><td class="r">${esc(billMoney(l.qty * l.unit_price))}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">No items.</td></tr>`;
       const totals = [["Sub-total", billMoney(r.subtotal)], ...(r.discount_amount ? [[`Discount (${r.discount_pct}%${E.type === "retainer" && E.prepay ? " + prepay" : ""})`, "−" + billMoney(r.discount_amount)]] : []), ...(r.minimum_adjust ? [["Minimum charge adjustment", "+" + billMoney(r.minimum_adjust)]] : [])];
       return `<div class="ivd qe-paper">
-        <div class="ivd-top"><div class="ivd-brand"><img src="emblem.png" width="40" height="40" alt=""><div><div class="ivd-co">Standard Airlogic Service Co.</div><div class="ivd-tag">HVAC Service • Maintenance • Repair</div></div></div>
+        <div class="ivd-top"><div class="ivd-brand"><span class="ivd-logo" aria-hidden="true"><img src="logo-dark-arc.png" alt=""><img src="logo-needle.png" alt=""></span><div><div class="ivd-co">Standard Airlogic</div><div class="ivd-tag">HVAC Service • Maintenance • Repair</div></div></div>
           <div class="ivd-id"><div class="ivd-h">QUOTATION</div><div class="ivd-no">Quotation No. <b>${esc("QT-" + String(ref || q.id || "").replace(/^SV-/, ""))}</b></div>${unsaved ? `<span class="ivd-st">Draft, not saved</span>` : ""}</div></div>
         <div class="ivd-meta"><span>Date: <b>${esc(qeDay(q.created_at))}</b></span><span>Visit: <b>${esc(ref || "—")}</b></span><span>Type: <b>${esc(qxTypeLabel(E.type))}${E.type === "retainer" && E.prepay ? " · quarterly prepay" : ""}</b></span></div>
         <div class="ivd-parties"><div><span class="ivd-lbl">Prepared for</span><b>${esc(client)}</b></div></div>
@@ -3726,7 +3727,7 @@
     let used = RPT_FULL;
     const [vr, tr, cr] = await Promise.all([
       dspTry([RPT_REVIEW, RPT_TIMED, RPT_FULL, RPT_BASE], (cols) => { used = cols; return run(cols); }),
-      q.techs(), db.from("clients").select("id,name").order("name").limit(2000)
+      q.techs(), db.from("clients").select("id,name,email").order("name").limit(2000)
     ]);
     if (vr.error) throw vr.error;
     rpt.canSave = used !== RPT_BASE; rpt.hasStatus = used === RPT_REVIEW;
@@ -3800,6 +3801,7 @@
   const rsPend = (v) => rs.info.get(v.id)?.pending || 0;
   const rsClip = (t, n) => { t = String(t || "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t; };
   const rsIco = {
+    send: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>`,
     doc: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/></svg>`,
     clock: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`,
     check: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`,
@@ -4114,6 +4116,7 @@
           ${editing ? `<button class="btn ghost" id="rpt-cancel">Cancel</button><button class="btn primary" id="rpt-save">${rptIco.save}Save Changes</button>`
             : canEdit ? `<button class="btn ghost" id="rpt-edit">${rptIco.edit}Edit</button>` : ""}
           <button class="btn ghost" id="rpt-pdf">${rsIco.pdf}Preview PDF</button>
+          ${!editing && rsStatus(v) === "approved" ? `<button class="btn ghost" id="rpt-send" title="Open an email to the client">${rsIco.send}Send to client</button>` : ""}
           <button class="btn ${editing || canEdit ? "ghost" : "primary"}" id="rpt-print">${rptIco.print}Print</button>
         </div>` : ""}${rsPill(v)}</div>
       </div>
@@ -4509,6 +4512,19 @@
     window.addEventListener("afterprint", done);
     window.print();
   }
+  // Opens an email to the client with the report details. A web page cannot attach a file, so the PDF is attached by hand.
+  function rptSendToClient() {
+    const v = rptCur();
+    if (!v) return;
+    const c = rpt.clients.find((x) => x.id === v.client_id), mail = (c && c.email || "").trim();
+    if (!mail) { toast("This client has no email address yet. Add one in Clients, then try again.", "error"); return; }
+    const when = v.visit_date ? new Date(v.visit_date).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "";
+    const subject = `Service Report ${v.reference || ""}${when ? " - " + when : ""}`;
+    const body = `Hi ${c.name},\n\nPlease find attached the service report ${v.reference || ""}${when ? " for the visit on " + when : ""}${v.sublocation ? " at " + v.sublocation : ""}.\n\nThank you for choosing us. Please let us know if you have any questions.\n\nBest regards,\n${(me && (me.full_name || me.email)) || ""}`;
+    window.location.href = "mailto:" + encodeURIComponent(mail).replace(/%40/g, "@") + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
+    toast("Email opened. Save the PDF (Preview PDF) and attach it before sending.", "ok");
+  }
+
   function rptPreview() {
     if (!rptCur() || !rpt.draft) return;
     const id = rpt.sel, html = rptPaperHtml();
@@ -4602,6 +4618,7 @@
       const row = t.closest("[data-rs-open]"); if (row) { rsOpen(row.dataset.rsOpen, ""); return; }
       if (t.closest("#rpt-back")) { rptBack(); return; }
       if (t.closest("#rpt-pdf")) { rptEnsureJobs().then(rptPreview); return; }
+      if (t.closest("#rpt-send")) { rptSendToClient(); return; }
       const d = rpt.draft;
       const add = t.closest("[data-radd]"), del = t.closest("[data-rdel]"), delph = t.closest("[data-rdelph]");
       const pdfOpen = t.closest("[data-pdf-open],[data-pdf-dl]");
@@ -5003,7 +5020,7 @@
       </div>
       <article class="owner-doc">
         <header class="od-top">
-          <div><div class="od-brand">Standard Airlogic <span>Service Co.</span></div>
+          <div><div class="od-brand">Standard Airlogic</div>
             <div class="od-sub">Air Handling Unit — Owner Service Report</div></div>
           <div class="od-meta">Report No. ${esc(v.reference)}<br>Date: ${fmtDate(v.visit_date)}<br>Technician: ${esc(v.technician_name) || "—"}</div>
         </header>
