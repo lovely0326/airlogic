@@ -541,6 +541,18 @@
   .rs-rejbtn { background: #fff; color: #b42323; border: 1px solid #e5a3a3; } .rs-rejbtn:hover { background: #fde7e7; }
   .rs-rej { padding: 10px 20px; background: #fff7f7; border-bottom: 1px solid #f3d3d3; } .rs-rej.hidden { display: none; } .rs-rej label { font-weight: 600; font-size: 13px; } .rs-rej textarea { width: 100%; box-sizing: border-box; margin: 6px 0; } .rs-rejact { display: flex; justify-content: flex-end; gap: 8px; }
   .rs-hist { margin-top: 12px; } .rs-hist h3 { margin: 0 0 6px; font-size: 14px; } .rs-hist ul { margin: 0; padding-left: 18px; font-size: 13px; } .rs-hist li { margin-bottom: 6px; }
+  /* ---- Service Report header (one compact sticky row) ---- */
+  .rh { flex: none; position: sticky; top: 0; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 4px 0 8px; margin-bottom: 6px; background: var(--bg); border-bottom: 1px solid var(--ds-line); }
+  .rh-l { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .rh-back { all: unset; cursor: pointer; width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; color: var(--teal); background: var(--teal-soft); transition: background .15s ease, transform .1s ease; }
+  .rh-back:hover { background: var(--ds-line); } .rh-back:active { transform: scale(.96); } .rh-back:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+  .rh-t h1 { margin: 0; font-size: 20px; line-height: 1.15; font-weight: 800; }
+  .rh-id { margin-top: 1px; font-size: 13px; font-weight: 600; color: var(--teal); letter-spacing: .01em; }
+  .rh-r { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-left: auto; justify-content: flex-end; }
+  .rh-r .rpt2-acts { margin-left: 0; } .rh-r .rpt2-acts .btn { height: 36px; }
+  .rh-edit { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; color: var(--ds-sub); }
+  .rh-edit svg { color: var(--teal); }
+  @media (max-width: 900px) { .rh { position: sticky; } }
   .rs-back { height: 36px; } .rs-refno { color: var(--teal); font-weight: 700; }
   @media (max-width: 1280px) { .rs-bld { display: none; } .rs-table td, .rs-table thead th { padding-left: 6px; padding-right: 6px; } }
   @media (max-width: 1100px) { .rs-tabs { margin-left: 0; } .rs-hd { flex-wrap: wrap; } }
@@ -4090,14 +4102,18 @@
   // Header of one open report: back to the summary, the reference, the tabs, and Edit / Preview PDF / Print on the report tab.
   function rptHead(v, editing) {
     const canEdit = rptCanEdit(v), info = rpt.tab === "info";
-    return `${rsHeadHtml()}
-      <div class="rpt2-tabrow rs-sub2"><button type="button" class="btn ghost rs-back" id="rpt-back">&larr; Back to Summary</button><span class="rs-refno">${esc(v.reference || "")}</span>${rsPill(v)}
-        ${editing ? `<span class="rpt2-badge edit" id="rpt-badge">Editing report</span>` : ""}${info ? `<div class="rpt2-acts">
+    const arrow = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>`;
+    const pencil = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>`;
+    return `<div class="rh">
+        <div class="rh-l"><button type="button" class="rh-back" id="rpt-back" aria-label="Back to Summary" title="Back to Summary">${arrow}</button>
+          <div class="rh-t"><h1>Service Report</h1><div class="rh-id">${esc(v.reference || "")}</div></div></div>
+        <div class="rh-r">${editing ? `<span class="rh-edit" id="rpt-badge">${pencil}Editing</span>` : ""}${info ? `<div class="rpt2-acts">
           ${editing ? `<button class="btn ghost" id="rpt-cancel">Cancel</button><button class="btn primary" id="rpt-save">${rptIco.save}Save Changes</button>`
             : canEdit ? `<button class="btn ghost" id="rpt-edit">${rptIco.edit}Edit</button>` : ""}
           <button class="btn ghost" id="rpt-pdf">${rsIco.pdf}Preview PDF</button>
           <button class="btn ${editing || canEdit ? "ghost" : "primary"}" id="rpt-print">${rptIco.print}Print</button>
-        </div>` : ""}</div>
+        </div>` : ""}${rsPill(v)}</div>
+      </div>
       ${rpt.canSave ? "" : `<div class="notice" style="margin-bottom:10px">Report editing needs database migration 032. Until it is run, reports are read-only.</div>`}`;
   }
 
