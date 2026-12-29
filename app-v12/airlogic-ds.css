@@ -664,3 +664,15 @@ body:has(.pl-page) header.top { display: none; }
 .us-hrow { display: flex; gap: 14px; align-items: baseline; padding: 11px 0; border-top: 1px solid var(--sep); font-size: 13.5px; }
 .us-hrow:first-child { border-top: 0; } .us-hrow b { flex: none; min-width: 72px; color: var(--brand); } .us-hrow span { min-width: 0; overflow-wrap: anywhere; }
 .sheet-body { min-height: 0; }
+
+/* Before / After Service tabs and status bar (inspection form) */
+.bf-tabs { display: flex; gap: 4px; margin: 10px 12px 0; padding: 4px; background: var(--accent-soft); border-radius: 12px; }
+.bf-tab { flex: 1; min-height: 44px; border: 0; border-radius: 9px; background: transparent; color: var(--brand); font-size: 14px; font-weight: 700; transition: background var(--ds-dur-fast, .15s) var(--ds-ease, ease), color var(--ds-dur-fast, .15s) var(--ds-ease, ease), box-shadow var(--ds-dur-fast, .15s) var(--ds-ease, ease); }
+.bf-tab.on { background: var(--accent); color: var(--card); box-shadow: 0 1px 3px rgba(0,0,0,.18); }
+.bf-tab:active { transform: scale(.98); }
+.bf-bar { display: flex; align-items: center; justify-content: space-between; margin: 8px 12px 0; padding: 8px 12px; background: var(--card); border: 1px solid var(--sep); border-radius: 10px; font-size: 13px; }
+.bf-name { font-weight: 700; color: var(--text); }
+.bf-pill { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.bf-pill.ns { background: var(--sep); color: var(--sub); }
+.bf-pill.ip { background: var(--warn-soft); color: var(--warn); }
+.bf-pill.dn { background: var(--ok-soft); color: var(--ok); }

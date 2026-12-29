@@ -27,6 +27,9 @@
   // Who marked a unit done and when is kept on the unit itself (migration 040). Older databases fall back to JOB_FINDINGS, then JOB_BASE.
   const JOB_SELECT = JOB_FINDINGS + ",completed_at,completed_by,completed_by_name";
   const JOB_FIELDS = ["diagnosis", "work_performed", "recommendations"];
+  // Before / After Service readings (migration 053): each line has a stage. The same select with the stage columns, tried first.
+  const CL_BASE = "checklist_lines(id,phase,key,label,value,section,standard)", CL_STAGE = "checklist_lines(id,phase,key,label,value,section,standard,stage,recorded_at)";
+  const JOB_SELECT_STAGE = JOB_SELECT.replace(CL_BASE, CL_STAGE);
 
   // ---- small helpers --------------------------------------------------------------------------------------------
   const clone = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
@@ -85,7 +88,7 @@
     async function patchServer(fn) { const s = await server(); fn(s); await saveServer(s); }
     const findVisit = (s, id) => s.visits.find((x) => x.visit.id === id);
     function findLine(s, lineId) {
-      for (const x of s.visits) for (const j of x.jobs) for (const c of j.checklist_lines || []) if (c.id === lineId) return { x, j, c };
+      for (const x of s.visits) for (const j of x.jobs) for (const c of [...(j.checklist_lines || []), ...(j.after_lines || [])]) if (c.id === lineId) return { x, j, c };
       return null;
     }
 
@@ -695,7 +698,8 @@
       const ids = visits.map((v) => v.id);
       let jobs = [];
       const loadJobs = async () => {
-        let r = caps.jobCols === "full" ? await sb.from("service_jobs").select(JOB_SELECT).in("visit_id", ids) : { error: { code: "42703" } };
+        let r = caps.stage !== false && caps.jobCols === "full" ? await sb.from("service_jobs").select(JOB_SELECT_STAGE).in("visit_id", ids) : { error: { code: "42703" } };
+        if (!r.error) caps.stage = true; else if (isMissingCol(r.error)) { caps.stage = false; r = caps.jobCols === "full" ? await sb.from("service_jobs").select(JOB_SELECT).in("visit_id", ids) : { error: { code: "42703" } }; }
         if (r.error && isMissingCol(r.error)) { caps.jobCols = "findings"; r = await sb.from("service_jobs").select(JOB_FINDINGS).in("visit_id", ids); }
         if (r.error && isMissingCol(r.error)) { caps.jobCols = "base"; r = await sb.from("service_jobs").select(JOB_BASE).in("visit_id", ids); }
         if (r.error) throw r.error;
@@ -712,7 +716,8 @@
         // If the database does not have that function yet, stop asking until the next time the app is opened.
         if (caps.seedForm !== false) {
           let seeded = false;
-          for (const j of jobs.filter((q) => !(q.checklist_lines || []).length)) {
+          const noAfter = (q) => caps.stage === true && (q.checklist_lines || []).length && !(q.checklist_lines || []).some((c) => c.stage === "after");
+          for (const j of jobs.filter((q) => !(q.checklist_lines || []).length || noAfter(q))) {
             const g = await sb.rpc("ensure_job_checklist", { p_job: j.id });
             if (!g.error) seeded = true;
             else if (isMissingFn(g.error)) { caps.seedForm = false; break; }
@@ -773,7 +778,7 @@
       }
       const out = visits.map((v) => ({
         visit: v,
-        jobs: jobs.filter((j) => j.visit_id === v.id).map((j) => ({ id: j.id, equipment: j.equipment, checklist_lines: j.checklist_lines || [], diagnosis: j.diagnosis ?? null, work_performed: j.work_performed ?? [], recommendations: j.recommendations ?? [], completed_at: j.completed_at ?? null, completed_by: j.completed_by ?? null, completed_by_name: j.completed_by_name ?? null, updated_at: j.updated_at || null, ...(() => { const a = audit.find((q) => q.id === j.id); return a ? { added_by_name: a.added_by_name || null, added_at: a.added_at || null, updated_by_name: a.updated_by_name || null } : {}; })() })),
+        jobs: jobs.filter((j) => j.visit_id === v.id).map((j) => ({ id: j.id, equipment: j.equipment, checklist_lines: (j.checklist_lines || []).filter((c) => c.stage !== "after"), after_lines: (j.checklist_lines || []).filter((c) => c.stage === "after"), diagnosis: j.diagnosis ?? null, work_performed: j.work_performed ?? [], recommendations: j.recommendations ?? [], completed_at: j.completed_at ?? null, completed_by: j.completed_by ?? null, completed_by_name: j.completed_by_name ?? null, updated_at: j.updated_at || null, ...(() => { const a = audit.find((q) => q.id === j.id); return a ? { added_by_name: a.added_by_name || null, added_at: a.added_at || null, updated_by_name: a.updated_by_name || null } : {}; })() })),
         vjobs: vjobRows ? vjobRows.filter((r) => r.visit_id === v.id) : ((prev.visits.find((p) => p.visit.id === v.id) || {}).vjobs || []),
         photos: photoRows.filter((p) => p.visit_id === v.id && have.has(p.id)).map((p) => ({ id: p.id, job_id: p.job_id || null, image: have.get(p.id).image, created_at: p.created_at })),
         quote: (() => { const q = quoteRows.find((r) => r.visit_id === v.id); if (!q) return null; const { quotation_lines, ...rest } = q; return { ...rest, lines: (quotation_lines || []).slice().sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0)) }; })(),

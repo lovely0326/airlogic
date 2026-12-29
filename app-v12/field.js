@@ -1511,6 +1511,17 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   // Manual inspection = PH 1-4 only. Air Side, Refrigerant Side and Manometer come from the PDF report; their lines stay in the database and in every readings view.
   const MANUAL_KEYS = new Set(["k01", "k02", "k03", "k04", "k05", "k06", "k07", "k08", "k09", "k10", "k11", "k12", "k13", "k14", "k15", "k16", "k17", "k18", "k19", "k20", "k21"]);
   const PDF_KEYS = new Set(Array.from({ length: 31 }, (_, i) => "k" + (22 + i)));   // k22-k52
+  // Before / After Service: each unit has two sets of the same inspection lines. st.rdStage says which one is on screen.
+  st.rdStage = st.rdStage || "before";
+  const hasStages = (j) => (j.after_lines || []).length > 0;
+  const stageLines = (j) => (st.rdStage === "after" && hasStages(j) ? j.after_lines : j.checklist_lines) || [];
+  const stagedJob = (j) => ({ ...j, checklist_lines: stageLines(j) });
+  function stageStatus(j, stage) {
+    const jj = { ...j, checklist_lines: (stage === "after" ? j.after_lines : j.checklist_lines) || [] };
+    const tot = shownLines(jj).length, n = checkedCount(jj);
+    const a = typeof n === "object" && n ? n.done : n, t = typeof n === "object" && n && n.total != null ? n.total : tot;
+    return { done: a || 0, total: t || 0, state: !a ? "none" : a >= t && t ? "done" : "part" };
+  }
   const shownLines = (j) => { const u = rdUnitInfo(j.equipment, j.checklist_lines); return (j.checklist_lines || []).filter((c) => MANUAL_KEYS.has(c.key) && rdKeep(c) && rdApplies(c, u, rdSection(c))); };
   function checkedCount(j) {
     const need = shownLines(j).filter((c) => lineKind(c).kind !== "notes");
@@ -1531,8 +1542,12 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     return gname;
   }
   const VC = { "Normal": ["✓ Normal", ""], "Needs Cleaning": ["⚡ Alert", "alert"], "Needs Repair": ["⚠ Flagged", "flagged"], "Not Checked": ["– Not Checked", "nc"], "No Leak": ["✓ No Leak", ""], "Leak Found": ["⚠ Flagged", "flagged"] };
-  function unitForm(x, j) {
-    const locked = isLocked(x.visit), eq = j.equipment || {}, indoorOnly = isIndoorOnly(j);
+  function unitForm(x, j0) {
+    const j = stagedJob(j0), locked = isLocked(x.visit), eq = j.equipment || {}, indoorOnly = isIndoorOnly(j);
+    const stg = hasStages(j0) ? st.rdStage : "before", ss = hasStages(j0) ? stageStatus(j0, stg) : null;
+    const SL = { none: ["Not Started", "ns"], part: ["In Progress", "ip"], done: ["Completed", "dn"] };
+    const tabs = hasStages(j0) ? `<div class="bf-tabs" role="tablist" aria-label="Service stage"><button type="button" role="tab" class="bf-tab ${stg === "before" ? "on" : ""}" data-stage="before" aria-selected="${stg === "before"}">Before Service</button><button type="button" role="tab" class="bf-tab ${stg === "after" ? "on" : ""}" data-stage="after" aria-selected="${stg === "after"}">After Service</button></div>
+      <div class="bf-bar"><span class="bf-name">${stg === "after" ? "After" : "Before"} Readings</span><span class="bf-pill ${SL[ss.state][1]}">${SL[ss.state][0]}</span></div>` : "";
     const groups = [];
     shownLines(j).slice().sort((a, b) => (a.phase ?? 0) - (b.phase ?? 0) || ordNo(a) - ordNo(b)).forEach((c) => {
       const name = rdSection(c); let g = groups.find((y) => y.name === name); if (!g) { g = { name, rows: [] }; groups.push(g); } g.rows.push(c);
@@ -1561,9 +1576,10 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     return `<div class="mk"><div class="mk-clock" id="mk-clock">—</div>
       <div class="mk-hd"><div class="mk-row"><button class="mk-back" data-back-unit>‹ Back to Visit Summary</button><span class="msg mk-st" id="msg" role="status" aria-live="polite"></span></div>
         <button type="button" class="mk-dev" data-unit-hist="${esc(eq.id || j.equipment_id || "")}"><span class="mk-id"><span class="mk-name">${esc(eq.name || "AC unit")}</span><span class="mk-meta">${esc([serial ? "···" + serial : "", eq.sublocations?.name].filter(Boolean).join(" · "))}</span></span><span class="mk-hint">History ↗</span></button></div>
+      ${tabs}
       ${locked ? `<div class="notice" style="margin:8px 12px">This visit is ${esc(STAGES[stageOf(x.visit)][1].toLowerCase())}, so it can't be edited.</div>` : ""}
-      ${(j.checklist_lines || []).length ? "" : `<div class="notice" style="margin:8px 12px">This unit has no inspection form yet. Tap <b>Sync</b> while online.</div>`}
-      ${main}</div>` + unitFindingsCard(x, j);
+      ${(j0.checklist_lines || []).length ? "" : `<div class="notice" style="margin:8px 12px">This unit has no inspection form yet. Tap <b>Sync</b> while online.</div>`}
+      ${main}</div>` + unitFindingsCard(x, j0);
   }
 
   // ---------- loading feedback ----------
@@ -1714,6 +1730,12 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   }
   function wireReadings(locked) {
     wireSteps(locked);
+    // Before / After tabs: what was typed is saved first, then the other set opens on the same page. Nothing is copied between them.
+    page.querySelectorAll("[data-stage]").forEach((b) => b.onclick = async () => {
+      if (b.dataset.stage === st.rdStage) return;
+      if (!locked) { try { await saveUnit(); } catch (e) {} }
+      st.rdStage = b.dataset.stage; pdfUndo(); st.fdDirty = false; render();
+    });
     const clk = document.getElementById("mk-clock");
     if (clk) {
       const tick = () => { const el = document.getElementById("mk-clock"); if (!el) { clearInterval(st.clockT); return; } const d = new Date(); el.textContent = d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) + " · " + d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" }); };
@@ -1745,8 +1767,8 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   const pdfUi = { job: null, set: null, res: null, name: "", filled: [], conflicts: [], unplaced: [], notes: false, busy: false, msg: "", plan: null };
   function refreshPdfLists(x, j) { const locked = isLocked(x.visit); document.querySelectorAll("[data-pdf-list]").forEach((el) => { el.innerHTML = pdfRows(x, j, locked); }); }
   const pdfSlots = () => [...document.querySelectorAll(".pdf-res-slot")];
-  const pdfField = (j, key) => { const c = (j.checklist_lines || []).find((q) => q.key === key); return c ? page.querySelector(`[data-line="${c.id}"]`) : null; };
-  const pdfLine = (j, key) => (j.checklist_lines || []).find((q) => q.key === key);
+  const pdfField = (j, key) => { const c = stageLines(j).find((q) => q.key === key); return c ? page.querySelector(`[data-line="${c.id}"]`) : null; };
+  const pdfLine = (j, key) => stageLines(j).find((q) => q.key === key);
   // PDF readings have no typing boxes. They wait here (pdfUi.filled) and are written with the checklist when it is saved.
   const pdfBare = (v, k) => { const u = UNITS[k]; return u && v.endsWith(" " + u) ? v.slice(0, -u.length - 1).trim() : v; };
   const pdfStored = (f) => { const u = UNITS[f.key], n = Number(String(f.value).replace(",", ".")); return u && Number.isFinite(n) ? String(f.value).replace(",", ".") + " " + u : String(f.value); };
@@ -1955,13 +1977,13 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     let changed = 0;
     for (const el of document.querySelectorAll("[data-line]")) {
       const id = el.dataset.line, val = lineValue(el);
-      const row = (j.checklist_lines || []).find((c) => String(c.id) === id);
+      const row = [...(j.checklist_lines || []), ...(j.after_lines || [])].find((c) => String(c.id) === id);
       if (!row || norm(row.value) === val) continue;
       if (await air.setLine(x.visit.id, id, val)) changed++;
     }
     if (pdfUi.job === st.formJob) {   // readings read from the PDF are written with the checklist
       for (const f of pdfUi.filled) {
-        const row = (j.checklist_lines || []).find((c) => c.key === f.key);
+        const row = stageLines(j).find((c) => c.key === f.key);
         const v = pdfStored(f); if (row && norm(row.value) !== v && await air.setLine(x.visit.id, String(row.id), v)) changed++;
       }
       if (pdfUi.filled.length) { pdfUi.done = true; pdfUi.res && pdfUi.set && pdfPaint(); }
@@ -2610,7 +2632,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
         st.equip = { id: b.dataset.equipId, name: b.dataset.equipName, serial: b.dataset.equipSerial, sub: b.dataset.equipSub };
         st.histSection = null;
       } else {
-        st.formVisit = vi; st.formJob = ji; st.rdStep = 0; st.fdDirty = false; st.fdSaved = false;
+        st.formVisit = vi; st.formJob = ji; st.rdStep = 0; st.rdStage = "before"; if (typeof pdfUndo === "function") pdfUndo(); st.fdDirty = false; st.fdSaved = false;
         st.jobId = vi;
       }
       render();
