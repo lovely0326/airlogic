@@ -547,13 +547,6 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offs
 .lg-l { grid-area: 1 / 1; width: 100%; height: 100%; display: block; }
 .lg-l-needle { transform-origin: 50% 48%; animation: lg-needle 900ms cubic-bezier(.3, .7, .3, 1) 450ms both; }
 .lg-line { position: relative; z-index: 1; width: 84px; height: 3px; border-radius: 3px; margin-top: 18px; background: var(--ds-teal-line, var(--accent-soft)); animation: lg-grow 500ms var(--ds-ease) 700ms both; }
-.lg-unit { position: absolute; left: -7%; bottom: -8%; width: 92%; height: auto; }
-.lg-unit .u-top { fill: var(--card, var(--ds-white)); opacity: .9; }
-.lg-unit .u-side { fill: var(--ds-teal-line, var(--accent-soft)); }
-.lg-unit .u-front { fill: var(--ds-teal-soft, var(--accent-soft)); }
-.lg-unit .u-well { fill: var(--ds-teal-line, var(--accent-soft)); }
-.lg-unit .u-louv path, .lg-unit .u-grille circle, .lg-unit .u-grille path { fill: none; stroke: var(--brand, var(--ds-teal)); stroke-width: 1.4; opacity: .55; }
-.lg-unit .u-hub { fill: var(--brand, var(--ds-teal)); opacity: .7; }
 .lg-form { position: relative; display: flex; flex-direction: column; justify-content: center; padding: 56px 52px 44px; }
 .lg-ver { position: absolute; top: 22px; right: 24px; padding: 6px 14px; border-radius: 999px; font-size: 14px; font-weight: 700; color: var(--brand, var(--ds-teal)); background: var(--ds-teal-soft, var(--accent-soft)); }
 .lg-h { margin: 0; text-align: center; font-size: 40px; line-height: 1.1; font-weight: 800; letter-spacing: -.02em; color: var(--brand, var(--ds-teal)); }
@@ -600,3 +593,6 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offs
 main:has(.lg-page) { padding: 0; }
 .lg-page { min-height: 100%; }
 body:has(.lg-page) header.top { display: none; }
+
+.lg-unit { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: auto; display: block; -webkit-mask-image: linear-gradient(to bottom, transparent 0, var(--card, var(--ds-white)) 22%); mask-image: linear-gradient(to bottom, transparent 0, var(--card, var(--ds-white)) 22%); animation: lg-fade 700ms var(--ds-ease) 500ms both; }
+@media (prefers-reduced-motion: reduce) { .lg-unit { animation: none; } }

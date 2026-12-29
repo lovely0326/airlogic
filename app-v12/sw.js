@@ -1,6 +1,6 @@
 // Service worker: network-first for shell files so updates reach every device automatically.
-const CACHE = "airlogic-field-v1.2zn";
-const SHELL = ["./mobile.html", "./airlogic-ds.css", "./field.html", "./quote-calc.js", "./sync.js", "./pdf-readings.js", "./vendor/pdf.min.mjs", "./vendor/pdf.worker.min.mjs", "./field.js", "./manifest.webmanifest", "./icon.svg", "./logo-arc.png", "./logo-needle.png", "./logo-word.png", "./logo.png", "./emblem.png", "./icon-192.png", "./config.js"];
+const CACHE = "airlogic-field-v1.2zo";
+const SHELL = ["./mobile.html", "./airlogic-ds.css", "./field.html", "./quote-calc.js", "./sync.js", "./pdf-readings.js", "./vendor/pdf.min.mjs", "./vendor/pdf.worker.min.mjs", "./field.js", "./manifest.webmanifest", "./icon.svg", "./logo-arc.png", "./logo-needle.png", "./logo-word.png","./login-unit.jpg", "./logo.png", "./emblem.png", "./icon-192.png", "./config.js"];
 const CDN = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js";
 
 self.addEventListener("install", (event) => {
