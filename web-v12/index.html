@@ -457,12 +457,23 @@
   .rpt-paper table { width: 100%; border-collapse: collapse; } .rpt-paper td { padding: 2px 0; vertical-align: top; } .rpt-paper td:first-child { width: 80px; color: #64748b; }
   .rpt-paper .pp-ph { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .rpt-paper .pp-ph img { width: 100%; height: 110px; object-fit: cover; border-radius: 4px; }
   .rpt-paper .pp-foot { margin-top: 18px; font-size: 11px; color: #64748b; border-top: 1px solid #e3e8ef; padding-top: 8px; }
+  .rpt-paper table.pp-wrap { width: 100%; border-collapse: collapse; } .rpt-paper table.pp-wrap > thead > tr > td.pp-wc, .rpt-paper table.pp-wrap > tbody > tr > td.pp-wc { width: auto; color: inherit; padding: 0; vertical-align: top; }
+  .rpt-sheet + .rpt-sheet { margin-top: 18px; }
+  /* flex, not grid: Chrome will not repeat a table header that contains a grid when printing */
+  .rpt-sheet .pp-info { display: flex; } .rpt-sheet .pp-info > div { flex: 1 1 0; min-width: 0; } .rpt-sheet .pp-info > div:first-child { flex: 1.4 1 0; }
+  .rpt-paper table.pp-wrap > thead > tr > td.pp-wc, .rpt-paper table.pp-wrap > tbody > tr > td.pp-wc { border: 0; }
+  .rpt-sheet .pp-unit-hd { font-size: 16px; margin: 0 0 10px; padding: 6px 10px; background: var(--teal-soft); border-left: 4px solid var(--teal); } .rpt-sheet .pp-unit-hd span { margin-top: 2px; }
+  .rpt-paper .pp-rd { table-layout: fixed; } .rpt-paper .pp-rd th:nth-child(1), .rpt-paper .pp-rd td:first-child { width: 46%; color: inherit; } .rpt-paper .pp-rd th:nth-child(2) { width: 27%; } .rpt-paper .pp-rd td, .rpt-paper .pp-rd th { padding: 3px 6px; }
+  .rpt-sheet .pp-rd tr { break-inside: avoid; } .rpt-sheet .pp-rdsec { break-inside: auto; } .rpt-sheet .pp-rd thead { display: table-header-group; }
+  .rpt-sheet .pp-ph img { break-inside: avoid; }
   #rpt-print-root { display: none; }
   @media print {
     @page { margin: 14mm; }
     body.rpt-printing > *:not(#rpt-print-root) { display: none !important; }
     body.rpt-printing #rpt-print-root { display: block !important; }
     body.rpt-printing .rpt-paper { box-shadow: none; padding: 0; max-width: none; }
+    body.rpt-printing .rpt-sheet + .rpt-sheet { margin-top: 0; break-before: page; page-break-before: always; }
+    body.rpt-printing .rpt-sheet .pp-wrap thead { display: table-header-group; }
     body.rpt-printing { background: #fff !important; }
   }
 
@@ -3879,14 +3890,28 @@
       ${st === "approved" && v.report_approved_at ? ` · Approved by ${esc(rs.names.get(v.report_approved_by) || "manager")} on ${esc(rsWhen(v.report_approved_at))}` : ""}</div>
       ${st === "rejected" ? `<div class="pp-note">Rejected${v.report_rejected_at ? " on " + esc(rsWhen(v.report_rejected_at)) : ""}${v.report_rejected_by ? " by " + esc(rs.names.get(v.report_rejected_by) || "manager") : ""}: ${esc(v.report_reject_reason || "")}</div>` : ""}`;
   }
+  // One unit's readings & inspection table (null when jobs are not loaded yet).
+  function rsUnitReadings(v, j, chunk) {
+    const rows = [...(j.reading_lines || []).filter((r) => r.value != null && r.measurement_fields).sort((a, b) => (a.measurement_fields.sequence ?? 0) - (b.measurement_fields.sequence ?? 0)).map((r) => [r.measurement_fields.name, `${r.value}${r.measurement_fields.unit ? " " + r.measurement_fields.unit : ""}`, r.measurement_fields.standard || "", r.is_out_of_range]),
+      ...(j.checklist_lines || []).filter((c) => rdKeep(c) && c.value != null && String(c.value).trim() !== "").sort((a, b) => (a.phase ?? 0) - (b.phase ?? 0) || String(a.key).localeCompare(String(b.key))).map((c) => [c.label, String(c.value), c.standard || "", RS_FLAG.test(String(c.value))])];
+    if (!rows.length) return chunk ? [] : "";
+    const title = `${esc(j.equipment?.name || "Unit")} · readings &amp; inspection`;
+    const tbl = (rs, h) => `<div class="pp-sec pp-rdsec"><h3>${h}</h3><table class="pp-rd"><thead><tr><th>Item</th><th>Result</th><th>Standard</th></tr></thead><tbody>${rs.map(([a, b, c, bad]) => `<tr class="${bad ? "bad" : ""}"><td>${esc(a)}</td><td>${esc(b)}</td><td>${esc(c)}</td></tr>`).join("")}</tbody></table></div>`;
+    if (!chunk) return tbl(rows, title);
+    const out = []; for (let i = 0; i < rows.length; i += chunk) out.push(tbl(rows.slice(i, i + chunk), i ? title + " (continued)" : title));
+    return out;
+  }
+  // Pending works for one unit only.
+  function rsUnitPending(u, j) {
+    const fl = (j?.checklist_lines || []).filter((c) => rdKeep(c) && RS_FLAG.test(String(c.value || ""))).map((c) => `${c.label}: ${c.value}`);
+    const rc = (u.recs || []).map((t) => t.trim()).filter(Boolean);
+    const items = [...fl, ...rc];
+    return `<div class="pp-sec"><h3>Pending works</h3>${items.length ? `<ul>${items.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p class="muted">No unresolved concerns.</p>`}</div>`;
+  }
   function rsPaperBottom(v) {
     const d = rpt.draft, jobs = rpt.jobs?.id === v.id ? rpt.jobs.list : null; let out = "";
     if (jobs) {
-      const blocks = jobs.map((j) => {
-        const rows = [...(j.reading_lines || []).filter((r) => r.value != null && r.measurement_fields).sort((a, b) => (a.measurement_fields.sequence ?? 0) - (b.measurement_fields.sequence ?? 0)).map((r) => [r.measurement_fields.name, `${r.value}${r.measurement_fields.unit ? " " + r.measurement_fields.unit : ""}`, r.measurement_fields.standard || "", r.is_out_of_range]),
-          ...(j.checklist_lines || []).filter((c) => rdKeep(c) && c.value != null && String(c.value).trim() !== "").sort((a, b) => (a.phase ?? 0) - (b.phase ?? 0) || String(a.key).localeCompare(String(b.key))).map((c) => [c.label, String(c.value), c.standard || "", RS_FLAG.test(String(c.value))])];
-        return rows.length ? `<div class="pp-sec"><h3>${esc(j.equipment?.name || "Unit")} · readings &amp; inspection</h3><table class="pp-rd"><tr><th>Item</th><th>Result</th><th>Standard</th></tr>${rows.map(([a, b, c, bad]) => `<tr class="${bad ? "bad" : ""}"><td>${esc(a)}</td><td>${esc(b)}</td><td>${esc(c)}</td></tr>`).join("")}</table></div>` : "";
-      }).join("");
+      const blocks = jobs.map((j) => rsUnitReadings(v, j)).join("");
       out += blocks || `<div class="pp-sec"><h3>Readings &amp; inspection results</h3><p class="muted">None recorded.</p></div>`;
     }
     const pend = [];
@@ -4334,25 +4359,43 @@
   function rptPaperHtml() {
     const v = rptCur(), d = rpt.saved || rpt.draft;   // the paper always shows the last saved report
     const client = rpt.clients.find((c) => c.id === d.client_id)?.name || v.clients?.name || "";
-    const [, stText] = rptStatus(v);
     const list = (a, what) => { const items = a.map((t) => t.trim()).filter(Boolean); return items.length ? `<ul>${items.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p class="muted">${esc(rptEmpty(v, what))}</p>`; };
-    const eqRows = [["Type", d.eq.type], ["Brand", d.eq.brand], ["Model", d.eq.model], ["Location", d.eq.location], ["Serial No.", d.eq.serial]];
-    return `<div class="rpt-paper">
-      <div class="pp-top"><span class="pp-brand">AirLogic</span><span class="pp-kind">Service Report<small>Report No. <b>${esc(v.reference || "—")}</b></small></span></div>
+    const eqTable = (eq) => `<table>${[["Type", eq.type], ["Brand", eq.brand], ["Model", eq.model], ["Location", eq.location], ["Serial No.", eq.serial]].map(([k, x]) => `<tr><td>${k}</td><td>${esc(x) || "—"}</td></tr>`).join("")}</table>`;
+    const pics = (ph) => attPics(ph).length ? `<div class="pp-ph">${attPics(ph).map((p) => `${phTag(p.image, ``)}`).join("")}</div>` : `<p class="muted">No photos uploaded</p>`;
+    const pdfs = (ph) => attPdfs(ph).length ? `<div class="pp-sec"><h3>PDF Measurement Reports</h3><p>${attPdfs(ph).map((x) => esc(pdfNameOf(x.p.image))).join("<br>")}</p></div>` : "";
+    const printed = `<div class="pp-foot">Printed ${esc(dspFmtDay(dspYmd(new Date())))} · ${esc(v.reference || "")}</div>`;
+    // Header block that repeats on every page of every unit.
+    const head = `<div class="pp-top"><span class="pp-brand">AirLogic</span><span class="pp-kind">Service Report<small>Report No. <b>${esc(v.reference || "—")}</b></small></span></div>
       ${rsPaperTop(v)}${rpt.hasStatus && rsStatus(v) === "review" ? `<div class="pp-note">Awaiting approval. The final report is issued once the manager approves it.</div>` : ""}
-      <div class="pp-info"><div><span>Client / Site</span><b>${esc(client)}${d.site ? " – " + esc(d.site) : ""}</b></div><div><span>Technician</span><b>${esc(rptTechName(d) || "—")}</b></div><div><span>Visit date &amp; time</span><b>${d.date ? esc(dspFmtDay(d.date)) : "—"}${d.time ? " · " + esc(d.time) : ""}</b></div></div>
-      <div class="pp-sec"><h3>Customer concern</h3><p>${esc(d.concern) || "—"}</p></div>
-      ${rpt.perUnit ? `${d.units.map((u) => `<div class="pp-unit"><h3 class="pp-unit-hd">${esc(u.name)}<span>${rptUnitLine(u).map(esc).join(" · ")}</span></h3>
-        <div class="pp-sec"><h3>Diagnosis</h3><p>${u.diagnosis.trim() ? esc(u.diagnosis) : `<span class="muted">${esc(rptEmpty(v, "diagnosis"))}</span>`}</p></div>
-        <div class="pp-sec"><h3>Work performed</h3>${list(u.work, "work")}</div>
-        <div class="pp-sec"><h3>Recommendations</h3>${list(u.recs, "recommendations")}</div>
-        <div class="pp-sec"><h3>Photos</h3>${attPics(u.photos).length ? `<div class="pp-ph">${attPics(u.photos).map((p) => `${phTag(p.image, ``)}`).join("")}</div>` : `<p class="muted">No photos uploaded</p>`}</div>${attPdfs(u.photos).length ? `<div class="pp-sec"><h3>PDF Measurement Reports</h3><p>${attPdfs(u.photos).map((x) => esc(pdfNameOf(x.p.image))).join("<br>")}</p></div>` : ""}</div>`).join("")}${rptLegacyShown(d) ? `<div class="pp-unit"><h3 class="pp-unit-hd">Notes for the whole visit</h3><div class="pp-sec"><h3>Diagnosis</h3><p>${esc(d.diagnosis) || "—"}</p></div><div class="pp-sec"><h3>Work performed</h3>${list(d.work, "work")}</div><div class="pp-sec"><h3>Recommendations</h3>${list(d.recs, "recommendations")}</div>${d.photos.length ? `<div class="pp-ph">${d.photos.map((p) => `${phTag(p.image, ``)}`).join("")}</div>` : ""}</div>` : ""}` : `
+      <div class="pp-info"><div><span>Client / Site</span><b>${esc(client)}${d.site ? " – " + esc(d.site) : ""}</b></div><div><span>Technician</span><b>${esc(rptTechName(d) || "—")}</b></div><div><span>Visit date &amp; time</span><b>${d.date ? esc(dspFmtDay(d.date)) : "—"}${d.time ? " · " + esc(d.time) : ""}</b></div></div>`;
+    // A sheet = one unit. The header sits in <thead>, so the browser repeats it on every printed page of that sheet.
+    // Every part of the unit is its own table row, so a page break only falls between parts and the header repeats on each page.
+    const sheet = (parts, title = "") => `<div class="rpt-paper rpt-sheet"><table class="pp-wrap"><thead><tr><td class="pp-wc">${head}${title}</td></tr></thead><tbody>${parts.filter(Boolean).map((x) => `<tr><td class="pp-wc">${x}</td></tr>`).join("")}</tbody></table></div>`;
+    const concern = `<div class="pp-sec"><h3>Customer concern</h3><p>${esc(d.concern) || "—"}</p></div>`;
+    if (rpt.perUnit && d.units?.length) {
+      const jobs = rpt.jobs?.id === v.id ? rpt.jobs.list : null, n = d.units.length;
+      const pages = d.units.map((u, i) => {
+        const j = jobs?.find((x) => x.id === u.job_id);
+        const rd = jobs ? (j ? rsUnitReadings(v, j, 18) : []) : null;
+        const rdParts = rd == null ? [] : rd.length ? rd : [`<div class="pp-sec"><h3>Readings &amp; inspection results</h3><p class="muted">None recorded.</p></div>`];
+        const title = `<h3 class="pp-unit-hd">${n > 1 ? `Unit ${i + 1} of ${n} · ` : ""}${esc(u.name)}<span>${rptUnitLine(u).map(esc).join(" · ")}</span></h3>`;
+        return sheet([concern,
+          `<div class="pp-two"><div class="pp-sec"><h3>Equipment details</h3>${eqTable(u.eq)}</div><div class="pp-sec"><h3>Diagnosis</h3><p>${u.diagnosis.trim() ? esc(u.diagnosis) : `<span class="muted">${esc(rptEmpty(v, "diagnosis"))}</span>`}</p></div></div>`,
+          `<div class="pp-sec"><h3>Work performed</h3>${list(u.work, "work")}</div>`,
+          `<div class="pp-sec"><h3>Recommendations</h3>${list(u.recs, "recommendations")}</div>`,
+          `<div class="pp-sec pp-photos"><h3>Photos</h3>${pics(u.photos)}</div>${pdfs(u.photos)}`,
+          ...rdParts, rsUnitPending(u, j), printed], title);
+      });
+      if (rptLegacyShown(d)) pages.push(sheet([concern, `<div class="pp-sec"><h3>Diagnosis</h3><p>${esc(d.diagnosis) || "—"}</p></div>`, `<div class="pp-sec"><h3>Work performed</h3>${list(d.work, "work")}</div>`, `<div class="pp-sec"><h3>Recommendations</h3>${list(d.recs, "recommendations")}</div>`, d.photos.length ? `<div class="pp-ph">${d.photos.map((p) => `${phTag(p.image, ``)}`).join("")}</div>` : "", printed], `<h3 class="pp-unit-hd">Notes for the whole visit</h3>`));
+      return pages.join("");
+    }
+    return `<div class="rpt-paper">${head}${concern}
       <div class="pp-sec"><h3>Diagnosis</h3><p>${d.diagnosis.trim() ? esc(d.diagnosis) : `<span class="muted">${esc(rptEmpty(v, "diagnosis"))}</span>`}</p></div>
       <div class="pp-sec"><h3>Work performed</h3>${list(d.work, "work")}</div>
       <div class="pp-sec"><h3>Recommendations</h3>${list(d.recs, "recommendations")}</div>
-      <div class="pp-two"><div class="pp-sec"><h3>Equipment details</h3><table>${eqRows.map(([k, x]) => `<tr><td>${k}</td><td>${esc(x) || "—"}</td></tr>`).join("")}</table></div>
-        <div class="pp-sec"><h3>Visit photos</h3>${attPics(d.photos).length ? `<div class="pp-ph">${attPics(d.photos).map((p) => `${phTag(p.image, ``)}`).join("")}</div>` : `<p class="muted">No photos uploaded</p>`}${attPdfs(d.photos).length ? `<h3>PDF Measurement Reports</h3><p>${attPdfs(d.photos).map((x) => esc(pdfNameOf(x.p.image))).join("<br>")}</p>` : ""}</div></div>`}
-      ${rsPaperBottom(v)}<div class="pp-foot">Printed ${esc(dspFmtDay(dspYmd(new Date())))} · ${esc(v.reference || "")}</div></div>`;
+      <div class="pp-two"><div class="pp-sec"><h3>Equipment details</h3>${eqTable(d.eq)}</div>
+        <div class="pp-sec"><h3>Visit photos</h3>${pics(d.photos)}${attPdfs(d.photos).length ? `<h3>PDF Measurement Reports</h3><p>${attPdfs(d.photos).map((x) => esc(pdfNameOf(x.p.image))).join("<br>")}</p>` : ""}</div></div>
+      ${rsPaperBottom(v)}${printed}</div>`;
   }
 
   // Print straight from the report page (Preview PDF shows the same paper first).
