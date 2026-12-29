@@ -509,19 +509,31 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offs
 @media (prefers-reduced-motion: reduce) { .pdf-res { animation: none; } }
 
 /* ---- Launch splash (one component, phone and website) ---- */
-@property --boot-sweep { syntax: "<angle>"; inherits: false; initial-value: 360deg; }
-.boot { position: fixed; inset: 0; z-index: 2000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: var(--brand, var(--ds-teal)); color: var(--card, var(--ds-white)); opacity: 1; transition: opacity var(--ds-dur-modal) var(--ds-ease-in); }
+.boot { position: fixed; inset: 0; z-index: 2000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: var(--brand, var(--ds-teal)); color: var(--card, var(--ds-white)); opacity: 1; transition: opacity var(--ds-dur-modal) var(--ds-ease-in); }
 .app > .boot { position: absolute; z-index: 50; }
 .boot.gone { opacity: 0; pointer-events: none; }
-/* the logo sweeps in like the needle of its own gauge: a clockwise reveal starting from the left of the arc */
-.boot-logo { width: 112px; height: 112px; border-radius: 26px; display: block; -webkit-mask-image: conic-gradient(from 270deg at 50% 42%, black var(--boot-sweep), transparent 0); mask-image: conic-gradient(from 270deg at 50% 42%, black var(--boot-sweep), transparent 0); animation: boot-logo-in 500ms var(--ds-ease) both, boot-sweep 800ms var(--ds-ease) 100ms both; }
-.boot-name { font-size: 17px; font-weight: 700; animation: boot-track 600ms var(--ds-ease) 750ms both; }
+/* A compass: the dial draws itself, the needle swings and settles, then the logo takes its place inside the ring */
+.boot-stage { display: grid; place-items: center; width: 200px; height: 200px; }
+.boot-stage > * { grid-area: 1 / 1; }
+.boot-dial { width: 200px; height: 200px; overflow: visible; }
+.boot-ring { fill: none; stroke: var(--card, var(--ds-white)); stroke-opacity: .45; stroke-width: 1.2; stroke-dasharray: 1; stroke-dashoffset: 1; transform: rotate(-90deg); animation: boot-draw 550ms var(--ds-ease) 0ms forwards; }
+.boot-ticks line { stroke: var(--card, var(--ds-white)); stroke-opacity: .55; stroke-width: 1; opacity: 0; animation: boot-tick 300ms var(--ds-ease) calc(150ms + var(--i) * 9ms) forwards; }
+.boot-ticks line.c { stroke: var(--gold); stroke-opacity: 1; stroke-width: 1.6; }
+.boot-needle { transform-origin: 0 0; transform: rotate(-150deg); animation: boot-swing 850ms cubic-bezier(.3, .7, .3, 1) 200ms forwards, boot-needle-out 250ms var(--ds-ease-in) 950ms forwards; }
+.boot-needle .n { fill: var(--gold); }
+.boot-needle .s { fill: var(--card, var(--ds-white)); fill-opacity: .8; }
+.boot-needle circle { fill: var(--brand, var(--ds-teal)); stroke: var(--gold); stroke-width: 1.5; }
+.boot-logo { width: 104px; height: 104px; border-radius: 24px; display: block; opacity: 0; transform: scale(.94); animation: boot-logo-in 400ms var(--ds-ease) 850ms forwards; }
+.boot-name { font-size: 17px; font-weight: 700; animation: boot-track 450ms var(--ds-ease) 950ms both; }
 .boot-name span { color: var(--gold); }
-.boot-bar { width: 120px; height: 2px; border-radius: 99px; overflow: hidden; background: var(--ds-scrim); margin-top: 6px; animation: boot-grow 450ms var(--ds-ease) 700ms both; }
+.boot-bar { width: 120px; height: 2px; border-radius: 99px; overflow: hidden; background: var(--ds-scrim); animation: boot-grow 350ms var(--ds-ease) 800ms both; }
 .boot-bar i { display: block; height: 100%; width: 40%; border-radius: 99px; background: var(--gold); animation: boot-slide 1.1s ease-in-out infinite; }
-@keyframes boot-logo-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
-@keyframes boot-sweep { from { --boot-sweep: 0deg; } to { --boot-sweep: 360deg; } }
+@keyframes boot-draw { to { stroke-dashoffset: 0; } }
+@keyframes boot-tick { from { opacity: 0; } to { opacity: 1; } }
+@keyframes boot-swing { 0% { transform: rotate(-150deg); } 40% { transform: rotate(62deg); } 62% { transform: rotate(24deg); } 82% { transform: rotate(44deg); } 100% { transform: rotate(38deg); } }
+@keyframes boot-needle-out { to { opacity: 0; } }
+@keyframes boot-logo-in { to { opacity: 1; transform: scale(1); } }
 @keyframes boot-track { from { opacity: 0; letter-spacing: .14em; } to { opacity: 1; letter-spacing: -.01em; } }
 @keyframes boot-grow { from { opacity: 0; transform: scaleX(.2); } to { opacity: 1; transform: scaleX(1); } }
 @keyframes boot-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
-@media (prefers-reduced-motion: reduce) { .boot, .boot-logo, .boot-name, .boot-bar, .boot-bar i { animation: none; transition: none; } .boot-bar i { width: 100%; } }
+@media (prefers-reduced-motion: reduce) { .boot, .boot-ring, .boot-ticks line, .boot-needle, .boot-logo, .boot-name, .boot-bar, .boot-bar i { animation: none; transition: none; } .boot-ring { stroke-dashoffset: 0; } .boot-ticks line, .boot-logo { opacity: 1; transform: none; } .boot-needle { display: none; } .boot-bar i { width: 100%; } }

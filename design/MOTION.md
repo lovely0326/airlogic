@@ -56,13 +56,15 @@ After a success the check stays 500 ms before the form closes or the page moves 
 PDF attach has three visible stages: **Uploading PDF…** (button), **Extracting readings…** (panel), then the "Readings extracted" notice.
 
 ## Launch splash (`.boot`, one component on phone and website)
-Shown on first launch, a full reload, signing in and signing out. Never on tab changes or small actions.
+A compass. Shown on first launch, a full reload, signing in and signing out. Never on tab changes or small actions.
 | Part | Timing |
 |---|---|
-| Logo fade + slight scale (.96 to 1) | 500 ms |
-| Logo sweep reveal: a clockwise reveal from the left of the gauge arc, like its own needle (the logo is a PNG, so no stroke drawing) | 800 ms, starting at 100 ms |
-| Name and version fade in while the letters settle from wide to normal spacing | 600 ms, starting at 750 ms |
-| Thin gold bar grows from the centre, then keeps moving until the app is really ready | 450 ms, starting at 700 ms |
-| Minimum on screen | 1.5 s (`SPLASH_MIN`) |
+| Dial ring draws itself (stroke) | 550 ms |
+| 36 tick marks appear around the ring (four gold cardinal marks), one after another | from 150 ms |
+| Needle (gold north, white tail) swings in from the left, overshoots and settles at the logo needle's angle | 200 to 1,050 ms |
+| Needle fades out while the logo fades in inside the ring | logo 400 ms from 850 ms |
+| Name and version fade in while the letters settle from wide to normal spacing | 450 ms from 950 ms |
+| Thin gold bar grows from the centre, then keeps moving until the app is really ready | from 800 ms |
+| Minimum on screen | 1.8 s (`SPLASH_MIN`; the brief asked for at least 1.5 s) |
 | Fade out to the page | 300 ms |
-`showSplash()` / `hideSplash()` in `field.js` and `index.html`. Reduced motion: no animation, the logo is shown whole and the bar is a static line.
+The dial is drawn in code around the unchanged logo image. `showSplash()` / `hideSplash()` in `field.js` and `index.html`. Reduced motion: no animation; the ring, ticks and logo are shown still, without the needle.
