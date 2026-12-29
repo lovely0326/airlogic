@@ -2555,23 +2555,51 @@
     });
   }
   // Edit one equipment record (senior technician and above). Status changes stay with the decommission approval flow.
+  const clRes = (r) => r.data || [];
   async function openEquipmentEdit(id) {
     const e = (eqRows.find((x) => x.id === id) || eqh.list.find((x) => x.id === id)); if (!e) return;
     // The same Aircon Type list the Add Equipment form uses (equipment_categories). Pick one; no typing.
-    const [catR, curR] = await Promise.all([db.from("equipment_categories").select("id,name").order("name"), db.from("equipment").select("category_id").eq("id", id).maybeSingle()]);
+    const [catR, curR] = await Promise.all([db.from("equipment_categories").select("id,name").order("name"), db.from("equipment").select("category_id,client_id,sublocation_id").eq("id", id).maybeSingle()]);
     const cats = catR.data || [], curCat = curR.data?.category_id || "";
+    const [clR, slR, useR] = await Promise.all([db.from("clients").select("id,name").order("name").limit(2000), db.from("sublocations").select("id,name,client_id").order("name").limit(5000),
+      Promise.all([db.from("service_jobs").select("id", { count: "exact", head: true }).eq("equipment_id", id), db.from("service_visits").select("id", { count: "exact", head: true }).eq("equipment_id", id)])]);
+    const clients = clRes(clR), subs = slR.data || [], used = (useR[0].count || 0) + (useR[1].count || 0) > 0;
+    const curClient = curR.data?.client_id || e.client_id || "", curSub = curR.data?.sublocation_id || e.sublocation_id || "";
     openDialog(`<h1>Edit equipment</h1><div class="sub">${eqBrandModel(e)} · ${esc(eqClient(e))}</div>
+      <label for="f-client">Client</label><select id="f-client" ${used ? "disabled" : ""}>${clients.map((c) => `<option value="${esc(c.id)}" ${c.id === curClient ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
+      ${used ? `<div class="muted" style="font-size:12px;margin:-4px 0 8px">This unit already has service jobs, so its client can't be changed. If it was added by mistake, request a decommission.</div>` : ""}
+      <label for="f-sub">Sublocation</label><select id="f-sub"></select>
       <label>Unit name</label><input id="f-name" value="${esc(e.name || "")}">
       <label for="f-type">Aircon Type</label><select id="f-type"><option value="">Select type…</option>${cats.map((c) => `<option value="${esc(c.id)}" ${c.id === curCat ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
       <label>Model</label><input id="f-model" value="${esc(e.model || "")}">
       <label>Serial number</label><input id="f-serial" value="${esc(e.serial_number || "")}"><label>Install year</label><input id="f-year" type="number" value="${esc(e.install_year || "")}">
       <div class="err" id="f-err"></div><div class="row"><button class="btn ghost" id="f-cancel">Cancel</button><button class="btn primary" id="f-save">Save</button></div>`);
     $("#f-cancel").onclick = closeDialog;
+    const fillSubs = (keep) => { const cid = $("#f-client").value; $("#f-sub").innerHTML = `<option value="">No sublocation</option>` + subs.filter((x) => x.client_id === cid).map((x) => `<option value="${esc(x.id)}" ${x.id === keep ? "selected" : ""}>${esc(x.name)}</option>`).join(""); };
+    fillSubs(curSub); $("#f-client").onchange = () => fillSubs("");
     $("#f-save").onclick = async () => {
       const name = $("#f-name").value.trim(); if (!name) { $("#f-err").textContent = "Unit name is required."; return; }
-      const { error } = await withBusy($("#f-save"), "Saving…", () => db.from("equipment").update({ name, category_id: $("#f-type").value || null, model: $("#f-model").value.trim() || null, serial_number: $("#f-serial").value.trim() || null, install_year: $("#f-year").value ? Number($("#f-year").value) : null }).eq("id", id));
+      const { error } = await withBusy($("#f-save"), "Saving…", () => db.from("equipment").update({ name, client_id: $("#f-client").value || curClient, sublocation_id: $("#f-sub").value || null, category_id: $("#f-type").value || null, model: $("#f-model").value.trim() || null, serial_number: $("#f-serial").value.trim() || null, install_year: $("#f-year").value ? Number($("#f-year").value) : null }).eq("id", id));
       if (error) { $("#f-err").textContent = error.message; return; }
       closeDialog(); toast("Equipment updated.", "ok"); render(current);
+    };
+  }
+  // Delete a unit that was added twice or to the wrong client. The database refuses it if the unit has any history.
+  function confirmDeleteEquipment(id) {
+    const e = (eqRows.find((x) => x.id === id) || eqh.list.find((x) => x.id === id)); if (!e) return;
+    openDialog(`<h1>Delete this equipment?</h1><div class="sub">${eqBrandModel(e)} · ${esc(eqClient(e))}</div>
+      <p style="margin:6px 0 4px">This removes the unit from the registry. It cannot be undone.</p>
+      <p class="muted" style="margin:0 0 8px;font-size:13px">A unit that already has service jobs, readings or invoices can't be deleted. Request a decommission for those instead.</p>
+      <div class="err" id="f-err"></div><div class="row"><button class="btn ghost" id="f-cancel">Cancel</button><button class="btn danger" id="f-del">Delete equipment</button></div>`);
+    $("#f-cancel").onclick = closeDialog;
+    $("#f-del").onclick = async () => {
+      const { error } = await withBusy($("#f-del"), "Deleting…", () => db.rpc("delete_equipment", { p_equipment: id }));
+      if (error) {
+        const m = String(error.message || "");
+        $("#f-err").textContent = /delete_equipment|schema cache|does not exist/i.test(m) ? "Deleting equipment needs migration 057 on the database first." : m.replace(/^(NOT_ALLOWED|PROTECTED):\s*/, "");
+        return;
+      }
+      closeDialog(); toast("Equipment deleted.", "ok"); render(current);
     };
   }
   // The "⋯" menu on a registry row.
@@ -2580,12 +2608,13 @@
     const id = btn.dataset.eqMenu, e = eqRows.find((x) => x.id === id); if (!e) return;
     const m = document.createElement("div"); m.id = "eq-rowmenu"; m.className = "ds-menu-list";
     const r = btn.getBoundingClientRect(); m.style.position = "fixed"; m.style.top = r.bottom + 4 + "px"; m.style.right = Math.max(8, window.innerWidth - r.right) + "px"; m.style.left = "auto";
-    m.innerHTML = `<button type="button" data-eqm="history">View service history</button>${isSeniorOrAbove() ? `<button type="button" data-eqm="edit">Edit</button>` : ""}${canRequestDecom() && e.status === "active" ? `<button type="button" class="danger" data-eqm="decom">Request decommission…</button>` : ""}`;
+    m.innerHTML = `<button type="button" data-eqm="history">View service history</button>${isSeniorOrAbove() ? `<button type="button" data-eqm="edit">Edit</button>` : ""}${isManager() ? `<button type="button" class="danger" data-eqm="delete">Delete equipment…</button>` : ""}${canRequestDecom() && e.status === "active" ? `<button type="button" class="danger" data-eqm="decom">Request decommission…</button>` : ""}`;
     document.body.appendChild(m);
     m.onclick = (ev) => {
       const a = ev.target.closest("[data-eqm]")?.dataset.eqm; m.remove(); if (!a) return;
       if (a === "history") { eqh.id = id; render("eqhistory"); }
       else if (a === "edit") openEquipmentEdit(id);
+      else if (a === "delete") confirmDeleteEquipment(id);
       else { document.querySelectorAll(".eq-decom-panel").forEach((p) => { p.style.display = "none"; }); const p = document.getElementById("eq-decom-" + id); if (p) { p.style.display = "block"; p.scrollIntoView({ block: "nearest" }); } }
     };
   }
