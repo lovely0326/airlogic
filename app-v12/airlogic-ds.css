@@ -570,3 +570,16 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offs
 @media (max-height: 640px) { .pl-logo { width: 200px; margin: -26px 0 -26px; } .pl-line { margin-bottom: 14px; } }
 @media (prefers-reduced-motion: reduce) { .pl-page, .pl-logo, .pl-l, .pl-line, .pl-form { animation: none; } .pl-in, .pl-go { transition: none; } }
 main:has(.pl-page) { padding: 0; }
+
+/* launch splash -> sign-in: the splash logo becomes the page logo; the rest slides in */
+.pl-logo.pl-slot { animation: none; }
+.pl-page.pl-t { animation: none; }
+.pl-t .pl-line, .pl-t .pl-form { opacity: 0; animation: none; }
+.pl-t.pl-run .pl-line { animation: pl-grow 500ms var(--ds-ease) 300ms both; }
+.pl-t.pl-run .pl-form { animation: pl-rise 600ms var(--ds-ease) 300ms both; }
+body.pl-head header.top { animation: pl-head 600ms var(--ds-ease) 100ms both; }
+@keyframes pl-head { from { opacity: 0; transform: translateY(-100%); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { body.pl-head header.top { animation: none; } }
+.pl-page.pl-done { animation: none; }
+.pl-done .pl-line { animation: none; opacity: .45; }
+.pl-done .pl-form { animation: none; opacity: 1; }

@@ -2639,9 +2639,12 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
 
   // ---------- sign in ----------
   function loginView() {
-    hideSplash();
     nav.hidden = true; saveBar.hidden = true;
-    page.innerHTML = `<div class="pl-page"><svg class="pl-waves" viewBox="0 0 1200 800" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0h360C250 60 150 130 0 330z"/><path d="M1200 800V500C1090 560 960 700 880 800z"/></svg><div class="pl-logo" role="img" aria-label="AirLogic Aircon Services"><img class="pl-l pl-l-arc" src="logo-dark-arc.png" alt=""><img class="pl-l pl-l-needle" src="logo-needle.png" alt=""><img class="pl-l pl-l-word" src="logo-dark-word.png" alt=""></div><i class="pl-line"></i><div class="pl-form"><label class="pl-lab" for="em"><svg class="pl-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg>Email</label><input class="pl-in" id="em" type="email" placeholder="Enter your email" autocomplete="username" enterkeyhint="next"><label class="pl-lab" for="pw"><svg class="pl-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><circle cx="12" cy="15.5" r="1.2"/></svg>Password</label><div class="pl-pw"><input class="pl-in" id="pw" type="password" placeholder="Enter your password" autocomplete="current-password" enterkeyhint="go"><button class="pl-eye" type="button" aria-label="Show password" aria-pressed="false"><svg class="pl-ic on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="pl-ic off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.6A10 10 0 0 1 12 5.5c6.4 0 10 6.5 10 6.5a17 17 0 0 1-3.1 3.9M6.6 6.7C3.9 8.4 2 12 2 12s3.6 6.5 10 6.5c1.5 0 2.9-.4 4.1-.9"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button></div><button class="pl-go" id="go" type="button"><svg class="pl-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M4 12h11M11 8l4 4-4 4"/></svg>Sign In</button><div class="pl-err" id="lm" role="alert"></div></div></div>`;
+    // Coming from the launch splash: the splash's own logo flies into the page and stays as its logo.
+    const splash = document.getElementById("boot-splash");
+    const shared = !!splash && !splash.dataset.leaving && !splash.classList.contains("gone") && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!shared) hideSplash();
+    page.innerHTML = `<div class="pl-page"><svg class="pl-waves" viewBox="0 0 1200 800" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0h360C250 60 150 130 0 330z"/><path d="M1200 800V500C1090 560 960 700 880 800z"/></svg><div class="pl-logo${shared ? " pl-slot" : ""}" role="img" aria-label="AirLogic Aircon Services">${shared ? "" : '<img class="pl-l pl-l-arc" src="logo-dark-arc.png" alt=""><img class="pl-l pl-l-needle" src="logo-needle.png" alt=""><img class="pl-l pl-l-word" src="logo-dark-word.png" alt="">'}</div><i class="pl-line"></i><div class="pl-form"><label class="pl-lab" for="em"><svg class="pl-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg>Email</label><input class="pl-in" id="em" type="email" placeholder="Enter your email" autocomplete="username" enterkeyhint="next"><label class="pl-lab" for="pw"><svg class="pl-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><circle cx="12" cy="15.5" r="1.2"/></svg>Password</label><div class="pl-pw"><input class="pl-in" id="pw" type="password" placeholder="Enter your password" autocomplete="current-password" enterkeyhint="go"><button class="pl-eye" type="button" aria-label="Show password" aria-pressed="false"><svg class="pl-ic on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="pl-ic off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.6A10 10 0 0 1 12 5.5c6.4 0 10 6.5 10 6.5a17 17 0 0 1-3.1 3.9M6.6 6.7C3.9 8.4 2 12 2 12s3.6 6.5 10 6.5c1.5 0 2.9-.4 4.1-.9"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button></div><button class="pl-go" id="go" type="button"><svg class="pl-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M4 12h11M11 8l4 4-4 4"/></svg>Sign In</button><div class="pl-err" id="lm" role="alert"></div></div></div>`;
     // keep the active field above the keyboard
     page.querySelectorAll(".pl-in").forEach((i) => i.addEventListener("focus", () => setTimeout(() => i.scrollIntoView({ block: "center", behavior: "smooth" }), 320)));
     const eye = page.querySelector(".pl-eye");
@@ -2655,6 +2658,56 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       showSplash();
       start();
     };
+    if (shared) logoToLogin(splash);
+  }
+
+  // Shared-element transition: the splash logo (the same element, not a copy) moves to the login page, turns green as the
+  // dark background fades away, and is then handed over to the page as its logo.
+  function logoToLogin(s) {
+    s.dataset.leaving = "1";                       // hideSplash() leaves it alone from now on
+    const pg = page.querySelector(".pl-page"), slot = page.querySelector(".pl-logo"), stage = s.querySelector(".boot-stage");
+    const plain = () => {                          // fallback: just show the normal page
+      if (slot && !slot.children.length) slot.innerHTML = '<img class="pl-l pl-l-arc" src="logo-dark-arc.png" alt=""><img class="pl-l pl-l-needle" src="logo-needle.png" alt=""><img class="pl-l pl-l-word" src="logo-dark-word.png" alt="">';
+      pg.classList.remove("pl-t"); s.remove();
+    };
+    if (!pg || !slot || !stage || !stage.animate) { plain(); return; }
+    pg.classList.add("pl-t");
+    ["logo-dark-arc.png", "logo-dark-word.png"].forEach((u) => { new Image().src = u; });
+    const MS = 700, EASE = "cubic-bezier(.65, 0, .35, 1)";
+    const run = () => {
+      try {
+        const o = s.getBoundingClientRect(), sr = stage.getBoundingClientRect(), tr = slot.getBoundingClientRect();
+        // keep the version and loading bar where they are while the logo leaves the flow
+        const ph = document.createElement("div"); ph.style.cssText = `width:${sr.width}px;height:${sr.height}px;flex:none`;
+        s.insertBefore(ph, stage);
+        // freeze the logo exactly as it looks now (its intro has finished)
+        stage.querySelectorAll(".boot-ripple").forEach((r) => r.remove());
+        const arc = stage.querySelector(".bl-arc"), nd = stage.querySelector(".bl-needle"), wd = stage.querySelector(".bl-word");
+        arc.style.animation = "none"; arc.style.setProperty("--boot-sweep", "190deg");
+        nd.style.animation = "none"; nd.style.opacity = "1"; nd.style.transform = "none";
+        wd.style.animation = "none"; wd.style.opacity = "1"; wd.style.clipPath = "none"; wd.style.transform = "none";
+        stage.style.cssText = `position:absolute;left:${sr.left - o.left}px;top:${sr.top - o.top}px;width:${sr.width}px;height:${sr.height}px;margin:0;z-index:2;transform-origin:0 0`;
+        // green copies of the arc and the wordmark, cross-faded over the white ones
+        const dk = (src, before) => { const i = document.createElement("img"); i.className = "bl"; i.alt = ""; i.src = src; i.style.opacity = "0"; stage.insertBefore(i, before); return i; };
+        const arcD = dk("logo-dark-arc.png", nd), wordD = dk("logo-dark-word.png", null);
+        const fade = (el, from, to) => el.animate([{ opacity: from }, { opacity: to }], { duration: 520, delay: 120, easing: "ease-in-out", fill: "forwards" });
+        const fx = [fade(arc, 1, 0), fade(wd, 1, 0), fade(arcD, 0, 1), fade(wordD, 0, 1)];
+        const move = stage.animate([{ transform: "none" }, { transform: `translate(${tr.left - sr.left}px, ${tr.top - sr.top}px) scale(${tr.width / sr.width})` }], { duration: MS, easing: EASE, fill: "forwards" });
+        s.animate([{ backgroundColor: getComputedStyle(s).backgroundColor }, { backgroundColor: "rgba(0, 0, 0, 0)" }], { duration: MS, easing: EASE, fill: "forwards" });
+        s.querySelectorAll(".boot-name, .boot-bar").forEach((e) => e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, easing: "ease-in-out", fill: "forwards" }));
+        document.body.classList.add("pl-head");     // header, fields and button slide in behind the fading background
+        pg.classList.add("pl-run");
+        move.finished.then(() => {
+          fx.forEach((a) => a.cancel()); move.cancel();
+          arc.remove(); wd.remove(); arcD.style.opacity = "1"; wordD.style.opacity = "1";
+          stage.style.cssText = "width:100%;height:100%";   // same box as the slot, so nothing moves at the hand-over
+          slot.appendChild(stage);
+          s.remove();
+          setTimeout(() => { document.body.classList.remove("pl-head"); pg.classList.remove("pl-t", "pl-run"); pg.classList.add("pl-done"); }, 900);
+        }).catch(plain);
+      } catch (e) { plain(); }
+    };
+    setTimeout(run, Math.max(0, SPLASH_MIN - (performance.now() - splashT0)));
   }
 
   // The Sync button: send what's waiting, bring in what changed on the website.
