@@ -3438,6 +3438,8 @@
       <label for="st-f-pw">Temporary password</label><input id="st-f-pw" type="text" autocomplete="off" placeholder="At least 8 characters">`}
       ${setUi.cols.phone ? `<label for="st-f-phone">Contact number</label><input id="st-f-phone" value="${esc(p?.phone || "")}" autocomplete="off">` : ""}
       <label for="st-f-role">Role</label><select id="st-f-role">${SET_ROLES.map(([v, l]) => `<option value="${v}" ${(p?.role || "tech") === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+      ${p ? `<label for="st-f-npw">New password <span class="muted">(leave empty to keep the current one)</span></label><input id="st-f-npw" type="password" autocomplete="new-password" placeholder="At least 8 characters">
+      <label for="st-f-npw2">Confirm new password</label><input id="st-f-npw2" type="password" autocomplete="new-password">` : ""}
       <div class="err" id="st-err"></div><div class="row"><button class="btn ghost" id="st-cancel">Cancel</button><button class="btn primary" id="st-save">${p ? "Save changes" : "Add User"}</button></div></div>`);
     $("#st-f-name").focus(); $("#st-cancel").onclick = closeDialog;
     $("#st-save").onclick = () => withBusy($("#st-save"), "Saving…", async () => {
@@ -3447,8 +3449,22 @@
       if (p) {
         if (p.role === "manager" && role !== "manager" && !otherActiveManager(p.id)) { err.textContent = "There must be at least one active manager."; return; }
         const f = { full_name: name, role }; if (phone !== undefined) f.phone = phone;
+        const npw = $("#st-f-npw").value, npw2 = $("#st-f-npw2").value;
+        if (npw || npw2) {
+          if (npw.length < 8) { err.textContent = "Password needs at least 8 characters."; return; }
+          if (npw !== npw2) { err.textContent = "The two passwords do not match."; return; }
+        }
         const u = await db.from("profiles").update(f).eq("id", p.id);
         if (u.error) { err.textContent = u.error.message; return; }
+        if (npw) {
+          const { data: { session } } = await db.auth.getSession();
+          const res = await fetch(`${cfg.supabaseUrl}/functions/v1/admin-set-password`, { method: "POST",
+            headers: { "Content-Type": "application/json", "apikey": cfg.supabaseAnonKey, "Authorization": `Bearer ${session?.access_token || ""}` },
+            body: JSON.stringify({ user_id: p.id, password: npw }) }).catch(() => null);
+          const out = res ? await res.json().catch(() => ({})) : {};
+          if (!res || !res.ok || !out.success) { err.textContent = "Details saved, but the password was not changed: " + (out.error || (res ? "server returned " + res.status : "could not reach the server") + ". The password function may not be set up yet."); return { error: true }; }
+          closeDialog(); toast("User updated and password changed.", "ok"); await setLoadUsers(); paintSettings(); return;
+        }
         closeDialog(); toast("User updated.", "ok"); await setLoadUsers(); paintSettings(); return;
       }
       const email = $("#st-f-email").value.trim(), pw = $("#st-f-pw").value;
