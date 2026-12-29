@@ -2538,14 +2538,19 @@
   // Edit one equipment record (senior technician and above). Status changes stay with the decommission approval flow.
   async function openEquipmentEdit(id) {
     const e = (eqRows.find((x) => x.id === id) || eqh.list.find((x) => x.id === id)); if (!e) return;
+    // The same Aircon Type list the Add Equipment form uses (equipment_categories). Pick one; no typing.
+    const [catR, curR] = await Promise.all([db.from("equipment_categories").select("id,name").order("name"), db.from("equipment").select("category_id").eq("id", id).maybeSingle()]);
+    const cats = catR.data || [], curCat = curR.data?.category_id || "";
     openDialog(`<h1>Edit equipment</h1><div class="sub">${eqBrandModel(e)} · ${esc(eqClient(e))}</div>
-      <label>Unit name</label><input id="f-name" value="${esc(e.name || "")}"><label>Model</label><input id="f-model" value="${esc(e.model || "")}">
+      <label>Unit name</label><input id="f-name" value="${esc(e.name || "")}">
+      <label for="f-type">Aircon Type</label><select id="f-type"><option value="">Select type…</option>${cats.map((c) => `<option value="${esc(c.id)}" ${c.id === curCat ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
+      <label>Model</label><input id="f-model" value="${esc(e.model || "")}">
       <label>Serial number</label><input id="f-serial" value="${esc(e.serial_number || "")}"><label>Install year</label><input id="f-year" type="number" value="${esc(e.install_year || "")}">
       <div class="err" id="f-err"></div><div class="row"><button class="btn ghost" id="f-cancel">Cancel</button><button class="btn primary" id="f-save">Save</button></div>`);
     $("#f-cancel").onclick = closeDialog;
     $("#f-save").onclick = async () => {
       const name = $("#f-name").value.trim(); if (!name) { $("#f-err").textContent = "Unit name is required."; return; }
-      const { error } = await withBusy($("#f-save"), "Saving…", () => db.from("equipment").update({ name, model: $("#f-model").value.trim() || null, serial_number: $("#f-serial").value.trim() || null, install_year: $("#f-year").value ? Number($("#f-year").value) : null }).eq("id", id));
+      const { error } = await withBusy($("#f-save"), "Saving…", () => db.from("equipment").update({ name, category_id: $("#f-type").value || null, model: $("#f-model").value.trim() || null, serial_number: $("#f-serial").value.trim() || null, install_year: $("#f-year").value ? Number($("#f-year").value) : null }).eq("id", id));
       if (error) { $("#f-err").textContent = error.message; return; }
       closeDialog(); toast("Equipment updated.", "ok"); render(current);
     };
