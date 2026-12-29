@@ -704,6 +704,9 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const back = document.createElement("div"); back.className = "jm-back";
     back.innerHTML = `<div class="jm-pop" role="menu"><button type="button" role="menuitem" class="jm-item danger" data-jm-del>${TRASH}<span>Delete Job</span></button></div>`;
     document.body.appendChild(back);
+    const r = btn.getBoundingClientRect(), pop = back.querySelector(".jm-pop");   // sits under the three dots, also when the phone is shown inside a wider window
+    pop.style.top = Math.round(r.bottom + 4) + "px"; pop.style.right = "auto";
+    pop.style.left = Math.round(Math.max(8, Math.min(r.right - pop.offsetWidth, window.innerWidth - pop.offsetWidth - 8))) + "px";
     const close = () => { back.classList.add("out"); setTimeout(() => back.remove(), 130); };
     back.onclick = (e) => { if (e.target === back) close(); };
     back.querySelector("[data-jm-del]").onclick = () => { close(); confirmDeleteJob(); };
