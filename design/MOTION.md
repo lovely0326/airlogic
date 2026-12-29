@@ -67,3 +67,8 @@ Your own logo, animated. The logo file is split into its three real parts (`logo
 | Minimum on screen | 1.8 s (`SPLASH_MIN`; the brief asked for at least 1.5 s) |
 | Fade out to the page | 300 ms |
 `showSplash()` / `hideSplash()` in `field.js` and `index.html`. Reduced motion: no animation; the whole logo is shown still.
+
+## Sign-in page (AL-T35)
+One component on the phone and the website (`.lg-page` in each `airlogic-ds.css`). Split card: dark-green brand panel (logo, thin line, outdoor-unit drawing) and a white form panel (v1.2 pill, "Sign In", underline, Email and Password with icons, show/hide eye, full-width Sign In). On phones the panels stack and the unit drawing is hidden.
+Motion: page fades in 450 ms, card rises 500 ms, logo scales in, needle settles, underline grows. Inputs glow on focus, button brightens on hover and shrinks on press. While signing in the button shows "Signing in…" and is disabled (no double submit); after success the page fades out (250 ms) into the launch splash. Reduced motion turns the entrance animations off.
+Sign-in logic is unchanged.
