@@ -1428,14 +1428,16 @@
     const client = esc(billUi.clients.get(r.client_id) || ""), vref = esc(billUi.visits.get(r.visit_id)?.reference || "—");
     if (billUi.tab === "quotations") {
       const [lab, cls] = BILL_QST[r.status] || [r.status, "mute"], has = billHasInvoice(r.visit_id);
-      const acts = [r.status !== "approved" ? billIconBtn("edit", r.id, "Edit", BILL_ICO.edit) : "", billIconBtn("pdf", r.id, "Download or print PDF", BILL_ICO.pdf),
-        r.status === "approved" ? (has ? `<button type="button" class="ds-btn sm" data-bill-act="openinv" data-id="${esc(r.id)}">View Invoice</button>` : `<button type="button" class="ds-btn sm" data-bill-act="convert" data-id="${esc(r.id)}">Convert to Invoice</button>`) : "",
-        billIconBtn("more", r.id, "More options", BILL_ICO.more)].join("");
+      const mg = isManager();
+      const acts = [mg && r.status !== "approved" ? billIconBtn("edit", r.id, "Edit", BILL_ICO.edit) : "", billIconBtn("pdf", r.id, "Download or print PDF", BILL_ICO.pdf),
+        r.status === "approved" ? (has ? `<button type="button" class="ds-btn sm" data-bill-act="openinv" data-id="${esc(r.id)}">View Invoice</button>` : (mg ? `<button type="button" class="ds-btn sm" data-bill-act="convert" data-id="${esc(r.id)}">Convert to Invoice</button>` : "")) : "",
+        mg ? billIconBtn("more", r.id, "More options", BILL_ICO.more) : ""].join("");
       return `<tr class="ds-row" data-bill-row="${esc(r.id)}" tabindex="0"><td><b class="ref">${esc(billQNo(r))}</b></td><td>${client}</td><td class="muted">${vref}</td><td class="muted">${esc(fmtDate(String(r.created_at || "").slice(0, 10)))}</td><td class="ds-chk-total">${esc(billMoney(r.total))}</td><td><span class="ds-badge ${cls}">${lab}</span></td><td><div class="ds-acts">${acts}</div></td></tr>`;
     }
     const sk = billInvStatus(r), [lab, cls] = BILL_IST[sk] || [sk, "mute"], draft = r.status === "draft";
-    const acts = [draft ? billIconBtn("edit", r.id, "Edit", BILL_ICO.edit) : "", billIconBtn("pdf", r.id, "Download or print PDF", BILL_ICO.pdf),
-      draft ? `<button type="button" class="ds-btn sm" data-bill-act="issue" data-id="${esc(r.id)}">Issue</button>` : "", billIconBtn("more", r.id, "More options", BILL_ICO.more)].join("");
+    const mg = isManager();
+    const acts = [mg && draft ? billIconBtn("edit", r.id, "Edit", BILL_ICO.edit) : "", billIconBtn("pdf", r.id, "Download or print PDF", BILL_ICO.pdf),
+      mg && draft ? `<button type="button" class="ds-btn sm" data-bill-act="issue" data-id="${esc(r.id)}">Issue</button>` : "", mg ? billIconBtn("more", r.id, "More options", BILL_ICO.more) : ""].join("");
     return `<tr class="ds-row" data-bill-row="${esc(r.id)}" tabindex="0"><td><b class="ref">${esc(r.number)}</b></td><td>${client}</td><td class="muted">${vref}</td><td class="muted">${esc(fmtDate(r.issue_date))}</td><td class="muted">${esc(fmtDate(r.due_date))}</td><td class="ds-chk-total">${esc(billMoney(r.total))}</td><td><span class="ds-badge ${cls}">${lab}</span></td><td><div class="ds-acts">${acts}</div></td></tr>`;
   }
   function billPaint() {
@@ -1480,6 +1482,7 @@
     billPaint();
   }
   async function billAct(act, id, btn) {
+    if (!isManager() && !["view", "pdf", "openinv"].includes(act)) { toast("Only a manager can change billing. You can view and download everything.", "error"); return; }
     const isQ = billUi.tab === "quotations", row = (isQ ? billUi.qs : billUi.inv).find((x) => x.id === id); if (!row) return;
     if (isQ) {
       const ref = billUi.visits.get(row.visit_id)?.reference || "";
@@ -1901,7 +1904,7 @@
     settings: { label: "Settings", pages: [["settings", "Configuration"], ["masterlist", "Masterlists"]] }
   };
   const navGroupOf = (route) => Object.keys(NAV_GROUPS).find((g) => NAV_GROUPS[g].pages.some((p) => p[0] === route)) || "sites";
-  const navAllowed = (route) => !((route === "dispatch" || route === "masterlist") && !isSeniorOrAbove()) && !(route === "invoices" && !isManager());
+  const navAllowed = () => true;   // every signed-in person can see every page; changing things stays with the roles below
   function paintSubnav(route = current) {
     const bar = document.getElementById("subnav"); if (!bar) return;
     const pages = NAV_GROUPS[navGroupOf(route)].pages.filter((p) => navAllowed(p[0]));
@@ -1927,7 +1930,7 @@
     const [label, cls] = roleMap[userRole] || (userRole ? [userRole.replace(/_/g, " "), "r-tech"] : ["", ""]);
     const pill = document.getElementById("who-role-pill");
     if (pill) pill.innerHTML = label ? `<span class="role-pill ${cls}">${esc(label)}</span>` : "";
-    document.querySelectorAll(".tab[data-group]").forEach((t) => { t.hidden = t.dataset.group === "invoice" && !isManager(); });
+    document.querySelectorAll(".tab[data-group]").forEach((t) => { t.hidden = false; });
     paintSubnav();
   }
 
@@ -1958,7 +1961,7 @@
     const totals = (rows, big) => `<div class="ivd-tot"><table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="r"><b>${esc(v)}</b></td></tr>`).join("")}<tr class="grand"><td>Total Due</td><td class="r">₱ ${money(total)}</td></tr></table></div>`;
     return `
       ${inModal ? `<a class="back" data-close-invoice>← Close</a>` : `<a class="back" data-back-invoice>← Back to Billing</a>`}
-      <div class="actions ivd-actions"><button class="btn ghost" data-inv-print>↓ Download PDF</button> <button class="btn primary" data-inv-send data-inv-id="${esc(inv.id)}" data-inv-token="${esc(inv.view_token)}" data-inv-number="${esc(inv.number)}" data-inv-email="${esc(inv.clients?.email)}" data-inv-client="${esc(inv.clients?.name)}" data-inv-due="${esc(fmtDate(inv.due_date))}">✉ Send to client</button> <button class="btn ghost" data-inv-paid="${esc(inv.id)}" ${st === "paid" || st === "cancelled" ? "disabled" : ""}>✔ Mark as paid</button></div>
+      <div class="actions ivd-actions"><button class="btn ghost" data-inv-print>↓ Download PDF</button> ${isManager() ? `<button class="btn primary" data-inv-send data-inv-id="${esc(inv.id)}" data-inv-token="${esc(inv.view_token)}" data-inv-number="${esc(inv.number)}" data-inv-email="${esc(inv.clients?.email)}" data-inv-client="${esc(inv.clients?.name)}" data-inv-due="${esc(fmtDate(inv.due_date))}">✉ Send to client</button> <button class="btn ghost" data-inv-paid="${esc(inv.id)}" ${st === "paid" || st === "cancelled" ? "disabled" : ""}>✔ Mark as paid</button>` : ""}</div>
       <div class="ivd inv-doc">
         <div class="ivd-top">
           <div class="ivd-brand"><svg width="54" height="40" viewBox="0 0 54 40" fill="none" aria-hidden="true"><path d="M2 14c9-9 17-9 25-4s17 4 25-5" stroke="#4a90d9" stroke-width="5" stroke-linecap="round"/><path d="M2 25c9-9 17-9 25-4s17 4 25-5" stroke="#1f5fa8" stroke-width="5" stroke-linecap="round"/><path d="M2 36c9-9 17-9 25-4s17 4 25-5" stroke="#12315e" stroke-width="5" stroke-linecap="round"/></svg>
