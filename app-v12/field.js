@@ -4,7 +4,23 @@
   "use strict";
   const cfg = window.AIRLOGIC_CONFIG || {};
   // The phone app keeps its own sign-in (its own storage key), separate from the website, even in the same browser.
-  const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { storageKey: "airlogic-phone-auth" } });
+  // The sign-in is kept in two places on the phone (localStorage and the app's IndexedDB), so a refresh, a hard refresh
+  // (Ctrl+Shift+R, F5) or a browser clean-up of one of them never signs the phone out. Only "Sign out" removes it.
+  const AUTH_KEY = "airlogic-phone-auth";
+  const authStore = {
+    async getItem(k) {
+      await Promise.resolve();                       // wait until the rest of this file has loaded
+      let v = null; try { v = localStorage.getItem(k); } catch (e) { /* blocked */ }
+      if (v) { try { if ((await kvGet("auth:" + k)) !== v) await kvSet("auth:" + k, v); } catch (e) { /* ignore */ } return v; }
+      try { v = (await kvGet("auth:" + k)) || null; } catch (e) { v = null; }
+      if (v) { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } }   // put it back
+      return v;
+    },
+    async setItem(k, v) { await Promise.resolve(); try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } try { await kvSet("auth:" + k, v); } catch (e) { /* ignore */ } },
+    async removeItem(k) { await Promise.resolve(); try { localStorage.removeItem(k); } catch (e) { /* ignore */ } try { await kvDel("auth:" + k); } catch (e) { /* ignore */ } },
+  };
+  const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { storageKey: AUTH_KEY, storage: authStore, persistSession: true, autoRefreshToken: true } });
+  try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { /* ignore */ }   // ask the browser not to clear this app's data
   // Sign out this phone only. The default would end this account's sessions on every device and on the website.
   const signOutHere = () => sb.auth.signOut({ scope: "local" });
   const page = document.getElementById("page");
@@ -38,6 +54,7 @@
   }));
   const kvGet = (k) => tx("kv", "readonly", (s) => s.get(k));
   const kvSet = (k, v) => tx("kv", "readwrite", (s) => { s.put(v, k); });
+  const kvDel = (k) => tx("kv", "readwrite", (s) => { s.delete(k); });
   const outAll = () => tx("outbox", "readonly", (s) => s.getAll()).then((r) => r || []);
   const outDel = (id) => tx("outbox", "readwrite", (s) => { s.delete(id); });
   const store = {
@@ -2719,13 +2736,25 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   }
 
   let started = false;
+  // Read the saved sign-in. If the server cannot be reached right now, do NOT treat that as signed out: keep working
+  // from what is on the phone and let the app renew the sign-in by itself when the connection is back.
+  async function sessionKept() {
+    for (let i = 0; i < 3; i++) {
+      let r; try { r = await sb.auth.getSession(); } catch (e) { r = { data: { session: null }, error: e }; }
+      const e = r.error;
+      if (r.data.session || !e || !/fetch|network|timeout|retryable|load failed/i.test((e.name || "") + " " + (e.message || ""))) return { session: r.data.session, soft: false };
+      await new Promise((res) => setTimeout(res, 800 * (i + 1)));
+    }
+    return { session: null, soft: true };
+  }
   async function start() {
     page.innerHTML = skeletonHTML;
     setTimeout(hideSplash, 8000);
-    const { data: { session } } = await sb.auth.getSession();
+    const got = await sessionKept();
+    const session = got.session;
     if (!started) { started = true; await migrateLegacy(); await air.init(); }
     const hasData = ((await kvGet("server")) || { visits: [] }).visits.length > 0;
-    if (!session && navigator.onLine) return loginView();
+    if (!session && navigator.onLine && !got.soft) return loginView();
     if (!session && !hasData) {
       page.innerHTML = `<div class="notice">Connect to the internet once and sign in to download the visits. After that the app works offline.</div>`;
       return;
