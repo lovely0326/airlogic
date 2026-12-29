@@ -2377,13 +2377,10 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       { id: "adddel", svg: svgAdd, label: "Add/Delete" },
       { id: "more", svg: svgMore, label: "More" },
     ];
-    // Senior tech: Jobs | Review | Units | History | More
-    // Others:      Jobs | Units | History | More
+    // Everyone (technician, senior technician, manager): Jobs | Units | History | More
+    // The Review screen is still in the app but has no tab for now.
     // Add/Delete (equipment) has no tab: managers and senior techs reach it from the "+ Add Equipment" button on a job.
-    const tabs = role === "senior_tech"
-      ? [all[0], all[1], all[2], all[3], all[5]]
-      : role === "manager" ? [all[0], all[2], all[3], all[5]]
-      : [all[0], all[2], all[3], all[5]];
+    const tabs = [all[0], all[2], all[3], all[5]];
     nav.innerHTML = tabs.map(t => `<button data-tab="${t.id}">${t.svg}${esc(t.label)}</button>`).join("");
     nav.querySelectorAll("button").forEach((b) => b.onclick = async () => {
       if (st.formJob != null) { if (st.fdDirty && !confirm("Findings for this unit are not saved yet. Leave anyway?")) return; if (page.querySelector("[data-line]")) { try { await saveUnit(); } catch (e) {} } }
