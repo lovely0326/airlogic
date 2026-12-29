@@ -2107,6 +2107,9 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       } catch (e) { /* offline or a bad connection: use the copy kept on the phone */ }
     }
     if (!eq) { const k = await air.unitCatalog(); eq = k.equip.filter((e) => e.client_id === cid); brands = k.brands; cats = k.cats; }
+    // Units created on this phone and not sent yet are part of this client's list too (so they can be picked on other jobs and never created twice).
+    const have = new Set(eq.map((e) => e.id));
+    (lastVisits || []).filter((q) => q.visit.client_id === cid).forEach((q) => q.jobs.forEach((j) => { const e = j.equipment; if (e && e.id && !have.has(e.id)) { have.add(e.id); eq.push(e); } }));
     return { units: eq, all: eq, cats, brands };
   }
   function addEqView(x, d) {
@@ -2164,7 +2167,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     wireAddEq(x);
   }
   function closeAddEq() { st.addEq = null; render(); }
-  function aeMsg(t, ok) { const m = document.getElementById("ae-msg"); if (m) { m.style.color = ok ? "#1a7f4b" : "#b42318"; m.textContent = t; } toast(t); }
+  function aeMsg(t, ok) { const m = document.getElementById("ae-msg"); if (m) { m.style.color = ok ? "var(--ok)" : "var(--bad)"; m.textContent = t; } toast(t); return { ok: false, message: t }; }
   function wireAddEq(x) {
     const d = st.addEq.data, vid = x.visit.id;
     page.querySelector("[data-ae-back]").onclick = closeAddEq;
@@ -2182,6 +2185,8 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const plus = document.getElementById("ae-plus");
     if (plus) plus.onclick = () => { st.addEq.mode = "new"; page.innerHTML = addEqView(x, d); wireAddEq(x); };
     const done = (r, msg) => { if (!r.ok) return aeMsg(r.message); toast(msg); st.addEq = null; render(); };
+    // After "Save & Add to Job": straight back to this job's details, where the new unit is already listed (nothing to pick again).
+    const toJob = (msg) => { st.addEq = null; st.vjobs = null; st.tab = "jobs"; st.jobId = vid; st.eqFilter = "all"; st.jdInfo = false; render(); toast(msg); };
     const add = document.getElementById("ae-add");
     if (add) add.onclick = () => withBusy(add, "Adding…", async () => {
       if (!st.addEq.pick) return aeMsg("Choose the equipment.");
@@ -2190,23 +2195,25 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       done(await air.addUnitToVisit(vid, { equipmentId: st.addEq.pick, display: u ? { name: u.name, model: u.model, serial_number: u.serial_number, install_year: u.install_year, sublocation: u.sublocations?.name || "", brand: eqBrand(u) } : {} }), "Unit added. It is saved on this phone and shows in the list.");
     });
     const save = document.getElementById("ae-save");
-    if (save) save.onclick = () => withBusy(save, "Saving…", async () => {
+    if (save) save.onclick = async () => { let fin = ""; await withBusy(save, "Saving…", async () => {
       const v = (id) => document.getElementById(id).value.trim();
       const brand = v("ae-brand"), model = v("ae-model"), last4 = v("ae-serial"), date = v("ae-date"), sub = v("ae-sub"), cid = x.visit.client_id;
       if (!brand || !model) return aeMsg("Enter the brand and model.");
       if (last4 && !/^\d{1,4}$/.test(last4)) return aeMsg("The serial number is the last 4 digits only.");
       const same = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
       // No duplicates: the same brand + model (+ serial ending) already saved for this client is reused, not created again.
-      const dup = d.all.find((e) => same(eqBrand(e), brand) && same(e.model, model) && (last4 ? eqLast4(e) === last4 : (!eqLast4(e) && same(e.sublocations?.name, sub))));
+      const dup = d.all.find((e) => (!eqBrand(e) || same(eqBrand(e), brand)) && same(e.model, model) && (last4 ? eqLast4(e) === last4 : (!eqLast4(e) && same(e.sublocations?.name, sub))));
       if (dup) {
         const r = await air.addUnitToVisit(vid, { equipmentId: dup.id, display: { name: dup.name, model: dup.model, serial_number: dup.serial_number, install_year: dup.install_year, sublocation: dup.sublocations?.name || "", brand: eqBrand(dup) } });
         if (!r.ok) return aeMsg(r.message);
-        toast(r.already ? "That unit is already on this job." : "That unit was already saved, so it was added to the job."); st.addEq = null; return render();
+        fin = r.already ? "That equipment is already on this job." : "Equipment created and added to job successfully."; return r;
       }
       if (sub && d.all.some((e) => same(e.sublocations?.name, sub))) return aeMsg("That sublocation already has a unit registered. Pick the unit from the saved list, or use a different sublocation.");
       const year = date ? Number(date.slice(0, 4)) : null;
-      done(await air.addUnitToVisit(vid, { newEq: { brand, model, last4, year, categoryId: v("ae-type") || null, sublocation: sub }, display: { name: `${brand} ${model}`, model, serial_number: last4 || null, install_year: year, sublocation: sub, brand } }), "New unit saved on this phone and added to the job.");
-    });
+      const r = await air.addUnitToVisit(vid, { newEq: { brand, model, last4, year, categoryId: v("ae-type") || null, sublocation: sub }, display: { name: `${brand} ${model}`, model, serial_number: last4 || null, install_year: year, sublocation: sub, brand } });
+      if (!r.ok) return aeMsg(r.message);
+      fin = "Equipment created and added to job successfully."; return r;
+    }); if (fin) toJob(fin); };
   }
   async function refreshAdddel() {
     try { st.ad = await loadAdddel(); } catch (e) { return; }
