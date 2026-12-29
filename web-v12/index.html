@@ -3368,8 +3368,10 @@
   }
 
   // ---------- Settings: Account Details · User & Access · Sync ----------
-  const SET_ROLES = [["manager", "Manager"], ["senior_tech", "Senior Technician"], ["tech", "Regular Technician"]];
-  const setRoleLabel = (r) => (SET_ROLES.find(([v]) => v === r) || [0, String(r || "—").replace(/_/g, " ")])[1];
+  // "Admin" has exactly the powers of a Manager: it is stored as role "manager" plus an is_admin flag (migration 056), so no permission anywhere changes.
+  const SET_ROLES = [["admin", "Admin"], ["manager", "Manager"], ["senior_tech", "Senior Technician"], ["tech", "Regular Technician"]];
+  const setRoleKey = (u) => (u && u.is_admin && u.role === "manager" ? "admin" : u?.role);
+  const setRoleLabel = (r) => { const k = r && typeof r === "object" ? setRoleKey(r) : r; return (SET_ROLES.find(([v]) => v === k) || [0, String(k || "—").replace(/_/g, " ")])[1]; };
   const setUi = { tab: "account", prof: null, email: "", cols: { phone: false, email: false, active: false }, users: null, log: [] };
   try { setUi.log = JSON.parse(localStorage.getItem("al-sync-log") || "[]"); } catch (e) { setUi.log = []; }
   const SI = {
@@ -3398,7 +3400,7 @@
     const r = await db.from("profiles").select("*").order("full_name");
     if (r.error) throw r.error;
     setUi.users = r.data || [];
-    if (setUi.users[0]) setUi.cols = { phone: "phone" in setUi.users[0], email: "email" in setUi.users[0], active: "active" in setUi.users[0] };
+    if (setUi.users[0]) setUi.cols = { phone: "phone" in setUi.users[0], email: "email" in setUi.users[0], active: "active" in setUi.users[0], admin: "is_admin" in setUi.users[0] };
   }
   const setActive = (p) => p.active !== false;
   const setInit = (n) => esc((String(n || "?").trim().charAt(0) || "?").toUpperCase());
@@ -3406,7 +3408,7 @@
     const p = setUi.prof || {};
     return `<div class="set-acc">
       <aside class="set-card set-side"><div class="set-av">${setInit(p.full_name)}</div><h2>${esc(p.full_name || "—")}</h2>
-        <span class="set-role ${esc(p.role)}">${esc(setRoleLabel(p.role))}</span>
+        <span class="set-role ${esc(p.role)}">${esc(setRoleLabel(p))}</span>
         <div class="set-side-list"><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><span>${esc(setUi.email || "—")}</span></div>
         ${p.phone ? `<div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg><span>${esc(p.phone)}</span></div>` : ""}</div></aside>
       <section class="set-card set-main"><h2>Account Details</h2><div class="sub">Your account information.</div>
@@ -3414,7 +3416,7 @@
           <label>Full name<input id="sa-name" value="${esc(p.full_name || "")}" autocomplete="off"></label>
           <label>Email address<input id="sa-email" value="${esc(setUi.email)}" readonly></label>
           <label>Contact number<input id="sa-phone" value="${esc(p.phone || "")}" placeholder="+63 9XX XXX XXXX" ${setUi.cols.phone ? "" : "disabled title='Needs migration 046'"}></label>
-          <label>Role<input value="${esc(setRoleLabel(p.role))}" readonly></label></div>
+          <label>Role<input value="${esc(setRoleLabel(p))}" readonly></label></div>
         <div class="set-row"><span class="set-row-ic">${SI.lock}</span><div class="grow"><b>Change Password</b><div class="muted">Update your password to keep your account secure.</div></div><button class="btn ghost" id="sa-pw">${SI.key}<span>Change Password</span></button></div>
         <div class="err" id="sa-err"></div>
         <div class="set-actions"><button class="btn ghost" id="sa-discard">Discard</button><button class="btn primary" id="sa-save">Save Changes</button></div></section></div>`;
@@ -3460,12 +3462,12 @@
     const list = setUi.users || [];
     const rows = list.map((u) => { const on = setActive(u), self = u.id === me?.id;
       return `<tr class="${on ? "" : "off"}"><td><div class="set-nm"><span class="set-av sm">${setInit(u.full_name)}</span><b>${esc(u.full_name || "—")}</b>${self ? '<span class="muted"> (you)</span>' : ""}</div></td>
-        <td class="muted">${esc(u.email || (self ? setUi.email : "") || "—")}</td><td><span class="set-role ${esc(u.role)}" style="margin:0">${esc(setRoleLabel(u.role))}</span></td>
+        <td class="muted">${esc(u.email || (self ? setUi.email : "") || "—")}</td><td><span class="set-role ${esc(u.role)}" style="margin:0">${esc(setRoleLabel(u))}</span></td>
         <td><span class="set-st ${on ? "on" : ""}">${on ? "Active" : "Inactive"}</span></td>
         <td class="set-ac"><button class="btn ghost sm" data-su-edit="${esc(u.id)}">Edit</button>${self ? "" : `<button class="btn ghost sm ${on ? "danger" : ""}" data-su-tog="${esc(u.id)}" ${setUi.cols.active ? "" : "disabled title='Needs migration 046'"}>${on ? "Deactivate" : "Activate"}</button><button class="btn ghost sm danger" data-su-del="${esc(u.id)}">Delete</button>`}</td></tr>`; }).join("");
     return `<div class="set-card set-users"><div class="set-uh"><div><h2>User &amp; Access</h2><div class="sub">${list.length} ${list.length === 1 ? "person" : "people"} can sign in to AirLogic.</div></div><button class="btn primary" id="su-add">+ Add User</button></div>
       <div class="set-tw"><table class="set-tbl"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th class="set-ac">Actions</th></tr></thead><tbody>${rows || `<tr><td colspan="5" class="muted" style="padding:20px;text-align:center">No users yet.</td></tr>`}</tbody></table></div>
-      <div class="muted" style="font-size:12.5px;margin-top:10px">Managers manage everything. Senior Technicians review and approve reports. Regular Technicians work their own visits. Inactive people cannot sign in.</div></div>`;
+      <div class="muted" style="font-size:12.5px;margin-top:10px">Admins and Managers manage everything. Senior Technicians review and approve reports. Regular Technicians work their own visits. Inactive people cannot sign in.</div></div>`;
   }
   const otherActiveManager = (id) => (setUi.users || []).some((u) => u.id !== id && u.role === "manager" && setActive(u));
   function userDialog(p) {
@@ -3474,18 +3476,19 @@
       ${p ? "" : `<label for="st-f-email">Email (used to sign in)</label><input id="st-f-email" type="email" autocomplete="off">
       <label for="st-f-pw">Temporary password</label><input id="st-f-pw" type="text" autocomplete="off" placeholder="At least 8 characters">`}
       ${setUi.cols.phone ? `<label for="st-f-phone">Contact number</label><input id="st-f-phone" value="${esc(p?.phone || "")}" autocomplete="off">` : ""}
-      <label for="st-f-role">Role</label><select id="st-f-role">${SET_ROLES.map(([v, l]) => `<option value="${v}" ${(p?.role || "tech") === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+      <label for="st-f-role">Role</label><select id="st-f-role">${SET_ROLES.map(([v, l]) => `<option value="${v}" ${(setRoleKey(p) || "tech") === v ? "selected" : ""}>${l}</option>`).join("")}</select>
       ${p ? `<label for="st-f-npw">New password <span class="muted">(leave empty to keep the current one)</span></label><input id="st-f-npw" type="password" autocomplete="new-password" placeholder="At least 8 characters">
       <label for="st-f-npw2">Confirm new password</label><input id="st-f-npw2" type="password" autocomplete="new-password">` : ""}
       <div class="err" id="st-err"></div><div class="row"><button class="btn ghost" id="st-cancel">Cancel</button><button class="btn primary" id="st-save">${p ? "Save changes" : "Add User"}</button></div></div>`);
     $("#st-f-name").focus(); $("#st-cancel").onclick = closeDialog;
     $("#st-save").onclick = () => withBusy($("#st-save"), "Saving…", async () => {
       const err = $("#st-err"); err.textContent = "";
-      const name = $("#st-f-name").value.trim(), role = $("#st-f-role").value, phone = $("#st-f-phone") ? $("#st-f-phone").value.trim() || null : undefined;
+      const pick = $("#st-f-role").value, role = pick === "admin" ? "manager" : pick, isAdmin = pick === "admin", phone = $("#st-f-phone") ? $("#st-f-phone").value.trim() || null : undefined;
       if (!name) { err.textContent = "Name is required."; return; }
+      if (isAdmin && !setUi.cols.admin) { err.textContent = "The Admin role needs migration 056 on the database first."; return; }
       if (p) {
         if (p.role === "manager" && role !== "manager" && !otherActiveManager(p.id)) { err.textContent = "There must be at least one active manager."; return; }
-        const f = { full_name: name, role }; if (phone !== undefined) f.phone = phone;
+        const f = { full_name: name, role }; if (setUi.cols.admin) f.is_admin = isAdmin; if (phone !== undefined) f.phone = phone;
         const npw = $("#st-f-npw").value, npw2 = $("#st-f-npw2").value;
         if (npw || npw2) {
           if (npw.length < 8) { err.textContent = "Password needs at least 8 characters."; return; }
@@ -3512,7 +3515,7 @@
       const r = await tmp.auth.signUp({ email, password: pw, options: { data: { full_name: name } } });
       if (r.error) { err.textContent = /disabled|not allowed/i.test(r.error.message) ? "Sign-ups are turned off in Supabase. Turn them on to add people here, or create the login in Supabase Authentication." : r.error.message; return; }
       const id = r.data?.user?.id;
-      if (id) { const f = { id, full_name: name, role }; if (setUi.cols.email) f.email = email; if (phone) f.phone = phone; await db.from("profiles").upsert(f, { onConflict: "id" }); }
+      if (id) { const f = { id, full_name: name, role }; if (setUi.cols.admin) f.is_admin = isAdmin; if (setUi.cols.email) f.email = email; if (phone) f.phone = phone; await db.from("profiles").upsert(f, { onConflict: "id" }); }
       closeDialog(); toast("User added.", "ok"); await setLoadUsers(); paintSettings();
     });
   }
