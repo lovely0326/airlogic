@@ -733,7 +733,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
         <span class="jchat-st">${esc(STAGES[stage][1])} · ${done} of ${total} done</span>${v._pending || v._pendingStatus ? ` <span class="pend-tag">● not sent</span>` : ""}${v._conflict ? ` <span class="pend-tag bad">⚠ check</span>` : ""}</div>
       <div class="jchat-notes">${vjobsBarHtml(x)}${quoteBarHtml(x.quote)}
       ${stage === "returned" ? `<div class="jd-review-notes">↩ <b>Reviewer notes:</b><br>${esc(v.review_notes)}</div>` : ""}</div>
-      ${total > 0 ? todo + doneRows : `<div class="notice">No equipment is linked to this visit yet.<br>To add one, open <b>More</b> › <b>Add unit</b>.</div>`}
+      ${total > 0 ? todo + doneRows : `<div class="notice">No units added yet.<br>To add one, open <b>More</b> › <b>Add unit</b>.</div>`}
       ${finish}</div>`;
   }
 
@@ -2358,10 +2358,6 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       try { const d = await loadNewJob(); if (stale()) return; st.newJob.data = d; }
       catch (e) { if (!stale()) { page.innerHTML = `<button class="back" data-nj-back>← Back</button><div class="notice">Could not load clients. ${esc(e.message || "")}</div>`; page.querySelector("[data-nj-back]").onclick = closeNewJob; } return; }
     }
-    if (st.newJob.client && !st.newJob.units) {
-      const r = await sb.from("equipment").select("id,name,model,serial_number,equipment_brands(name),sublocations(name)").eq("client_id", st.newJob.client).eq("status", "active").order("name").limit(500);
-      if (stale()) return; st.newJob.units = r.error ? [] : (r.data || []);
-    }
     const j = st.newJob, d = j.data, now = new Date(Date.now() + 8 * 3600e3), iso = now.toISOString();
     const defDate = j.date || iso.slice(0, 10), defTime = j.time || `${pad2(now.getUTCHours())}:00`;
     page.innerHTML = `<button class="back" data-nj-back>← Back</button><div class="title">New Service Job</div><div class="msg" id="nj-msg"></div>
@@ -2370,11 +2366,9 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
         <div class="item"><label for="nj-date">Date</label><input id="nj-date" type="date" value="${esc(defDate)}"></div>
         <div class="item"><label for="nj-time">Time</label><input id="nj-time" type="time" value="${esc(defTime)}"></div>
         <div class="item"><label for="nj-concern">Concern / work to do</label><input id="nj-concern" value="${esc(j.concern || "")}" placeholder="e.g. Routine maintenance, AC not cooling"></div></div>
-      <div class="card"><div class="sec">Units to service</div>
-        ${!j.client ? `<div class="notice">Choose a client to see their units.</div>` : !(j.units || []).length ? `<div class="notice">This client has no saved units yet.</div>`
-          : (j.units || []).map((u) => `<label class="item nj-unit"><input type="checkbox" data-nj-unit="${esc(u.id)}" ${j.picks.includes(u.id) ? "checked" : ""}> <span><b>${esc([u.equipment_brands?.name, u.model].filter(Boolean).join(" ") || u.name)}</b><br><small>${esc([u.sublocations?.name, u.serial_number ? "SN ···" + String(u.serial_number).slice(-4) : ""].filter(Boolean).join(" · "))}</small></span></label>`).join("")}
+      <div class="card">
         <div class="item"><button class="btn teal" id="nj-save" style="width:100%">Create Service Job</button></div>
-        <small class="ae-note">The job is assigned to you and appears in your Jobs list. Past readings of each unit stay available under History.</small></div>`;
+        <small class="ae-note">The job is assigned to you and appears in your Jobs list. It starts with no units. Add them from the job when you need them.</small></div>`;
     wireNewJob();
   }
   function wireNewJob() {
@@ -2382,14 +2376,12 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     page.querySelector("[data-nj-back]").onclick = closeNewJob;
     const keep = () => { j.date = document.getElementById("nj-date").value; j.time = document.getElementById("nj-time").value; j.concern = document.getElementById("nj-concern").value; };
     ["nj-date", "nj-time", "nj-concern"].forEach((id) => document.getElementById(id).addEventListener("input", keep));
-    document.getElementById("nj-client").onchange = (e) => { keep(); j.client = e.target.value; j.units = null; j.picks = []; renderNewJob(); };
-    page.querySelectorAll("[data-nj-unit]").forEach((c) => c.onchange = () => { j.picks = [...page.querySelectorAll("[data-nj-unit]:checked")].map((x) => x.dataset.njUnit); });
+    document.getElementById("nj-client").onchange = (e) => { keep(); j.client = e.target.value; renderNewJob(); };
     const save = document.getElementById("nj-save");
     save.onclick = () => withBusy(save, "Creating…", async () => {
       keep();
       if (!j.client) return njMsg("Choose the client.");
       if (!j.date || !j.time) return njMsg("Set the date and time.");
-      if (!j.picks.length) return njMsg("Pick at least one unit.");
       if (!navigator.onLine) return njMsg("Connect to the internet to create a service job.");
       const at = `${j.date}T${j.time}:00+08:00`, end = new Date(new Date(at).getTime() + 2 * 3600e3).toISOString();
       const ref = "SJ-" + new Date().toISOString().slice(2, 10).replace(/-/g, "") + "-" + Math.random().toString(36).slice(2, 6).toUpperCase();
@@ -2399,9 +2391,6 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       if (r.error && /assigned_at|scheduled_end_at|column/i.test(r.error.message || "")) { const { assigned_at, scheduled_end_at, ...older } = base; r = await sb.from("service_visits").insert(older).select("id").single(); }
       if (r.error) return njMsg(r.error.message);
       const vid = r.data.id;
-      const rows = j.picks.map((id) => ({ visit_id: vid, equipment_id: id, client_id: j.client, technician_id: st.user.id, visit_date: at }));
-      const ins = await sb.from("service_jobs").insert(rows);
-      if (ins.error) return njMsg("The job was created but its units could not be added: " + ins.error.message);
       try { await air.sync("newjob"); } catch (e) { /* the next sync brings it in */ }
       toast("Service job created."); st.newJob = null; render();
     });

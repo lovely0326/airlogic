@@ -5523,7 +5523,7 @@
     if (job?.service_details && !concerns.includes(job.service_details)) concerns.unshift(job.service_details);
     const pri = job ? dspPriority(job) : "medium";
     const mj = job && dspMgmt.jobs.find((x) => x.v.id === job.id)?.v;
-    const linked = mj ? [mj.sublocations?.name && `Location: ${mj.sublocations.name}`, mj.equipment && `AC unit: ${dspUnit(mj.equipment)}`].filter(Boolean).join("   ·   ") : "";
+    const linked = "";   // jobs carry no unit or equipment: units are added later, by hand, in the Units section
     openDialog(`
       <div class="dsp-dlg-hd">
         <div><h1>${creating ? "New Client" : "Edit Client"}</h1>
@@ -5713,7 +5713,6 @@
     if ((date && !time) || (time && !date)) return fail("Set both a preferred date and time, or leave both empty.");
     const seniorId = val("nc-senior") || null, fieldId = val("nc-field") || null, hasTech = Boolean(seniorId || fieldId);
     if (hasTech && !(date && time)) return fail("Set the date and time so the job shows in the technician's phone.");
-    const subId = null, unitId = null, subName = null, unitName = null;
     const scheduled_at = date && time ? `${date}T${time}:00+08:00` : null;
     const priority = "medium";
     const base = {
@@ -5723,13 +5722,11 @@
       reference: "CP-" + new Date().toISOString().slice(2, 10).replace(/-/g, "") + "-" + Math.random().toString(36).slice(2, 6).toUpperCase(),
       visit_date: scheduled_at || new Date().toISOString()
     };
-    const withUnit = [unitName && `AC unit: ${unitName}`, subName && `Location: ${subName}`].filter(Boolean).join(" | ");
-    // Newest columns first so this still saves before migrations 029 and 031 are run.
+    // A job is created with no unit and no location. Units are added by hand later.
+    // Newest columns first so this still saves before migration 029 is run.
     const attempts = [
-      { ...base, sublocation_id: subId, equipment_id: unitId, priority, request_details: desc },
-      { ...base, sublocation_id: subId, priority, request_details: [withUnit, desc].filter(Boolean).join("\n") },
-      { ...base, priority, request_details: [withUnit, desc].filter(Boolean).join("\n") },
-      { ...base, service_details: [base.service_details, withUnit, desc].filter(Boolean).join(" - ") }
+      { ...base, priority, request_details: desc },
+      { ...base, service_details: [base.service_details, desc].filter(Boolean).join(" - ") }
     ];
     const res = await withBusy(btn, "Saving…", async () => {
       let r;
