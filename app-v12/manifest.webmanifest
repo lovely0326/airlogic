@@ -1,6 +1,6 @@
 {
-  "name": "AirLogic v1.2",
-  "short_name": "AirLogic v1.2",
+  "name": "Airlo v1.2",
+  "short_name": "Airlo v1.2",
   "start_url": "./mobile.html",
   "scope": "./",
   "display": "standalone",
