@@ -486,3 +486,5 @@ td, th { transition: background-color var(--ds-dur-fast) var(--ds-ease); }
 @media (prefers-reduced-motion: reduce) { .lg-unit { animation: none; } }
 .vr-res small { display: block; font-size: var(--ds-fs-sm); font-weight: 400; color: var(--ds-sub); }
 .vr-tbl { min-width: 560px; }
+.eqh-tbl thead .eqh-h2 { top: 58px; font-size: var(--ds-fs-sm); font-weight: 600; text-align: center; background: var(--ds-teal); }
+.eqt-h2 { text-align: center; }

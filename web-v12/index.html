@@ -2422,6 +2422,8 @@
     "id,visit_id,diagnosis,work_performed,recommendations,service_visits(id,reference,visit_date,state,dispatch_status,technician_name,customer_concern,request_details,service_details),checklist_lines(key,label,value,standard,phase,section),reading_lines(value,is_out_of_range,measurement_fields(name,unit,standard,section,sequence))",
     "id,visit_id,service_visits(id,reference,visit_date,state,dispatch_status,technician_name,service_details),checklist_lines(key,label,value,standard,phase,section),reading_lines(value,is_out_of_range,measurement_fields(name,unit,standard,section,sequence))"
   ];
+  // Before / After Service: try the columns with the stage first (migration 053), then the old ones.
+  EQH_COLS.splice(0, EQH_COLS.length, ...EQH_COLS.map((c) => c.replace("checklist_lines(key,label,value,standard,phase,section)", "checklist_lines(key,label,value,standard,phase,section,stage,recorded_at)")), ...EQH_COLS.slice());
   pages.eqhistory = async () => {
     const r = await q.equipment(); if (r.error) throw r.error;
     eqh.list = (r.data || []).slice().sort((a, b) => eqClient(a).localeCompare(eqClient(b)) || eqSub(a).localeCompare(eqSub(b)) || (a.name || "").localeCompare(b.name || ""));
@@ -2445,8 +2447,8 @@
     const r = await dspTry(EQH_COLS, (cols) => db.from("service_jobs").select(cols).eq("equipment_id", id).limit(200));
     if (eqh.id !== id) return;
     const have = new Map();
-    (r.data || []).filter((j) => j.service_visits && j.service_visits.state !== "cancelled" && j.service_visits.dispatch_status !== "cancelled").forEach((j) => {
-      const n = (x) => (x.checklist_lines || []).filter((c) => c.value != null && c.value !== "").length + (x.reading_lines || []).filter((l) => l.value != null && l.value !== "").length, at = have.get(j.visit_id);
+    (r.data ? splitStages(r.data) : []).filter((j) => j.service_visits && j.service_visits.state !== "cancelled" && j.service_visits.dispatch_status !== "cancelled").forEach((j) => {
+      const n = (x) => (x.checklist_lines || []).filter((c) => c.value != null && c.value !== "").length + (x.after_lines || []).filter((c) => c.value != null && c.value !== "").length + (x.reading_lines || []).filter((l) => l.value != null && l.value !== "").length, at = have.get(j.visit_id);
       if (!at || n(j) > n(at)) have.set(j.visit_id, j);   // same unit saved twice on one visit counts once
     });
     // A visit raised for this unit from its concern but not logged yet still belongs in the history.
@@ -2462,16 +2464,17 @@
     eqh.seen = new Set(jobs.map((j) => j.id)); eqhPaint();
   }
   const eqhWhen = (iso) => iso ? `${esc(dspFmtDay(dspYmd(iso)))} · ${esc(rptClock(iso))}` : "—";
-  const eqhHasReadings = (j) => (j.checklist_lines || []).filter(rdKeep).some((c) => c.value != null && c.value !== "") || (j.reading_lines || []).some((r) => r.value != null && r.value !== "");
+  const eqhHasReadings = (j) => [...(j.checklist_lines || []), ...(j.after_lines || [])].filter(rdKeep).some((c) => c.value != null && c.value !== "") || (j.reading_lines || []).some((r) => r.value != null && r.value !== "");
   function eqhTable(jobs) {
     const secs = new Map();
-    const put = (sec, id, label, unit, std, order, ji, val, bad) => {
+    const put = (sec, id, label, unit, std, order, ji, val, bad, after) => {
       if (val == null || val === "") return;
       if (!secs.has(sec)) secs.set(sec, new Map());
-      const m = secs.get(sec); if (!m.has(id)) m.set(id, { label, unit, std, order, vals: {} });
-      const r = m.get(id); r.vals[ji] = { v: String(val), bad }; if (!r.std && std) r.std = std;
+      const m = secs.get(sec); if (!m.has(id)) m.set(id, { label, unit, std, order, vals: {}, after: {} });
+      const r = m.get(id); (after ? r.after : r.vals)[ji] = { v: String(val), bad }; if (!r.std && std) r.std = std;
     };
     jobs.forEach((j, ji) => {
+      (j.after_lines || []).filter(rdKeep).forEach((c) => put(rdSection(c), "c:" + c.key, c.label || c.key, "", c.standard, (c.phase ?? 0) * 1000 + (Number(String(c.key).replace(/\D/g, "")) || 0), ji, c.value, false, true));
       rdFull(j.checklist_lines).forEach((c) => put(rdSection(c), "c:" + c.key, c.label || c.key, "", c.standard, (c.phase ?? 0) * 1000 + (Number(String(c.key).replace(/\D/g, "")) || 0), ji, c.value, false));
       (j.reading_lines || []).forEach((r) => { const f = r.measurement_fields; if (f) put(rdSectionName(f.section), "r:" + f.name, f.name, f.unit || "", f.standard, 100000 + (f.sequence || 0), ji, r.value, r.is_out_of_range); });
     });
@@ -2488,14 +2491,15 @@
     let tables = eqhTable(shown);
     if (!tables.length) tables = [{ name: "Inspection readings", rows: [{ label: "All readings", unit: "", std: "", order: 0, vals: {} }] }];
     const sec = tables.find((t) => t.name === eqh.sec) || tables[0];
-    const head = shown.map((j) => `<th>${eqhWhen(j.service_visits?.visit_date)}<small>${esc(j.service_visits?.technician_name || j.completed_by_name || "")}</small><small>${esc(j.service_visits?.reference || "")}</small></th>`).join("");
-    const body = sec.rows.map((r) => `<tr><th scope="row" class="eqh-item"><b>${esc(r.label)}</b>${r.unit ? ` <span>(${esc(r.unit)})</span>` : ""}</th><td class="eqh-std">${esc(String(r.std || "").trim() && r.std !== "—" ? (/^per btu rating$/i.test(r.std) ? "Per rating" : r.std) : "—")}</td>${shown.map((_, i) => {
-      const x = r.vals[i]; if (!x) return `<td class="eqh-v none">Not Recorded</td>`;
+    const head = shown.map((j) => `<th colspan="2">${eqhWhen(j.service_visits?.visit_date)}<small>${esc(j.service_visits?.technician_name || j.completed_by_name || "")}</small><small>${esc(j.service_visits?.reference || "")}</small></th>`).join("");
+    const head2 = shown.map(() => `<th class="eqh-h2">Before</th><th class="eqh-h2">After</th>`).join("");
+    const vcell = (x) => { if (!x) return `<td class="eqh-v none">Not Recorded</td>`;
       const good = /^(normal|no leak|clean)$/i.test(x.v.split(" — ")[0]);
-      return `<td class="eqh-v ${x.bad ? "bad" : good ? "ok" : /^(needs|leak)/i.test(x.v) ? "warn" : ""}">${good && x.v.indexOf(" — ") < 0 ? "✓" : esc(x.v)}</td>`; }).join("")}</tr>`).join("");
+      return `<td class="eqh-v ${x.bad ? "bad" : good ? "ok" : /^(needs|leak)/i.test(x.v) ? "warn" : ""}">${good && x.v.indexOf(" — ") < 0 ? "✓" : esc(x.v)}</td>`; };
+    const body = sec.rows.map((r) => `<tr><th scope="row" class="eqh-item"><b>${esc(r.label)}</b>${r.unit ? ` <span>(${esc(r.unit)})</span>` : ""}</th><td class="eqh-std">${esc(String(r.std || "").trim() && r.std !== "—" ? (/^per btu rating$/i.test(r.std) ? "Per rating" : r.std) : "—")}</td>${shown.map((_, i) => vcell(r.vals[i]) + vcell(r.after && r.after[i])).join("")}</tr>`).join("");
     return `<div class="eqh-vchips" aria-label="Visits to compare">${chips}</div>
       <div class="eqh-secs">${tables.map((t) => `<button type="button" class="eqh-sec ${t.name === sec.name ? "on" : ""}" data-eqh-sec="${esc(t.name)}">${esc(t.name)}</button>`).join("")}</div>
-      <div class="eqh-wrap"><table class="eqh-tbl"><thead><tr><th class="eqh-item">Inspection item</th><th>Mfr. Std.</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+      <div class="eqh-wrap"><table class="eqh-tbl"><thead><tr><th class="eqh-item" rowspan="2">Inspection item</th><th rowspan="2">Mfr. Std.</th>${head}</tr><tr>${head2}</tr></thead><tbody>${body}</tbody></table></div>`;
   }
   function eqhJobsHtml(jobs) {
     if (!jobs.length) return `<div class="rpt2-empty">No service visits recorded for this unit yet.</div>`;
@@ -3938,6 +3942,8 @@
     const a = await db.from("service_report_audit").select("action,detail,changed_by_name,created_at").eq("visit_id", v.id).order("created_at", { ascending: true });
     rs.audit = a.error ? [] : (a.data || []);
   }
+  // Before / After Service: the After set is kept apart (after_lines) so every screen that reads checklist_lines keeps seeing the Before set only.
+  const splitStages = (jobs) => (jobs || []).map((j) => { const all = j.checklist_lines || []; return { ...j, checklist_lines: all.filter((c) => c.stage !== "after"), after_lines: all.filter((c) => c.stage === "after") }; });
   const rptEnsureJobs = async () => { if (rpt.sel && rpt.jobs?.id !== rpt.sel) await rptLoadJobs(rpt.sel, true); };
   // Readings, inspection results and unresolved concerns for the report paper (same data as the Equipment Data tab).
   function rsPaperTop(v) {
@@ -4162,8 +4168,8 @@
     return { result: unit && raw.toLowerCase().endsWith(unit.toLowerCase()) ? raw.slice(0, raw.length - unit.length).trim() : raw, unit, note: "" };
   }
   function vrGroups(j) {
-    const all = j.checklist_lines || [], B = all.filter((c) => c.stage !== "after"), A = all.filter((c) => c.stage === "after");
-    const info = rdUnitInfo(j.equipment, B.length ? B : all), groups = new Map();
+    const B = j.checklist_lines || [], A = j.after_lines || [];
+    const info = rdUnitInfo(j.equipment, B), groups = new Map();
     const aBy = new Map(A.map((c) => [c.key, c]));
     const add = (sec, row) => { if (!groups.has(sec)) groups.set(sec, []); groups.get(sec).push(row); };
     rdFull(B).forEach((c) => { const sec = rdSection(c); if (!rdApplies(c, info, sec)) return; const ca = aBy.get(c.key); add(sec, { label: c.label || c.key, std: c.standard, order: vrOrder(c), unit: VR_UNITS[c.key] || "", before: vrParts(c), after: ca ? vrParts(ca) : null }); });
@@ -4254,7 +4260,7 @@
       .eq("visit_id", id);
     let rr = await rsel("id, phase, key, label, value, section, standard, stage, recorded_at");
     if (rr.error) rr = await rsel("id, phase, key, label, value, section, standard");
-    const data = rr.data;
+    const data = splitStages(rr.data);
     if (rpt.sel !== id) return;
     const v = rptCur(), jobs = data || [];
     // A unit linked to the visit from its concern (migration 031) but not logged yet still belongs in the table, with no readings.
@@ -4605,9 +4611,12 @@
     const { data: v, error } = await db.from("service_visits")
       .select("id,reference,client_id,visit_date,state,sublocation,technician_name,clients(name,email)").eq("id", id).single();
     if (error) { $(target).innerHTML = `<div class="notice"><b>Could not open visit.</b><div class="muted">${esc(error.message)}</div></div>`; return; }
-    const { data: jobs } = await db.from("service_jobs")
-      .select("id, updated_at, equipment(client_id, name, model, serial_number, sublocations(name), equipment_brands(name), equipment_categories(name)), reading_lines(value, is_out_of_range, measurement_fields(name, unit, standard, section, sequence)), checklist_lines(id, phase, key, label, value, section, standard)")
+    const jsel = (cl) => db.from("service_jobs")
+      .select("id, updated_at, equipment(client_id, name, model, serial_number, sublocations(name), equipment_brands(name), equipment_categories(name)), reading_lines(value, is_out_of_range, measurement_fields(name, unit, standard, section, sequence)), checklist_lines(" + cl + ")")
       .eq("visit_id", id);
+    let jr = await jsel("id, phase, key, label, value, section, standard, stage, recorded_at");   // Before / After Service (migration 053)
+    if (jr.error) jr = await jsel("id, phase, key, label, value, section, standard");
+    const jobs = splitStages(jr.data);
     const list = (jobs || []).slice().sort((x, y) =>
       (x.equipment?.sublocations?.name || "").localeCompare(y.equipment?.sublocations?.name || "") ||
       (x.equipment?.name || "").localeCompare(y.equipment?.name || ""));
@@ -4992,53 +5001,56 @@
 
   // Header cell group + two value columns (Actual, Mfr. Std.) for every unit, rows for every reading or inspection item.
   // Per-unit status for the table header: no unit is called "logged" or "normal" until something was actually recorded.
+  // Before / After Service: each unit's inspection lines come in two sets (stage). Older data has only the Before set.
+  const eqLinesB = (j) => j.checklist_lines || [], eqLinesA = (j) => j.after_lines || [];
   function eqUnitStatus(j) {
-    const ui = rdUnitInfo(j.equipment, j.checklist_lines);
-    const need = rdFull(j.checklist_lines).filter((c) => rdApplies(c, ui, rdSection(c)) && Number(String(c.key).replace(/\D/g, "")) !== 21);
-    const done = need.filter((c) => c.value != null && c.value !== "").length + (j.reading_lines || []).filter((r) => r.value != null && r.value !== "").length;
-    const total = need.length + (j.reading_lines || []).length;
+    const B = eqLinesB(j), A = eqLinesA(j), ui = rdUnitInfo(j.equipment, B);
+    const need = rdFull(B).filter((c) => rdApplies(c, ui, rdSection(c)) && Number(String(c.key).replace(/\D/g, "")) !== 21);
+    const k21 = (c) => Number(String(c.key).replace(/\D/g, "")) === 21, okv = (c) => c.value != null && c.value !== "";
+    const done = need.filter(okv).length + A.filter((c) => rdKeep(c) && !k21(c) && okv(c)).length + (j.reading_lines || []).filter((r) => r.value != null && r.value !== "").length;
+    const total = need.length * (A.length ? 2 : 1) + (j.reading_lines || []).length;
     if (!done) return { cls: "s-off", text: "Not Recorded", sub: "" };
     return done >= total && total ? { cls: "s-ok", text: "Recorded", sub: `${done} of ${total}` } : { cls: "s-warn", text: "In progress", sub: `${done} of ${total} recorded` };
   }
   function eqTableHtml() {
     const { units, measRows, chkRows } = eqCtx;
     if (!units.length) return `<div class="empty">No units match these filters.</div>`;
-    const head1 = units.map((u) => { const stt = eqUnitStatus(u.job); return `<th colspan="2" class="eqt-unit">
+    const head1 = units.map((u) => { const stt = eqUnitStatus(u.job); return `<th colspan="3" class="eqt-unit">
       <div class="eqt-model">${esc([u.brand !== "—" ? u.brand : "", u.model].filter(Boolean).join(" ") || u.name)}</div>
       ${u.type || u.brand !== "—" ? `<span class="eqt-chip">${esc([u.brand !== "—" ? u.brand : "", u.type].filter(Boolean).join(" · "))}</span>` : ""}
       <div class="eqt-id">${esc(u.name)}</div><div class="eqt-sub">${esc(u.sub)}</div>${u.foreign ? `<div class="eqt-warn">Registered to another client</div>` : ""}
       <div class="eqt-stat"><span class="spill ${stt.cls}">${esc(stt.text)}</span>${stt.sub ? `<small>${esc(stt.sub)}</small>` : ""}</div></th>`; }).join("");
-    const head2 = units.map(() => `<th class="eqt-h2">Actual</th><th class="eqt-h2">Mfr. Std.</th>`).join("");
-    const na = `<td class="eqt-act na" colspan="2">Not applicable to this unit</td>`;
+    const head2 = units.map(() => `<th class="eqt-h2">Before</th><th class="eqt-h2">After</th><th class="eqt-h2">Mfr. Std.</th>`).join("");
+    const na = `<td class="eqt-act na" colspan="3">Not applicable to this unit</td>`;
     const cell = (val, bad) => `<td class="eqt-act${val == null || val === "" ? " empty" : ""}${bad ? " bad" : ""}">${val == null || val === "" ? "Not Recorded" : esc(val)}</td>`;
     const stdOf = (s) => { const t = String(s || "").trim(); return !t || t === "—" ? "Not set for this unit" : /^per btu rating$/i.test(t) ? "Per unit rating" : t; };
     const rows = [];
     chkRows.forEach((c) => rows.push({ sec: rdSection(c), order: (c.phase ?? 0) * 1000 + (Number(String(c.key).replace(/\D/g, "")) || 0), html: (sec) => `<tr><th scope="row" class="eqt-lbl">${esc(c.label || c.key)}</th>${units.map((u) => {
-      const r = rdFull(u.job.checklist_lines).find((x) => x.key === c.key);
-      if (!r && !(u.job.checklist_lines || []).length) return cell(null) + `<td class="eqt-std">${esc(stdOf(c.standard))}</td>`;   // nothing saved for this unit at all
-      if (!r || !rdApplies(r, rdUnitInfo(u.job.equipment, u.job.checklist_lines), sec)) return na;
-      const v = r.value, std = r.standard || c.standard || "";
-      return cell(v, v != null && !(/^(normal|no leak)$/i.test(v) || v === "—" || (std && String(v).trim().toLowerCase() === String(std).trim().toLowerCase()))) + `<td class="eqt-std">${esc(stdOf(std))}</td>`;
-    }).join("")}</tr>`, has: (sec) => units.some((u) => { const r = rdFull(u.job.checklist_lines).find((x) => x.key === c.key); return r && rdApplies(r, rdUnitInfo(u.job.equipment, u.job.checklist_lines), sec); }) }));
+      const B = eqLinesB(u.job), r = rdFull(B).find((x) => x.key === c.key), ra = eqLinesA(u.job).find((x) => x.key === c.key);
+      if (!r && !B.length) return cell(null) + cell(null) + `<td class="eqt-std">${esc(stdOf(c.standard))}</td>`;   // nothing saved for this unit at all
+      if (!r || !rdApplies(r, rdUnitInfo(u.job.equipment, B), sec)) return na;
+      const std = r.standard || c.standard || "", flag = (v) => v != null && !(/^(normal|no leak)$/i.test(v) || v === "—" || (std && String(v).trim().toLowerCase() === String(std).trim().toLowerCase()));
+      return cell(r.value, flag(r.value)) + cell(ra ? ra.value : null, ra ? flag(ra.value) : false) + `<td class="eqt-std">${esc(stdOf(std))}</td>`;
+    }).join("")}</tr>`, has: (sec) => units.some((u) => { const B = eqLinesB(u.job), r = rdFull(B).find((x) => x.key === c.key); return r && rdApplies(r, rdUnitInfo(u.job.equipment, B), sec); }) }));
     measRows.forEach((m) => { const sec = rdSectionName(m.section); rows.push({ sec, order: 100000 + (m.sequence ?? 0), html: () => `<tr><th scope="row" class="eqt-lbl">${esc(m.name)}</th>${units.map((u) => {
       const r = (u.job.reading_lines || []).find((x) => x.measurement_fields?.name === m.name);
-      return cell(r && r.value != null ? `${r.value}${m.unit ? " " + m.unit : ""}` : null, r && r.is_out_of_range) + `<td class="eqt-std">${esc(stdOf(m.standard))}</td>`;
+      return cell(r && r.value != null ? `${r.value}${m.unit ? " " + m.unit : ""}` : null, r && r.is_out_of_range) + cell(null) + `<td class="eqt-std">${esc(stdOf(m.standard))}</td>`;
     }).join("")}</tr>`, has: () => true }); });
-    const ncol = units.length * 2 + 1;
+    const ncol = units.length * 3 + 1;
     let body = "";
     const secs = [...new Set(rows.map((r) => r.sec))].sort((a, b) => { const ia = RD_SECTIONS.indexOf(a), ib = RD_SECTIONS.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); });
     secs.forEach((sec) => {
       const mine = rows.filter((r) => r.sec === sec && r.has(sec)).sort((a, b) => a.order - b.order);
       if (mine.length) body += `<tr class="eqt-sec"><th colspan="${ncol}">${esc(sec)}</th></tr>` + mine.map((r) => r.html(sec)).join("");
     });
-    if (!body) body = `<tr class="eqt-sec"><th colspan="${ncol}">Inspection readings</th></tr><tr><th scope="row" class="eqt-lbl">All readings</th>${units.map(() => `<td class="eqt-act empty" colspan="2">Not Recorded</td>`).join("")}</tr>`;
+    if (!body) body = `<tr class="eqt-sec"><th colspan="${ncol}">Inspection readings</th></tr><tr><th scope="row" class="eqt-lbl">All readings</th>${units.map(() => `<td class="eqt-act empty" colspan="3">Not Recorded</td>`).join("")}</tr>`;
     return `<table class="eqt"><thead><tr><th rowspan="2" class="eqt-corner">Inspection Component / Reading</th>${head1}</tr><tr>${head2}</tr></thead><tbody>${body}</tbody></table>`;
   }
 
   function equipTab(list, v) {
     // Only units that belong to this visit's client.
     // Every service job stays visible. A unit saved twice on one visit is shown once (the copy with more readings); a unit of another client is flagged, not hidden.
-    const nRead = (x) => (x.reading_lines || []).filter((r) => r.value != null && r.value !== "").length + (x.checklist_lines || []).filter((c) => c.value != null && c.value !== "").length;
+    const nRead = (x) => (x.reading_lines || []).filter((r) => r.value != null && r.value !== "").length + (x.checklist_lines || []).filter((c) => c.value != null && c.value !== "").length + (x.after_lines || []).filter((c) => c.value != null && c.value !== "").length;
     const mine = [], seenEq = new Map();
     list.forEach((j) => {
       const k = j.equipment_id || ("job:" + j.id), at = seenEq.get(k);
