@@ -592,7 +592,17 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offs
 
 main:has(.lg-page) { padding: 0; }
 .lg-page { min-height: 100%; }
-body:has(.lg-page) header.top { display: none; }
 
 .lg-unit { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: auto; display: block; -webkit-mask-image: linear-gradient(to bottom, transparent 0, var(--card, var(--ds-white)) 22%); mask-image: linear-gradient(to bottom, transparent 0, var(--card, var(--ds-white)) 22%); animation: lg-fade 700ms var(--ds-ease) 500ms both; }
 @media (prefers-reduced-motion: reduce) { .lg-unit { animation: none; } }
+
+/* ---- Phone sign-in: logo on off-white, form below (header stays) ---- */
+.lg-page.lg-m { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(env(safe-area-inset-top) + 16px) 24px 32px; margin: 0; animation: lg-fade 450ms var(--ds-ease) both; }
+.lg-m .lg-logo { width: 280px; height: 280px; margin: -50px 0 -36px; }
+.lg-m .lg-line { display: block; width: 84px; margin: 0 0 28px; background: var(--brand); opacity: .45; }
+.lg-m .lg-form { width: min(420px, 100%); padding: 0; animation: lg-rise 500ms var(--ds-ease) 350ms both; }
+.lg-m .lg-lab:first-child { margin-top: 0; }
+@media (max-height: 640px) { .lg-m .lg-logo { width: 220px; height: 220px; margin: -16px 0 -28px; } .lg-m .lg-line { margin-bottom: 12px; } }
+@media (prefers-reduced-motion: reduce) { .lg-m .lg-form { animation: none; } }
+
+body:has(.lg-page) header.top { display: none; }
