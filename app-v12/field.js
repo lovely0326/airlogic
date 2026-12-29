@@ -326,10 +326,10 @@
   const normTxt = (t) => String(t || "").toLowerCase();
   // What was entered in Jobs on this phone (including changes not yet synced), so Units shows it straight away.
   let localJobs = [];
-  const filledN = (j) => (j.checklist_lines || []).filter((c) => c.value != null && c.value !== "").length + (j.reading_lines || []).filter((r) => r.value != null && r.value !== "").length;
+  const filledN = (j) => (j.checklist_lines || []).filter((c) => c.value != null && c.value !== "").length + (j.after_lines || []).filter((c) => c.value != null && c.value !== "").length + (j.reading_lines || []).filter((r) => r.value != null && r.value !== "").length;
   function setLocalJobs(visits) {
     localJobs = [];
-    (visits || []).forEach((x) => (x.jobs || []).forEach((j) => { const eid = j.equipment?.id; if (eid && filledN(j)) localJobs.push({ id: j.id, equipment_id: eid, visit_date: x.visit.visit_date, service_visits: { visit_date: x.visit.visit_date, technician_name: x.visit.technician_name, reference: x.visit.reference, state: x.visit.state }, checklist_lines: j.checklist_lines || [], reading_lines: j.reading_lines || [] }); }));
+    (visits || []).forEach((x) => (x.jobs || []).forEach((j) => { const eid = j.equipment?.id; if (eid && filledN(j)) localJobs.push({ id: j.id, equipment_id: eid, visit_date: x.visit.visit_date, service_visits: { visit_date: x.visit.visit_date, technician_name: x.visit.technician_name, reference: x.visit.reference, state: x.visit.state }, checklist_lines: j.checklist_lines || [], after_lines: j.after_lines || [], reading_lines: j.reading_lines || [] }); }));
   }
   const withLocalCounts = (c) => { const out = { ...(c || {}) }; localJobs.forEach((j) => { out[j.equipment_id] = Math.max(out[j.equipment_id] || 0, filledN(j)); }); return out; };
   async function fetchUnitReadCounts(ids) {
@@ -358,11 +358,15 @@
   async function fetchUnitReadings(equipmentId) {
     const ck = "ur:" + equipmentId;
     if (!navigator.onLine) { const c = (await kvGet(ck)) || null, m = mergeLocal(equipmentId, c); return { rows: m.length ? m : await blankReadingJob([]), offline: true }; }
-    const { data, error } = await sb.from("service_jobs")
-      .select("id, service_visits(visit_date, technician_name, reference, state), checklist_lines(key,label,value,standard,phase,section), reading_lines(value,is_out_of_range,measurement_fields(name,unit,standard,section,sequence))")
+    const sel = (cl) => sb.from("service_jobs")
+      .select("id, service_visits(visit_date, technician_name, reference, state), checklist_lines(" + cl + "), reading_lines(value,is_out_of_range,measurement_fields(name,unit,standard,section,sequence))")
       .eq("equipment_id", equipmentId).order("visit_date", { foreignTable: "service_visits", ascending: false }).limit(40);
+    let rr = await sel("key,label,value,standard,phase,section,stage");   // Before / After Service (migration 053), else the old columns
+    if (rr.error) rr = await sel("key,label,value,standard,phase,section");
+    const error = rr.error;
+    const data = (rr.data || []).map((j) => { const all = j.checklist_lines || []; return { ...j, checklist_lines: all.filter((c) => c.stage !== "after"), after_lines: all.filter((c) => c.stage === "after") }; });
     if (error) { const c = (await kvGet(ck)) || null, m = mergeLocal(equipmentId, c); return { rows: m.length ? m : await blankReadingJob([]), error: true }; }
-    const jobs = (data || []).filter((j) => (j.checklist_lines || []).some((c) => c.value != null && c.value !== "") || (j.reading_lines || []).some((r) => r.value != null && r.value !== ""))
+    const jobs = (data || []).filter((j) => (j.checklist_lines || []).some((c) => c.value != null && c.value !== "") || (j.after_lines || []).some((c) => c.value != null && c.value !== "") || (j.reading_lines || []).some((r) => r.value != null && r.value !== ""))
       .sort((a, b) => String(b.service_visits?.visit_date || "").localeCompare(String(a.service_visits?.visit_date || ""))).slice(0, 10);
     await kvSet(ck, jobs);
     const merged = mergeLocal(equipmentId, jobs);
@@ -386,15 +390,16 @@
   // Rows for the table: one per inspection item, grouped by section, with a value per visit. Only items someone actually recorded.
   function buildReadingTable(jobs) {
     const secs = new Map();
-    const put = (sec, id, label, unit, std, order, ji, val, bad) => {
+    const put = (sec, id, label, unit, std, order, ji, val, bad, after) => {
       if ((val == null || val === "") && !blank) return;
       if (!secs.has(sec)) secs.set(sec, new Map());
-      const m = secs.get(sec); if (!m.has(id)) m.set(id, { label, unit, std, order, vals: {} });
-      const r = m.get(id); r.vals[ji] = { v: val == null ? "" : String(val), bad }; if (!r.std && std) r.std = std;
+      const m = secs.get(sec); if (!m.has(id)) m.set(id, { label, unit, std, order, vals: {}, after: {} });
+      const r = m.get(id); (after ? r.after : r.vals)[ji] = { v: val == null ? "" : String(val), bad }; if (!r.std && std) r.std = std;
     };
     const blank = Boolean(jobs[0] && jobs[0]._blank);
     jobs.forEach((j, ji) => {
       (j.checklist_lines || []).filter(rdKeep).forEach((c) => { const sec = rdSection(c), n = keyNo(c); put(sec, "c:" + c.key, c.label || c.key, UNITS[c.key] || "", c.standard, (c.phase ?? 0) * 1000 + n, ji, c.value, false); });
+      (j.after_lines || []).filter(rdKeep).forEach((c) => { const sec = rdSection(c), n = keyNo(c); put(sec, "c:" + c.key, c.label || c.key, UNITS[c.key] || "", c.standard, (c.phase ?? 0) * 1000 + n, ji, c.value, false, true); });
       (j.reading_lines || []).forEach((r) => { const f = r.measurement_fields; if (f) put(rdSectionName(f.section), "r:" + f.name, f.name, f.unit || "", f.standard, 100000 + (f.sequence || 0), ji, r.value, r.is_out_of_range); });
     });
     const order = [...secs.keys()].sort((a, b) => { const ia = RD_SECTIONS.indexOf(a), ib = RD_SECTIONS.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); });
@@ -406,14 +411,15 @@
     if (!tables.length) return `<div class="notice">No readings have been saved for this unit yet.</div>`;
     const sec = tables.find((t) => t.name === secName) || tables[0];
     const chips = tables.map((t) => `<button type="button" class="ur-chip ${t.name === sec.name ? "on" : ""}" data-ursec="${esc(t.name)}">${esc(t.name)}</button>`).join("");
-    const head = jobs.map((j) => { if (j._blank) return `<th>No data yet<small>Blank until a visit is filled</small></th>`; const d = j.service_visits?.visit_date ? new Date(j.service_visits.visit_date) : null;
-      return `<th>${d ? esc(d.toLocaleString("en", { month: "short", day: "numeric" }) + " '" + String(d.getFullYear()).slice(2)) : "—"}<small>${d ? esc(d.toLocaleString("en", { weekday: "short" }) + " " + d.toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hour12: false })) : ""}</small><small>${esc(j.service_visits?.technician_name || "")}</small></th>`; }).join("");
-    const body = sec.rows.map((r) => `<tr><th scope="row" class="ur-item"><b>${esc(r.label)}</b>${r.unit ? ` <span>(${esc(r.unit)})</span>` : ""}</th>${jobs.map((_, i) => {
-      const x = r.vals[i]; if (!x) return `<td class="ur-v none">—</td>`; if (x.v === "") return `<td class="ur-v none"></td>`;
+    const head = jobs.map((j) => { if (j._blank) return `<th colspan="2">No data yet<small>Blank until a visit is filled</small></th>`; const d = j.service_visits?.visit_date ? new Date(j.service_visits.visit_date) : null;
+      return `<th colspan="2">${d ? esc(d.toLocaleString("en", { month: "short", day: "numeric" }) + " '" + String(d.getFullYear()).slice(2)) : "—"}<small>${d ? esc(d.toLocaleString("en", { weekday: "short" }) + " " + d.toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hour12: false })) : ""}</small><small>${esc(j.service_visits?.technician_name || "")}</small></th>`; }).join("");
+    const head2 = jobs.map(() => `<th class="ur-h2">Before</th><th class="ur-h2">After</th>`).join("");
+    const cellOf = (x) => { if (!x || x.v === "") return `<td class="ur-v none">—</td>`;
       const good = /^(normal|no leak|clean)$/i.test(x.v.split(" — ")[0]);
-      return `<td class="ur-v ${x.bad ? "bad" : good ? "ok" : /^(needs|leak)/i.test(x.v) ? "warn" : ""}">${good && x.v.indexOf(" — ") < 0 ? "✓" : esc(x.v)}</td>`; }).join("")}</tr>`).join("");
+      return `<td class="ur-v ${x.bad ? "bad" : good ? "ok" : /^(needs|leak)/i.test(x.v) ? "warn" : ""}">${good && x.v.indexOf(" — ") < 0 ? "✓" : esc(x.v)}</td>`; };
+    const body = sec.rows.map((r) => `<tr><th scope="row" class="ur-item"><b>${esc(r.label)}</b>${r.unit ? ` <span>(${esc(r.unit)})</span>` : ""}</th>${jobs.map((_, i) => cellOf(r.vals[i]) + cellOf(r.after && r.after[i])).join("")}</tr>`).join("");
     return `<div class="ur-chips" role="tablist" aria-label="Reading categories">${chips}</div>
-      <div class="ur-wrap"><table class="ur-tbl"><thead><tr><th class="ur-item">Inspection Item (Unit)</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+      <div class="ur-wrap"><table class="ur-tbl"><thead><tr><th class="ur-item" rowspan="2">Inspection Item (Unit)</th>${head}</tr><tr>${head2}</tr></thead><tbody>${body}</tbody></table></div>`;
   }
 
   async function unitsRegistry(visits) {

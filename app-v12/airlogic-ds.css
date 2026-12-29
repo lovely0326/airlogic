@@ -688,3 +688,4 @@ body:has(.pl-page) header.top { display: none; }
 .jm-txt { margin: 0 0 12px; font-size: 14px; color: var(--sub); line-height: 1.45; }
 .jm-confirm { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; border: 0; background: var(--bad); color: var(--card); margin-bottom: 8px; }
 .jm-confirm.is-busy { opacity: .85; }
+.ur-tbl .ur-h2 { font-size: 11px; font-weight: 600; padding: 4px 6px; min-width: 56px; }
