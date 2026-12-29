@@ -676,3 +676,15 @@ body:has(.pl-page) header.top { display: none; }
 .bf-pill.ns { background: var(--sep); color: var(--sub); }
 .bf-pill.ip { background: var(--warn-soft); color: var(--warn); }
 .bf-pill.dn { background: var(--ok-soft); color: var(--ok); }
+
+/* Job Details three-dot menu and Delete Job */
+.jm-back { position: fixed; inset: 0; z-index: 80; animation: ds-fade var(--ds-dur-fast, .15s) var(--ds-ease, ease); }
+.jm-back.out { opacity: 0; transition: opacity .13s; }
+.jm-pop { position: absolute; top: 52px; right: 10px; min-width: 190px; background: var(--card); border: 1px solid var(--sep); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.18); padding: 6px; transform-origin: top right; animation: ds-pop .16s var(--ds-ease, ease); }
+@keyframes ds-pop { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: scale(1); } }
+.jm-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--ds-tap, 44px); padding: 0 12px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 15px; font-weight: 700; color: var(--text); }
+.jm-item.danger { color: var(--bad); }
+.jm-item:active { background: var(--bad-soft, var(--sep)); }
+.jm-txt { margin: 0 0 12px; font-size: 14px; color: var(--sub); line-height: 1.45; }
+.jm-confirm { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; border: 0; background: var(--bad); color: var(--card); margin-bottom: 8px; }
+.jm-confirm.is-busy { opacity: .85; }

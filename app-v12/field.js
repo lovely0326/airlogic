@@ -691,6 +691,46 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     unit: JC('<rect x="3" y="6" width="18" height="9" rx="2"/><path d="M7 11h10M8 19v-1M12 20v-2M16 19v-1"/>'),
     check: JC('<path d="M5 12l5 5 9-10"/>'),
   };
+  // Three-dot menu on Job Details: only "Delete Job" for now. Confirmation first; the database refuses jobs with readings, a report or an invoice.
+  const TRASH = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6M10 11v6M14 11v6"/></svg>';
+  function jobProtectedReason(x) {
+    const v = x.visit;
+    if (v.state && v.state !== "draft") return "This job has a service report, so it cannot be deleted.";
+    if (x.jobs.some((j) => [...(j.checklist_lines || []), ...(j.after_lines || [])].some((c) => c.value != null && String(c.value).trim() !== "") || (j.reading_lines || []).some((r) => r.value != null))) return "This job already has readings, so it cannot be deleted.";
+    return "";
+  }
+  function openJobMenu(btn) {
+    document.querySelectorAll(".jm-back").forEach((e) => e.remove());
+    const back = document.createElement("div"); back.className = "jm-back";
+    back.innerHTML = `<div class="jm-pop" role="menu"><button type="button" role="menuitem" class="jm-item danger" data-jm-del>${TRASH}<span>Delete Job</span></button></div>`;
+    document.body.appendChild(back);
+    const close = () => { back.classList.add("out"); setTimeout(() => back.remove(), 130); };
+    back.onclick = (e) => { if (e.target === back) close(); };
+    back.querySelector("[data-jm-del]").onclick = () => { close(); confirmDeleteJob(); };
+  }
+  function confirmDeleteJob() {
+    const x = (lastVisits || []).find((q) => q.visit.id === st.jobId); if (!x) return;
+    const why = jobProtectedReason(x), v = x.visit;
+    const back = document.createElement("div"); back.className = "mi-back";
+    back.innerHTML = `<div class="mi-sheet" role="alertdialog" aria-modal="true"><div class="mi-k">${why ? "Cannot delete" : "Delete job"}</div><div class="mi-t">${esc(v.clients?.name || "Job")} · ${esc(v.reference || "")}</div>
+      <p class="jm-txt">${why ? esc(why) : "Delete this job and its units? This cannot be undone. It is removed from the website too."}</p>
+      <div class="mi-btns">${why ? "" : `<button type="button" class="jm-confirm" data-jm-yes>${TRASH}<span>Delete Job</span></button>`}</div><button type="button" class="mi-cancel">${why ? "OK" : "Cancel"}</button></div>`;
+    document.body.appendChild(back);
+    const close = () => { back.style.opacity = "0"; setTimeout(() => back.remove(), 150); };
+    back.onclick = (e) => { if (e.target === back) close(); };
+    back.querySelector(".mi-cancel").onclick = close;
+    const yes = back.querySelector("[data-jm-yes]"); if (!yes) return;
+    yes.onclick = async () => {
+      if (yes.dataset.busy) return;
+      const done = busy(yes, "Deleting…"); const t0 = Date.now();
+      try {
+        await air.deleteJob(v.id);
+        await new Promise((r) => setTimeout(r, Math.max(0, 900 - (Date.now() - t0))));
+        close(); st.jobId = null; st.formVisit = null; st.formJob = null; st.tab = "jobs";
+        toast("Job deleted."); render();
+      } catch (e) { done(); close(); toast(e.message || "Could not delete the job. Try again."); }
+    };
+  }
   function jobDetailView(x) {
     const v = x.visit, vid = v.id;
     const done = doneCount(x), total = x.jobs.length;
@@ -726,7 +766,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const finish = locked ? "" : `<div class="jchat-sec">Finish</div>${canSubmit
       ? `<button type="button" class="jchat-finish" data-submitjob="${esc(vid)}">${JC_IC.check}Close job</button>`
       : `<button type="button" class="jchat-finish off" data-closeout-left="${total - done}">${JC_IC.check}Close job</button>`}`;
-    return `<div class="jchat"><div class="jchat-bar"><button type="button" class="jchat-ib" data-back-job aria-label="Back to Jobs">${JC_IC.back}</button><button type="button" class="jchat-ib" data-jmore aria-label="More options">${JC_IC.more}</button></div>
+    return `<div class="jchat"><div class="jchat-bar"><button type="button" class="jchat-ib" data-back-job aria-label="Back to Jobs">${JC_IC.back}</button>${canManageEquip() ? `<button type="button" class="jchat-ib" data-jmore aria-label="Job options" aria-haspopup="menu">${JC_IC.more}</button>` : `<span class="jchat-ib" aria-hidden="true"></span>`}</div>
       <div class="jchat-hero"><div class="jchat-pic">${JC_IC.site}</div><h1>${esc(c.name)}</h1>
         <p>${esc(v.reference)}${v.sublocation ? " · " + esc(v.sublocation) : ""} · ${total} unit${total === 1 ? "" : "s"}</p>
         <p>${esc(fmtDate(when(v)))}${end}${v.priority && v.priority !== "normal" ? ` <span class="prio">${esc(v.priority)}</span>` : ""}</p>
@@ -2611,7 +2651,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const backJob = page.querySelector("[data-back-job]");
     if (backJob) backJob.onclick = async () => { st.jobId = null; st.formVisit = null; st.tab = "jobs"; render(); };
     const jmore = page.querySelector("[data-jmore]");
-    if (jmore) jmore.onclick = () => { st.jobId = null; st.formVisit = null; st.tab = "more"; render(); };
+    if (jmore) jmore.onclick = () => openJobMenu(jmore);
     // Start job: records the start time (sent to the website when online)
     page.querySelectorAll("[data-markdone]").forEach((b) => b.onclick = () => withBusy(b, "Saving…", () => markUnitDone(b.dataset.markdone, true)));
     page.querySelectorAll("[data-reopen]").forEach((b) => b.onclick = () => markUnitDone(b.dataset.reopen, false));

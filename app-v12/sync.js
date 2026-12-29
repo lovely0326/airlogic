@@ -387,6 +387,20 @@
       return done(op);
     }
 
+    // Delete a whole job. Needs a connection: the database refuses jobs that already have readings, a report or an invoice.
+    async function deleteJob(visitId) {
+      if (!navigator.onLine) { const e = new Error("You are offline. Connect to delete a job."); e.code = "offline"; throw e; }
+      const r = await sb.rpc("delete_job", { p_visit: visitId });
+      if (r.error) {
+        const m = String(r.error.message || "");
+        const e = new Error(/PROTECTED|NOT_ALLOWED/.test(m) ? m.replace(/^.*?(PROTECTED|NOT_ALLOWED):\s*/, "") : /delete_job|schema cache|does not exist|404/i.test(m) ? "Delete Job isn't switched on yet (migration 054 has not been run)." : "Could not delete the job. Try again.");
+        e.code = /PROTECTED/.test(m) ? "protected" : /NOT_ALLOWED/.test(m) ? "denied" : "failed"; throw e;
+      }
+      for (const o of ops.filter((q) => q.visitId === visitId)) await delOp(o.opId);
+      await patchServer((s2) => { s2.visits = s2.visits.filter((q) => q.visit.id !== visitId); });
+      touched();
+      return true;
+    }
     async function startVisit(visitId, at) {
       const id = "status:" + visitId + ":start"; if (getOp(id)) return false;
       const x = findVisit(await server(), visitId); if (!x) return false;
@@ -863,7 +877,7 @@
     }
     async function reset() { clearT(retryHandle); clearT(debounceHandle); ops = []; lastSyncedAt = null; lastError = null; await store.clearAll(); emit(); }
 
-    return { createConcern, concernSetup, saveVisitJob, addUnitToVisit, editUnit, unitCatalog, addEquipmentToVisit, setAuto, init, view, saveQuotation, quoteSetup, setLine, saveFindings, saveJobFindings, setJobDone, jobSaveState, startVisit, submitVisit, addPhoto, sync, status, onChange, conflicts, resolve, reset, loadOps, _ops: () => ops.slice(), _caps: () => caps, UNKNOWN, LOCKED };
+    return { createConcern, concernSetup, saveVisitJob, addUnitToVisit, editUnit, unitCatalog, addEquipmentToVisit, setAuto, init, view, saveQuotation, quoteSetup, deleteJob, setLine, saveFindings, saveJobFindings, setJobDone, jobSaveState, startVisit, submitVisit, addPhoto, sync, status, onChange, conflicts, resolve, reset, loadOps, _ops: () => ops.slice(), _caps: () => caps, UNKNOWN, LOCKED };
   }
 
   const api = { create, UNKNOWN, LOCKED, FIELDS, JOB_FIELDS };
