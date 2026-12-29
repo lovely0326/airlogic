@@ -484,3 +484,5 @@ td, th { transition: background-color var(--ds-dur-fast) var(--ds-ease); }
 
 .lg-unit { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: auto; display: block; -webkit-mask-image: linear-gradient(to bottom, transparent 0, var(--card, var(--ds-white)) 22%); mask-image: linear-gradient(to bottom, transparent 0, var(--card, var(--ds-white)) 22%); animation: lg-fade 700ms var(--ds-ease) 500ms both; }
 @media (prefers-reduced-motion: reduce) { .lg-unit { animation: none; } }
+.vr-res small { display: block; font-size: var(--ds-fs-sm); font-weight: 400; color: var(--ds-sub); }
+.vr-tbl { min-width: 560px; }

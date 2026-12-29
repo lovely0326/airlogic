@@ -4162,13 +4162,17 @@
     return { result: unit && raw.toLowerCase().endsWith(unit.toLowerCase()) ? raw.slice(0, raw.length - unit.length).trim() : raw, unit, note: "" };
   }
   function vrGroups(j) {
-    const info = rdUnitInfo(j.equipment, j.checklist_lines), groups = new Map();
+    const all = j.checklist_lines || [], B = all.filter((c) => c.stage !== "after"), A = all.filter((c) => c.stage === "after");
+    const info = rdUnitInfo(j.equipment, B.length ? B : all), groups = new Map();
+    const aBy = new Map(A.map((c) => [c.key, c]));
     const add = (sec, row) => { if (!groups.has(sec)) groups.set(sec, []); groups.get(sec).push(row); };
-    rdFull(j.checklist_lines).forEach((c) => { const sec = rdSection(c); if (!rdApplies(c, info, sec)) return; add(sec, { label: c.label || c.key, std: c.standard, order: vrOrder(c), ...vrParts(c) }); });
-    (j.reading_lines || []).forEach((r) => { const f = r.measurement_fields; if (!f) return; add(rdSectionName(f.section), { label: f.name, std: f.standard, order: 100000 + (f.sequence || 0), result: r.value == null ? "" : String(r.value), unit: f.unit || "", note: r.is_out_of_range ? "Out of range" : "" }); });
+    rdFull(B).forEach((c) => { const sec = rdSection(c); if (!rdApplies(c, info, sec)) return; const ca = aBy.get(c.key); add(sec, { label: c.label || c.key, std: c.standard, order: vrOrder(c), unit: VR_UNITS[c.key] || "", before: vrParts(c), after: ca ? vrParts(ca) : null }); });
+    (j.reading_lines || []).forEach((r) => { const f = r.measurement_fields; if (!f) return; add(rdSectionName(f.section), { label: f.name, std: f.standard, order: 100000 + (f.sequence || 0), unit: f.unit || "", before: { result: r.value == null ? "" : String(r.value), unit: f.unit || "", note: r.is_out_of_range ? "Out of range" : "" }, after: null }); });
     const at = (n) => { const i = RD_SECTIONS.indexOf(n); return i < 0 ? 99 : i; };
     return [...groups].sort((a, b) => at(a[0]) - at(b[0])).map(([name, rows]) => ({ name, rows: rows.sort((a, b) => a.order - b.order) }));
   }
+  // One Before or After cell: the result (or "Not Recorded", never zero) with its remark underneath.
+  const vrCell = (p) => { const r = p ? p.result : ""; return `<td class="vr-res${r === "" ? " none" : RS_FLAG.test(r) || p.note === "Out of range" ? " bad" : ""}">${r === "" ? "Not Recorded" : esc(r)}${p && p.note ? `<small>${esc(p.note)}</small>` : ""}</td>`; };
   function vrPanelHtml() {
     const head = (extra) => `<div class="vr-hd"><h2>Visit Readings <span>this visit only</span></h2>${extra || ""}</div>`;
     if (!rpt.jobs || rpt.jobs.id !== rpt.sel) return head() + `<div class="rpt2-empty">Loading readings…</div>`;
@@ -4180,11 +4184,11 @@
     const sub = `<div class="vr-sub">${[eq.name, model, eq.serial_number && "SN " + eq.serial_number].filter(Boolean).map(esc).join(" · ")}</div>`;
     const groups = vrGroups(j);
     if (!groups.length) return head(picks) + sub + `<div class="rpt2-empty">No inspection readings recorded for this unit.</div>`;
-    const body = groups.map((g) => `<tr class="vr-grp"><th colspan="4" scope="colgroup">${esc(g.name)}</th></tr>${g.rows.map((r) => {
+    const body = groups.map((g) => `<tr class="vr-grp"><th colspan="5" scope="colgroup">${esc(g.name)}</th></tr>${g.rows.map((r) => {
       const std = String(r.std || "").trim();
-      return `<tr><th scope="row">${esc(r.label)}${std && std !== "—" ? `<small>Standard: ${esc(std)}</small>` : ""}</th><td class="vr-res${r.result === "" ? " none" : RS_FLAG.test(r.result) || r.note === "Out of range" ? " bad" : ""}">${r.result === "" ? "Not recorded" : esc(r.result)}</td><td>${esc(r.unit) || "—"}</td><td>${esc(r.note) || "—"}</td></tr>`;
+      return `<tr><th scope="row">${esc(r.label)}</th>${vrCell(r.before)}${vrCell(r.after)}<td>${esc(r.unit) || "—"}</td><td>${esc(std && std !== "—" ? std : "—")}</td></tr>`;
     }).join("")}`).join("");
-    return head(picks) + sub + `<div class="vr-wrap" id="vr-wrap" data-unit="${esc(j.id)}"><table class="vr-tbl"><thead><tr><th>Parameter / Inspection Reading</th><th>Recorded Result</th><th>Unit</th><th>Remarks</th></tr></thead><tbody>${body}</tbody></table></div>`;
+    return head(picks) + sub + `<div class="vr-wrap" id="vr-wrap" data-unit="${esc(j.id)}"><table class="vr-tbl"><thead><tr><th>Parameter</th><th>Before</th><th>After</th><th>Unit</th><th>Mfr. Standard</th></tr></thead><tbody>${body}</tbody></table></div>`;
   }
   // Repaints only the readings, so anything being typed in the report is never touched.
   function vrPaint() {
@@ -4244,9 +4248,13 @@
 
   // Equipment readings for the selected report: the units on this visit, with their readings and inspection lines.
   async function rptLoadJobs(id, quiet) {
-    const { data } = await db.from("service_jobs")
-      .select("id, updated_at, equipment_id, equipment(client_id, name, model, serial_number, sublocations(name), equipment_brands(name), equipment_categories(name)), reading_lines(value, is_out_of_range, measurement_fields(name, unit, standard, section, sequence)), checklist_lines(id, phase, key, label, value, section, standard)")
+    // Before / After Service (migration 053): ask for the stage columns first, and fall back to the old select if they do not exist yet.
+    const rsel = (cl) => db.from("service_jobs")
+      .select("id, updated_at, equipment_id, equipment(client_id, name, model, serial_number, sublocations(name), equipment_brands(name), equipment_categories(name)), reading_lines(value, is_out_of_range, measurement_fields(name, unit, standard, section, sequence)), checklist_lines(" + cl + ")")
       .eq("visit_id", id);
+    let rr = await rsel("id, phase, key, label, value, section, standard, stage, recorded_at");
+    if (rr.error) rr = await rsel("id, phase, key, label, value, section, standard");
+    const data = rr.data;
     if (rpt.sel !== id) return;
     const v = rptCur(), jobs = data || [];
     // A unit linked to the visit from its concern (migration 031) but not logged yet still belongs in the table, with no readings.
