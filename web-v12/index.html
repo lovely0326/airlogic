@@ -1268,7 +1268,10 @@
   if (!configured) { show("setup-view"); return; }
   if (!window.supabase) { show("setup-view"); $("#setup-view main").innerHTML = "<h1>Could not load Supabase</h1><div class='notice'>Check your internet connection and reload.</div>"; return; }
 
-  const db = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+  // The website keeps its own sign-in (its own storage key), separate from the phone app, even in the same browser.
+  const db = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { storageKey: "airlogic-web-auth" } });
+  // Sign out this browser only. The default would end this account's sessions on every device and on the phone app.
+  const signOutHere = () => db.auth.signOut({ scope: "local" });
   let me = null; // signed-in profile: { id, full_name, role }
 
   // ---------- data access (Supabase tables) ----------
@@ -5878,8 +5881,14 @@
   // ---------- sign-in ----------
   async function enter() {
     const profile = await q.profile();
-    if (profile && profile.active === false) { await db.auth.signOut(); try { sessionStorage.setItem("al-inactive", "1"); } catch (e) { /* ignore */ } location.reload(); return; }
+    if (profile && profile.active === false) { await signOutHere(); try { sessionStorage.setItem("al-inactive", "1"); } catch (e) { /* ignore */ } location.reload(); return; }
     me = profile;
+    // Small per-browser state (read notifications, sync log) belongs to one account: a different account starts clean.
+    try {
+      const prev = localStorage.getItem("al-owner");
+      if (profile && prev && prev !== profile.id) { ["notif_seen", "al-sync-log", "al-last-sync"].forEach((k) => localStorage.removeItem(k)); notifSeen = new Set(); setUi.log = []; }
+      if (profile) localStorage.setItem("al-owner", profile.id);
+    } catch (e) { /* ignore */ }
     userRole = profile?.role || "";
     $("#who-name").textContent = profile ? (profile.full_name || profile.email || "") : "";
     applyRoleUI();
@@ -5905,7 +5914,7 @@
     enter().catch((err) => { toast(err); show("login-view"); }).then(hideSplash);
   });
   $("#login-pass").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#login-btn").click(); });
-  $("#logout-btn").addEventListener("click", async () => { showSplash(); await db.auth.signOut(); show("login-view"); hideSplash(); });
+  $("#logout-btn").addEventListener("click", async () => { showSplash(); await signOutHere(); show("login-view"); hideSplash(); });
   document.querySelectorAll(".tab[data-group]").forEach((t) => t.addEventListener("click", () => render(NAV_GROUPS[t.dataset.group].pages.find((p) => navAllowed(p[0]))?.[0] || NAV_GROUPS[t.dataset.group].pages[0][0])));
   $("#subnav").addEventListener("click", (e) => { const b = e.target.closest("[data-route]"); if (b) render(b.dataset.route); });
 

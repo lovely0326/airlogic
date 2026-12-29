@@ -45,3 +45,6 @@ Name: **single-column sign-in**.
 | Fields and button appearing | **Fade-up (staggered)** |
 | Eye icon | **Password visibility toggle** |
 | Soft green shapes | **Wave accents** |
+
+## Sessions (AL-T42)
+The website and the phone app each keep their own sign-in, even in the same browser: storage keys `airlogic-web-auth` and `airlogic-phone-auth`. Signing in, out or switching account on one never touches the other. Sign-out ends only that browser or phone (`scope: "local"`), so the same account stays signed in on other devices, and a new sign-in never ends another session. Roles still come from the account's profile. The phone keeps one account's offline data at a time and clears it when a different account signs in; the website clears its small saved state (read notifications, sync log) when a different account signs in.

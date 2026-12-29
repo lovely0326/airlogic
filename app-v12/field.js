@@ -3,7 +3,10 @@
 (function () {
   "use strict";
   const cfg = window.AIRLOGIC_CONFIG || {};
-  const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+  // The phone app keeps its own sign-in (its own storage key), separate from the website, even in the same browser.
+  const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { storageKey: "airlogic-phone-auth" } });
+  // Sign out this phone only. The default would end this account's sessions on every device and on the website.
+  const signOutHere = () => sb.auth.signOut({ scope: "local" });
   const page = document.getElementById("page");
   const nav = document.getElementById("nav");
   const saveBar = document.getElementById("savebar");
@@ -149,7 +152,7 @@
     if (!session) return null;
     let profile = null;
     if (navigator.onLine) { try { profile = (await sb.from("profiles").select("*").eq("id", session.user.id).single()).data; } catch (e) { /* use the saved copy */ } }
-    if (profile && profile.active === false) { try { await sb.auth.signOut(); } catch (e) { /* ignore */ } return null; }   // deactivated in Settings → User & Access
+    if (profile && profile.active === false) { try { await signOutHere(); } catch (e) { /* ignore */ } return null; }   // deactivated in Settings → User & Access
     const saved = await kvGet("profile");
     const u = profile ? {
       id: session.user.id, email: session.user.email, role: profile.role || "tech",
@@ -2629,7 +2632,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
       const s = air.status();
       if ((s.pending || s.conflicts) && !confirm(`${s.pending + s.conflicts} change${s.pending + s.conflicts > 1 ? "s have" : " has"} not reached the website. Signing out will delete ${s.pending + s.conflicts > 1 ? "them" : "it"} from this phone. Sign out anyway?`)) return;
       showSplash();
-      await sb.auth.signOut();
+      await signOutHere();
       await air.reset();
       st.user = null; st.tab = "jobs"; st.jobId = null; st.reviewId = null; st.formVisit = null; st.formJob = null; st.histClient = null; st.histSub = null; st.histQ = ""; st.histReport = null; st.histView = "equipment"; st.histFrom = st.histTo = ""; st.histOpen = null; st.histShut = []; st.histScroll = 0; st.histFetched = false; st.ad = null;
       nav.innerHTML = "";
@@ -2735,7 +2738,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const owner = await kvGet("owner");
     if (st.user && owner && owner !== st.user.id) {
       const s = air.status();
-      if ((s.pending || s.conflicts) && !confirm("Another account has changes on this phone that were never sent. Delete them and continue?")) { await sb.auth.signOut(); st.user = null; return loginView(); }
+      if ((s.pending || s.conflicts) && !confirm("Another account has changes on this phone that were never sent. Delete them and continue?")) { await signOutHere(); st.user = null; return loginView(); }
       await air.reset(); await kvSet("profile", st.user);
     }
     if (st.user) await kvSet("owner", st.user.id);
