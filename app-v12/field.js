@@ -2654,6 +2654,11 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     };
   }
 
+  // Too many wrong passwords in a row: wait before the next try (the server also rate-limits). Survives a refresh.
+  const LOGIN_LOCK_KEY = "al-login-lock";
+  function loginLockLeft() { try { const v = JSON.parse(localStorage.getItem(LOGIN_LOCK_KEY) || "{}"); return Math.max(0, Math.ceil(((v.until || 0) - Date.now()) / 1000)); } catch (e) { return 0; } }
+  function loginFailed() { try { const v = JSON.parse(localStorage.getItem(LOGIN_LOCK_KEY) || "{}"); const n = (v.n || 0) + 1; localStorage.setItem(LOGIN_LOCK_KEY, JSON.stringify({ n, until: n >= 5 ? Date.now() + Math.min(900, 30 * 2 ** (n - 5)) * 1000 : 0 })); } catch (e) { /* ignore */ } }
+  function loginOk() { try { localStorage.removeItem(LOGIN_LOCK_KEY); } catch (e) { /* ignore */ } }
   // ---------- sign in ----------
   function loginView() {
     nav.hidden = true; saveBar.hidden = true;
@@ -2667,10 +2672,13 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const eye = page.querySelector(".pl-eye");
     eye.onclick = () => { const p = document.getElementById("pw"), show = p.type === "password"; p.type = show ? "text" : "password"; eye.setAttribute("aria-pressed", String(show)); eye.setAttribute("aria-label", show ? "Hide password" : "Show password"); };
     document.getElementById("go").onclick = async () => {
+      const wait = loginLockLeft();
+      if (wait) { document.getElementById("lm").textContent = `Too many tries. Please wait ${wait} seconds and try again.`; return; }
       const { error } = await withBusy(document.getElementById("go"), "Signing in…", () =>
         sb.auth.signInWithPassword({ email: document.getElementById("em").value.trim(), password: document.getElementById("pw").value })
       );
-      if (error) { document.getElementById("lm").textContent = error.message; return; }
+      if (error) { loginFailed(); document.getElementById("lm").textContent = error.message; return; }
+      loginOk();
       page.querySelector(".pl-page")?.classList.add("leaving");
       showSplash();
       start();

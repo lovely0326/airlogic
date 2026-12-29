@@ -1,6 +1,9 @@
 <!doctype html>
 <html lang="en">
 <head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co; font-src 'self' data:; connect-src 'self' blob: data: https://*.supabase.co wss://*.supabase.co https://api.emailjs.com; worker-src 'self' blob:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="emblem.png" type="image/png">
@@ -1249,8 +1252,8 @@
   <div class="dialog" id="dialog"></div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="vendor/emailjs.min.js"></script>
 <script src="config.js"></script>
 <script>
 (function () {
@@ -5905,10 +5908,18 @@
 
   // sign-in page: show / hide password (look only; sign-in itself is below)
   document.querySelectorAll(".lg-eye").forEach((b) => b.addEventListener("click", () => { const inp = b.parentNode.querySelector("input"), show = inp.type === "password"; inp.type = show ? "text" : "password"; b.setAttribute("aria-pressed", String(show)); b.setAttribute("aria-label", show ? "Hide password" : "Show password"); }));
+  // Too many wrong passwords in a row: wait before the next try (the server also rate-limits). Survives a refresh.
+  const LOGIN_LOCK_KEY = "al-login-lock";
+  function loginLockLeft() { try { const v = JSON.parse(localStorage.getItem(LOGIN_LOCK_KEY) || "{}"); return Math.max(0, Math.ceil(((v.until || 0) - Date.now()) / 1000)); } catch (e) { return 0; } }
+  function loginFailed() { try { const v = JSON.parse(localStorage.getItem(LOGIN_LOCK_KEY) || "{}"); const n = (v.n || 0) + 1; localStorage.setItem(LOGIN_LOCK_KEY, JSON.stringify({ n, until: n >= 5 ? Date.now() + Math.min(900, 30 * 2 ** (n - 5)) * 1000 : 0 })); } catch (e) { /* ignore */ } }
+  function loginOk() { try { localStorage.removeItem(LOGIN_LOCK_KEY); } catch (e) { /* ignore */ } }
   $("#login-btn").addEventListener("click", async () => {
     $("#login-err").textContent = "";
+    const wait = loginLockLeft();
+    if (wait) { $("#login-err").textContent = `Too many tries. Please wait ${wait} seconds and try again.`; return; }
     const { error } = await withBusy($("#login-btn"), "Signing in…", () => db.auth.signInWithPassword({ email: $("#login-email").value.trim(), password: $("#login-pass").value }));
-    if (error) { $("#login-err").textContent = error.message; return; }
+    if (error) { loginFailed(); $("#login-err").textContent = error.message; return; }
+    loginOk();
     document.querySelector("#login-view .lg-page")?.classList.add("leaving");
     showSplash();
     enter().catch((err) => { toast(err); show("login-view"); }).then(hideSplash);
