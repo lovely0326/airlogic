@@ -393,7 +393,7 @@
     };
     const blank = Boolean(jobs[0] && jobs[0]._blank);
     jobs.forEach((j, ji) => {
-      (j.checklist_lines || []).forEach((c) => { const sec = rdSection(c), n = keyNo(c); put(sec, "c:" + c.key, c.label || c.key, UNITS[c.key] || "", c.standard, (c.phase ?? 0) * 1000 + n, ji, c.value, false); });
+      (j.checklist_lines || []).filter(rdKeep).forEach((c) => { const sec = rdSection(c), n = keyNo(c); put(sec, "c:" + c.key, c.label || c.key, UNITS[c.key] || "", c.standard, (c.phase ?? 0) * 1000 + n, ji, c.value, false); });
       (j.reading_lines || []).forEach((r) => { const f = r.measurement_fields; if (f) put(rdSectionName(f.section), "r:" + f.name, f.name, f.unit || "", f.standard, 100000 + (f.sequence || 0), ji, r.value, r.is_out_of_range); });
     });
     const order = [...secs.keys()].sort((a, b) => { const ia = RD_SECTIONS.indexOf(a), ib = RD_SECTIONS.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); });
@@ -1353,7 +1353,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
     const has = (c) => c.value != null && String(c.value).trim() !== "";
     const pmap = new Map((pj.checklist_lines || []).filter(has).map((c) => [c.key || c.label, c]));
     const num = (v) => { const m = /^(-?\d+(?:\.\d+)?)\s*[^\d\s.]{0,6}$/.exec(String(v).trim()); return m ? Number(m[1]) : null; };
-    const rows = (cj.checklist_lines || []).filter(has).sort((a, b) => keyNo(a) - keyNo(b)).map((c) => {
+    const rows = (cj.checklist_lines || []).filter(has).filter(rdKeep).sort((a, b) => keyNo(a) - keyNo(b)).map((c) => {
       const o = pmap.get(c.key || c.label); if (!o) return "";
       const a = num(o.value), b = num(c.value);
       const bad = a != null && b != null ? (a === 0 ? b !== 0 : Math.abs(b - a) / Math.abs(a) > 0.15) : String(o.value).trim().toLowerCase() !== String(c.value).trim().toLowerCase();
@@ -1414,6 +1414,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   const UNITS = { k09: "V", k10: "A", k11: "A", k12: "A", k13: "CFM", k22: "°C", k23: "°C", k24: "°C", k25: "°C", k26: "°C", k27: "%", k28: "%", k29: "°C", k30: "°C", k31: "Btu/lbm", k32: "Btu/lbm",
     k33: "CFM", k34: "BTU/h", k35: "CFM", k36: "BTU/h", k37: "°C", k39: "°C", k40: "psi", k41: "psi", k42: "°C", k43: "°C", k44: "°C", k45: "°C", k46: "°C", k47: "°C", k48: "°C", k49: "°C", k50: "psi", k51: "psi", k52: "psi", k56: "MΩ", k57: "MΩ", k58: "MΩ", k59: "CFM" };
   const keyNo = (c) => Number(String(c.key || "").replace(/\D/g, "")) || 0;
+  const rdKeep = (c) => !(/^k\d+$/.test(String(c && c.key || "")) && keyNo(c) > 52);   // the inspection list is exactly k01-k52; older extra rows (k53+) are never shown
   // Screen order: Drain Line / Blower Fan / Fan Motor sit before Wires, as on the mockup.
   const ordNo = (c) => { const n = keyNo(c); return n === 53 ? 15.1 : n === 54 ? 15.2 : n === 55 ? 15.3 : n; };
   function lineKind(c) {
@@ -1512,7 +1513,7 @@ const isPdfData = (u) => /^data:application\/pdf/i.test(String(u || ""));
   // Manual inspection = PH 1-4 only. Air Side, Refrigerant Side and Manometer come from the PDF report; their lines stay in the database and in every readings view.
   const MANUAL_KEYS = new Set(["k01", "k02", "k03", "k04", "k05", "k06", "k07", "k08", "k09", "k10", "k11", "k12", "k13", "k14", "k15", "k16", "k17", "k18", "k19", "k20", "k21"]);
   const PDF_KEYS = new Set(Array.from({ length: 31 }, (_, i) => "k" + (22 + i)));   // k22-k52
-  const shownLines = (j) => { const u = rdUnitInfo(j.equipment, j.checklist_lines); return (j.checklist_lines || []).filter((c) => MANUAL_KEYS.has(c.key) && rdApplies(c, u, rdSection(c))); };
+  const shownLines = (j) => { const u = rdUnitInfo(j.equipment, j.checklist_lines); return (j.checklist_lines || []).filter((c) => MANUAL_KEYS.has(c.key) && rdKeep(c) && rdApplies(c, u, rdSection(c))); };
   function checkedCount(j) {
     const need = shownLines(j).filter((c) => lineKind(c).kind !== "notes");
     return { done: need.filter((c) => { const k = lineKind(c), v = k.kind === "cond" ? parseCond(c.value, k.opts).opt : c.value; return v != null && v !== "" && !/^not checked/i.test(v); }).length, total: need.length };

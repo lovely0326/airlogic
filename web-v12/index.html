@@ -2447,7 +2447,7 @@
     eqh.seen = new Set(jobs.map((j) => j.id)); eqhPaint();
   }
   const eqhWhen = (iso) => iso ? `${esc(dspFmtDay(dspYmd(iso)))} · ${esc(rptClock(iso))}` : "—";
-  const eqhHasReadings = (j) => (j.checklist_lines || []).some((c) => c.value != null && c.value !== "") || (j.reading_lines || []).some((r) => r.value != null && r.value !== "");
+  const eqhHasReadings = (j) => (j.checklist_lines || []).filter(rdKeep).some((c) => c.value != null && c.value !== "") || (j.reading_lines || []).some((r) => r.value != null && r.value !== "");
   function eqhTable(jobs) {
     const secs = new Map();
     const put = (sec, id, label, unit, std, order, ji, val, bad) => {
@@ -4740,7 +4740,9 @@
   }
   // Visits signed off before the Fieldpiece rows existed lack them in the database. They are shown as Not recorded so all seven categories always appear (display only, nothing is written).
   const RD_FP = [[5, "k22", "Return Air Dry Bulb", "—"], [5, "k23", "Supply Air Dry Bulb", "—"], [5, "k24", "Target Evaporator Exit", "—"], [5, "k25", "Return Air Wet Bulb", "—"], [5, "k26", "Supply Air Wet Bulb", "—"], [5, "k27", "Return RH%", "—"], [5, "k28", "Supply RH%", "—"], [5, "k29", "Return Dew Point", "—"], [5, "k30", "Supply Dew Point", "—"], [5, "k31", "Return Enthalpy", "—"], [5, "k32", "Supply Enthalpy", "—"], [5, "k33", "Cooling Airflow", "—"], [5, "k34", "Cooling System Capacity", "—"], [5, "k35", "Heating Airflow", "—"], [5, "k36", "Heating System Capacity", "—"], [5, "k37", "Delta T (T1-T2)", "≥ 8 °C"], [6, "k38", "Refrigerant Type", "—"], [6, "k39", "Outdoor Dry Bulb Temp", "—"], [6, "k40", "Suction Line Pressure", "—"], [6, "k41", "Liquid Line Pressure", "—"], [6, "k42", "Vapor Saturation Temp", "—"], [6, "k43", "Liquid Saturation Temp", "—"], [6, "k44", "Suction Line Temperature", "—"], [6, "k45", "Liquid Line Temperature", "—"], [6, "k46", "Target Superheat", "—"], [6, "k47", "Actual Superheat", "—"], [6, "k48", "Target Subcooling", "—"], [6, "k49", "Actual Subcooling", "—"], [7, "k50", "Manometer P1", "—"], [7, "k51", "Manometer P2", "—"], [7, "k52", "P1 − P2", "—"]];
-  const rdFull = (lines) => { const L = lines || []; if (!L.length) return L; const have = new Set(L.map((c) => c.key)), jid = L[0].job_id; return L.concat(RD_FP.filter((r) => !have.has(r[1])).map((r) => ({ id: "virt-" + jid + r[1], job_id: jid, phase: r[0], key: r[1], label: r[2], standard: r[3], value: null, section: null, virtual: true }))); };
+  // The inspection list is exactly k01-k52 (PH 1-4, Fieldpiece Air Side, Refrigerant Side, Manometer). Older extra rows (k53+) are not shown anywhere; their saved values stay in the database.
+  const rdKeep = (c) => { const m = /^k(\d+)$/.exec(String(c && c.key || "")); return !m || Number(m[1]) <= 52; };
+  const rdFull = (lines) => { const L = (lines || []).filter(rdKeep); if (!L.length) return L; const have = new Set(L.map((c) => c.key)), jid = L[0].job_id; return L.concat(RD_FP.filter((r) => !have.has(r[1])).map((r) => ({ id: "virt-" + jid + r[1], job_id: jid, phase: r[0], key: r[1], label: r[2], standard: r[3], value: null, section: null, virtual: true }))); };
   const rdUnitInfo = (eq, lines) => {
     const name = String(eq?.name || "") + " " + String(eq?.equipment_categories?.name || eq?.category || "");
     const ls = lines || [];
