@@ -1,4 +1,4 @@
-const CACHE = "airlogic-admin-v12-58";   // own cache name, so it never clears the stable admin's cache
+const CACHE = "airlogic-admin-v12-59";   // own cache name, so it never clears the stable admin's cache
 const SHELL = ["./", "./index.html", "./airlogic-ds.css", "../config.js", "../icon.svg", "./logo.png", "./emblem.png", "./logo-dark-arc.png", "./logo-needle.png"];
 
 self.addEventListener("install", (e) => {
